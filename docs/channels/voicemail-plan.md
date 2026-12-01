@@ -18,9 +18,12 @@ The base on `main` and Liam's original Concierge design disagreed on scope:
 | Emergency outcome | Alerts owner and backup; **never dispatches** ([workflows.md W6](../workflows.md#w6-safety-incident-r1-owner-alerting-r3-tenant-facing)) | Auto-dispatches the pre-approved emergency vendor after 20 minutes |
 | Emergency numbers | 000; reviewed Australian crisis line (Lifeline 13 11 14) | 911 and 988 (US) |
 
-**Decision (Liam, 1 December 2026): tenant-facing now.** Voicemail ships in the first tenant-facing release, alongside SMS and email, as in the archived build plan (Phase 2 channel adapters, Phase 3 safety). It does not wait for Checkpoint C or R4. The base documents on `main` (ADR-0002, product.md §6) still say otherwise and need updating separately; this plan does not edit them.
+**Decision (Liam, 1 December 2026): tenant-facing now.** Recorded in ADR-0008 (`docs/decisions/ADR-0008-tenant-facing-channels.md`, PR #3; Proposed until both founders sign). Voicemail is a tenant-facing channel in the MVP build, alongside SMS and email, as in the archived build plan. Two limits come with it:
 
-**Jurisdiction.** Emergency and crisis numbers, the recording-consent rule and number provisioning are per-jurisdiction settings, not hard-coded. For NSW (ADR-0001): 000 and Lifeline 13 11 14. For a US property: 911 and 988. The examples below use 000.
+- **Building is not sending.** The voice adapter runs against fake and sandbox telephony and speech-to-text providers until the Checkpoint C safeguards in [plan.md §3](../plan.md#3-checkpoints) are met. No real tenant calls the number before then, and not before Gate V3 below.
+- **The market stays NSW** ([ADR-0001](../decisions/ADR-0001-market.md)): 000, and Lifeline 13 11 14 for self-harm. Emergency and crisis numbers and the recording-consent rule are still stored as per-jurisdiction settings, not hard-coded.
+
+**Goal.** Liam's target is 95% of requests handled with no owner action. Voicemail counts toward it like any other channel, but never by loosening safety, legal or accommodation escalation: a low-confidence transcript always goes to the owner, even though that costs handled share.
 
 **Emergency outcome.** This channel only raises `safety.flagged`. Whether the incident coordinator ever auto-dispatches a vendor (Liam's design) or only alerts (W6 on `main`) is decided there, not here.
 
@@ -123,7 +126,7 @@ Payloads carry the record ID only, never the transcript, as architecture.md §7 
 
 ## 7. Build phases
 
-Phases are in order, each with a gate, and run alongside the SMS and email plans: V1 and V2 with the shared pipeline build, V3 with the safety work, V4 in the shared shadow beta. No real tenant calls the number before Gate V3.
+Phases are in order, each with a gate, and run alongside the SMS and email plans: V1 and V2 with the shared pipeline build, V3 with the safety work, V4 in the shared shadow beta. No real tenant calls the number before Gate V3 and Checkpoint C.
 
 ### V1. Transcription and test sets (no phone number needed)
 
