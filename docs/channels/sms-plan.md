@@ -11,15 +11,18 @@ Source designs (archived on `main`, still the basis for this plan):
 - [Tenant Concierge architecture](../archive/2026-11-design-inputs/tenant-concierge.md) ([living doc](https://claude.ai/artifact/PFHujBZdiF7kEFAwQpXna4))
 - [Tenant Concierge build plan](../archive/2026-11-design-inputs/tenant-concierge-build-plan.md) ([living doc](https://claude.ai/artifact/6ZSLkWEWYHcogLk966hM9z))
 
-Target customer: individual landlords with 1 to 10 properties, self-managed first (the landlord is the approver and the on-call contact). No specific city, state or PMS is assumed; anything location-specific is a configurable rule.
+Target customer: individual landlords with 1 to 10 properties, self-managed first (the landlord is the approver and the on-call contact). No PMS is assumed. The first market is NSW; anything location-specific is a configurable rule.
 
-### Scope decision and conflict with `main`
+### Scope: tenant-facing now, NSW first
 
-PR #1 reframed the product: NSW first ([ADR-0001](../decisions/ADR-0001-market.md)), owner-side drafting only with no platform messages to tenants until Checkpoint C ([ADR-0002](../decisions/ADR-0002-edge-and-first-release.md)), and SMS deferred to R4 ([product.md](../product.md), [plan.md](../plan.md)). ADR-0001 also drops A2P 10DLC and 911/988.
+PR #1 made the first release owner-side only ([ADR-0002](../decisions/ADR-0002-edge-and-first-release.md)) and put SMS in R4 ([product.md](../product.md), [plan.md](../plan.md)). On Dec 1, 2026 Liam chose to build tenant-facing channels now. That is recorded in [ADR-0008](../decisions/ADR-0008-tenant-facing-channels.md) (PR #3, Proposed until both founders sign; the link works once PR #3 merges).
 
-**Liam's decision (Dec 1, 2026): tenant-facing now.** This plan follows his Concierge design, so **SMS lands in the first release**, not R4: the agent texts tenants directly from v1. This overrides ADR-0002's "R1 sends nothing" and the R4 placement in product.md and plan.md. Those docs are not changed by this PR; a new ADR should supersede ADR-0002 so the repo has one answer.
+What that means for SMS:
 
-Still open: the first country. ADR-0001 (NSW) is accepted, while the Concierge design assumed the US. Carrier registration, consent law and the emergency number all depend on it, so they sit behind config here and step S1 waits on that answer.
+- **Release:** SMS is built in the MVP, not R4.
+- **Building is not sending.** The adapter runs against a fake provider and the provider's sandbox until the Checkpoint C safeguards in ADR-0008 are met: counsel-approved action allowlist, NSW privacy obligations working, the safety activation gate with a live-phone drill, a security review and an incident runbook. Step S10 (real tenants) waits on that.
+- **Market:** NSW first ([ADR-0001](../decisions/ADR-0001-market.md)) is unchanged. NSW values are the defaults below: emergency number 000, sender ID registration with an ABN ([nsw-rules.md](../nsw-rules.md)), Spam Act consent and unsubscribe. They stay in config so another market can be added later.
+- **95% goal:** a request counts as handled when it closes with no owner action. The share is never raised by loosening safety, legal or accommodation escalation.
 
 ## Shared vs SMS-owned
 
@@ -35,6 +38,8 @@ All three channels plug into one channel adapter interface, feed the shared inbo
 | Outbound scheduler | Quiet hours, the 3 priority tiers, per-tenant frequency cap across all agents, de-duplication |
 | Approval queue | Drafts that need the landlord's yes |
 | Audit log | Every webhook, send, status change, consent change |
+
+Where these live on `main` today: the inbound pipeline is [workflows.md](../workflows.md) W8 plus W1 capture; the safety screen is workflows.md W6 and [intelligence.md](../intelligence.md); outbound, the executor and approvals are [architecture.md](../architecture.md) §6; events and the outbox are architecture.md §7; the data model is architecture.md §5; front-door classification is the Intake agent in intelligence.md.
 
 **SMS owns** only what is specific to texting:
 
@@ -80,12 +85,13 @@ These sit alongside the shared records. Field names are proposals.
 
 These are plain code with unit tests, never prompt instructions.
 
+- **No real sends before Checkpoint C.** A per-workspace switch, off by default, routes every send to the sandbox until the ADR-0008 safeguards are signed off.
 - **No unsolicited text before consent.** Until a tenant opts in, only the landlord's intro text (sent by the landlord, or by the platform once with explicit landlord confirmation, per the onboarding flow) may go out. Everything else goes by email.
 - **STOP is final until START.** Honor at once, send one confirmation, switch the tenant to email. The opt-out holds for every agent on the platform, because they all send through the shared scheduler. Required legal notices still go by their legally required method, not by text.
 - **HELP** returns the landlord's name, how to reach a person, and how to opt out. Fixed template.
 - **Identification.** The first message on a number, and the HELP reply, say that an AI assistant answers for the landlord. Whether this is legally required is a rule key (`ai.disclosure_required`); the platform does it everywhere anyway.
 - **Never ask for or keep sensitive numbers by text.** If a tenant texts a card number, bank account or government ID, redact it before storage and reply asking them not to send it by text.
-- **Emergency texts bypass everything except the safety screen.** Tier 1, no quiet hours, no cap. The safety script is a fixed template per emergency type and per country (emergency number is config, for example 911 or 000).
+- **Emergency texts bypass everything except the safety screen.** Tier 1, no quiet hours, no cap. The safety script is a fixed template per emergency type and per country (emergency number is config: 000 for NSW).
 
 ## Build steps
 
@@ -93,7 +99,7 @@ The steps follow the Concierge build plan's phases. Week numbers count from the 
 
 | # | Step | Concierge phase | Check to pass |
 | --- | --- | --- | --- |
-| S1 | **Carrier registration and number provisioning.** Start in week 1, because approval can take weeks. For the US, brand and campaign registration (A2P 10DLC) with sample messages for tenant support and approvals. For Australia, sender ID registration with an ABN (see [nsw-rules.md](../nsw-rules.md)). Script number purchase and attach to a messaging service. Keep a toll-free number as a backup route | 1 | A test number is registered and can send and receive on two carriers |
+| S1 | **Carrier registration and number provisioning.** Start in week 1, because approval can take weeks. For NSW, sender ID registration with an ABN (see [nsw-rules.md](../nsw-rules.md)) and an Australian mobile number for two-way texts. A US market would need A2P 10DLC brand and campaign registration instead. Script number purchase and attach to a messaging service. Email is the fallback route | 1 | A sandbox number sends and receives; the real number is registered and ready, but sends nothing until Checkpoint C |
 | S2 | **SMS adapter against the shared interface.** Inbound webhook with signature check, de-duplication, raw payload store; outbound send with idempotency key; status callbacks; a fake provider for tests | 1 | Webhook replay and kill-mid-send tests: no lost or duplicate messages |
 | S3 | **Consent and keywords.** SmsConsent history, first-reply opt-in, STOP / START / HELP in English and Spanish, the opt-out wired into the shared scheduler | 1 | Keyword test set passes 100%; an opted-out tenant receives nothing but the confirmation |
 | S4 | **Landlord texts.** Approval texts with signed approve / edit / reject links, emergency pages, the daily digest, landlord forwarding of tenant texts | 1 | A test approval completes from a phone (this is Concierge Gate 1) |
@@ -102,7 +108,7 @@ The steps follow the Concierge build plan's phases. Week numbers count from the 
 | S7 | **MMS.** Photo and video intake for maintenance (W2), stored and attached to the work order; size and type limits | 3 | Photos from iOS and Android reach the work order |
 | S8 | **Emergency path over SMS.** End-to-end with real phones: tenant texts a buried emergency, safety script goes out, landlord paged by text and call, backup contact, vendor dispatch at 20 minutes | 3 | Part of Concierge Gate 3: 100% recall and the full chain on real phones |
 | S9 | **Failure handling.** Delivery failure fallback to email, bad-number flag, carrier filtering alerts, provider outage holding behavior | 3 | Fault-injection tests pass |
-| S10 | **Shadow beta on SMS.** Real tenants, landlord approves every draft except emergency scripts | 4 | Concierge Gate 4 for SMS intents; opt-out rate under 2 per 1,000 outbound |
+| S10 | **Shadow beta on SMS.** Only after the ADR-0008 Checkpoint C safeguards pass. Real tenants, landlord approves every draft except emergency scripts | 4 | Concierge Gate 4 for SMS intents; opt-out rate under 2 per 1,000 outbound |
 
 ## Testing
 
@@ -110,7 +116,7 @@ These add to the shared test sets (emergency, legal triggers, lease questions, g
 
 | Test set | What it holds | Pass bar |
 | --- | --- | --- |
-| Keywords | STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, START, HELP, Spanish variants, mixed case, extra text ("stop texting me pls") | 100% handled correctly; ambiguous ones go to a person, not ignored |
+| Keywords | STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, START, HELP, translated variants, mixed case, extra text ("stop texting me pls") | 100% handled correctly; ambiguous ones go to a person, not ignored |
 | Webhooks | Replays, out-of-order status callbacks, unsigned requests, provider timeouts | No duplicates, no lost messages, unsigned rejected |
 | Formatting | Long replies, Spanish accents, emoji, links, numbered parts | Segment counts match the provider's; no broken words |
 | SMS-shaped emergencies | Texts with typos, slang, all caps, a photo and one word ("FLOODING"), an emergency split across two texts | 100% detected (feeds the shared emergency set) |
@@ -125,12 +131,11 @@ These add to the shared test sets (emergency, legal triggers, lease questions, g
 | A text is sent without consent | Consent check in the adapter and in the scheduler; audit every consent change; tests for every path |
 | A tenant's STOP is missed and an emergency follow-up can't go by text | Safety script replies to a tenant-started emergency are allowed after STOP in some places and not others; make it a rule key and default to email plus a phone call |
 | Cost per landlord | Measure segments per conversation in the shadow beta; keep replies short |
-| First country still open (NSW per ADR-0001, or US per the Concierge design) | Country-specific pieces are config; S1 registration starts as soon as the country is picked |
+| Counsel says platform-sent tenant texts need a licence (nsw-rules.md question 1) | Build against the sandbox meanwhile; nothing real is sent before counsel answers; the plan falls back to owner-sent drafts if needed |
 
 ## Decisions needed from Liam
 
 - [x] Which scope stands? Tenant-facing now (Liam, Dec 1, 2026). SMS is in the first release.
-- [ ] Should an ADR superseding ADR-0002 be written so `main` matches this decision?
-- [ ] Which country first for SMS: NSW (ADR-0001) or the US? It decides carrier registration (US A2P 10DLC vs Australian sender rules), consent law (TCPA vs Spam Act) and the emergency number.
+- [ ] Sign ADR-0008 (both founders) so `main` has one answer.
 - [ ] Twilio, or a cheaper provider such as Telnyx? The adapter makes switching possible, but registration is per provider.
 - [ ] May the platform send the first intro text on the landlord's behalf, or must the landlord send it from their own phone?
