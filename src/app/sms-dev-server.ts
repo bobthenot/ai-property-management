@@ -1,0 +1,130 @@
+/**
+ * SMS test line (milestone 1): a Telnyx number that the builder texts from
+ * their own phone, and the agent replies. No real tenants.
+ *
+ * Run: npm run sms:dev   (reads settings from the environment; see .env.example)
+ * Expose the port with a tunnel (for example `cloudflared tunnel --url http://localhost:8787`)
+ * and set the Telnyx messaging profile's webhook URL to <tunnel>/webhooks/telnyx/sms.
+ */
+import { createServer, type IncomingMessage } from "node:http";
+import { SmsAdapter } from "../integrations/sms/adapter.js";
+import { FakeSmsProvider } from "../integrations/sms/fake-provider.js";
+import type { SmsProvider } from "../integrations/sms/provider.js";
+import { InMemorySmsStore } from "../integrations/sms/store.js";
+import { TelnyxSmsProvider } from "../integrations/sms/telnyx/client.js";
+import { parseTelnyxEvent, verifyTelnyxSignature } from "../integrations/sms/telnyx/webhook.js";
+import { TestLineResponder } from "../intelligence/test-line-responder.js";
+
+function env(name: string, fallback?: string): string {
+  const v = process.env[name] ?? fallback;
+  if (v === undefined || v === "") throw new Error(`Missing environment variable ${name}`);
+  return v;
+}
+
+const live = process.env.SMS_LIVE_SENDS === "true";
+const allowed = (process.env.SMS_ALLOWED_NUMBERS ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+const provider: SmsProvider = live
+  ? new TelnyxSmsProvider({
+      apiKey: env("TELNYX_API_KEY"),
+      ...(process.env.TELNYX_MESSAGING_PROFILE_ID
+        ? { messagingProfileId: process.env.TELNYX_MESSAGING_PROFILE_ID }
+        : {}),
+    })
+  : new FakeSmsProvider();
+
+const store = new InMemorySmsStore();
+const adapter = new SmsAdapter(provider, store, {
+  senderName: env("SMS_SENDER_NAME", "Test landlord"),
+  helpContact: env("SMS_HELP_CONTACT", "reply here and the landlord will see it"),
+  liveSendsEnabled: live,
+  allowedRecipients: allowed,
+});
+const responder = new TestLineResponder({
+  model: env("CLAUDE_MODEL", "claude-opus-5-5"),
+  emergencyNumber: env("EMERGENCY_NUMBER", "911"),
+});
+const publicKey = env("TELNYX_PUBLIC_KEY");
+
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > 1_000_000) {
+        reject(new Error("body too large"));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+function header(req: IncomingMessage, name: string): string | undefined {
+  const v = req.headers[name];
+  return Array.isArray(v) ? v[0] : v;
+}
+
+async function process_(rawBody: string): Promise<void> {
+  const event = parseTelnyxEvent(rawBody);
+  const outcome = await adapter.handleEvent(event);
+  if (!outcome) return;
+  log("inbound", outcome.action);
+  if (outcome.action !== "pipeline") return;
+
+  const { message } = outcome;
+  if (!allowed.includes(message.from)) {
+    log("ignored message from a number not on the allowed list");
+    return;
+  }
+  const text = await responder.reply(message.from, message.body);
+  const sent = await adapter.send({ to: message.from, from: message.to, body: text, purpose: "reply" });
+  log("reply", sent.sent ? `sent in ${sent.parts} part(s)` : `not sent: ${sent.reason}`);
+}
+
+function log(...parts: unknown[]) {
+  console.log(new Date().toISOString(), ...parts);
+}
+
+const server = createServer(async (req, res) => {
+  try {
+    if (req.method === "GET" && req.url === "/health") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, provider: provider.name, live }));
+      return;
+    }
+    if (req.method === "POST" && req.url === "/webhooks/telnyx/sms") {
+      const rawBody = await readBody(req);
+      const check = verifyTelnyxSignature({
+        rawBody,
+        signature: header(req, "telnyx-signature-ed25519"),
+        timestamp: header(req, "telnyx-timestamp"),
+        publicKeyBase64: publicKey,
+      });
+      if (!check.ok) {
+        log("rejected webhook:", check.reason);
+        res.writeHead(401).end();
+        return;
+      }
+      // Acknowledge at once; Telnyx retries slow or failed webhooks.
+      res.writeHead(200).end();
+      process_(rawBody).catch((err) => log("processing failed:", err));
+      return;
+    }
+    res.writeHead(404).end();
+  } catch (err) {
+    log("request failed:", err);
+    if (!res.headersSent) res.writeHead(500).end();
+  }
+});
+
+const port = Number(process.env.PORT ?? 8787);
+server.listen(port, () => {
+  log(`SMS test line on :${port} (provider ${provider.name}, live sends ${live ? "on" : "off"})`);
+  if (live) log(`Allowed numbers: ${allowed.join(", ") || "(none)"}`);
+});

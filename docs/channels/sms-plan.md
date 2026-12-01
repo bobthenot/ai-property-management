@@ -120,6 +120,7 @@ The steps follow the Concierge build plan's phases. Week numbers count from the 
 
 | # | Step | Concierge phase | Check to pass |
 | --- | --- | --- | --- |
+| M1 | **Test line (milestone 1).** A Telnyx number Liam texts from his own phone; the agent replies. Only numbers on an allowed list can receive texts. See [sms-test-line.md](sms-test-line.md) | 1 | Liam texts the number and gets a correct reply; STOP, START and HELP work from his phone |
 | S1 | **Carrier registration and number provisioning.** Start in week 1, because approval can take weeks. For NSW, sender ID registration with an ABN (see [nsw-rules.md](../nsw-rules.md)) and an Australian mobile number for two-way texts. A US market would need A2P 10DLC brand and campaign registration instead. Script number purchase and attach to a messaging service. Email is the fallback route | 1 | A sandbox number sends and receives; the real number is registered and ready, but sends nothing until Checkpoint C |
 | S2 | **SMS adapter against the shared interface.** Inbound webhook with signature check, de-duplication, raw payload store; outbound send with idempotency key; status callbacks; a fake provider for tests | 1 | Webhook replay and kill-mid-send tests: no lost or duplicate messages |
 | S3 | **Consent and keywords.** SmsConsent history, first-reply opt-in, STOP / START / HELP in English and Spanish, the opt-out wired into the shared scheduler | 1 | Keyword test set passes 100%; an opted-out tenant receives nothing but the confirmation |

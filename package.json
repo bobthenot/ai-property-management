@@ -1,0 +1,21 @@
+{
+  "name": "ai-property-management",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "sms:dev": "tsx --env-file=.env src/app/sms-dev-server.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}
