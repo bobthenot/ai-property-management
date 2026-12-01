@@ -14,7 +14,7 @@ On public pages, LORDLY claims tenant and tradie messaging, approval-first draft
    - Repairs that close only with confirmation.
    - Multi-party strata cases.
    - Statement oversight from the same engine for owners who keep their agent.
-2. **First release (R1) is owner-side.** The platform drafts; the owner sends from their own email. No messages from the platform to tenants, tradies or agencies until Gate C.
+2. **First release (R1) is owner-side.** The platform drafts; the owner sends from their own email. No messages from the platform to tenants, tradies or agencies until Checkpoint C.
 3. **Statement oversight** goes into the main plan if E0 shows at least 3 of 5 owners acting on findings; otherwise it becomes a free onboarding hook.
 
 ## Options considered

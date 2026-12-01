@@ -2,7 +2,7 @@
 
 Software that helps individual landlords in NSW, Australia run their rental properties with less work and fewer missed obligations. Owners stay responsible and in control. Property OS is software, not a property manager. (Working name.)
 
-> **Status (1 December 2026):** design and customer discovery. There is no production code, no pilot and no customers. The founders will be in Sydney from January 2027 for about two months to run discovery and the first pilot.
+> **Status (1 December 2026):** design and customer discovery. There is no production code, no pilot and no customers. Next: build the MVP and run the first pilot with NSW owners in Sydney (see [docs/plan.md](docs/plan.md)).
 
 ## What it does
 
@@ -24,7 +24,7 @@ Hold rent, bonds or contractor funds; serve legal notices; decide who gets housi
 
 | Doc | What it covers |
 | --- | --- |
-| [docs/plan.md](docs/plan.md) | **What happens next:** December prep, the Sydney window, gates, backlog |
+| [docs/plan.md](docs/plan.md) | **What happens next:** MVP scope, the steps forward, checkpoints, backlog |
 | [docs/product.md](docs/product.md) | Customer, the day-to-day edge, modes, journeys, release scope, metrics |
 | [docs/go-to-market.md](docs/go-to-market.md) | Competitors, experiments, matched product tests, pricing and economics |
 | [docs/intelligence.md](docs/intelligence.md) | Property memory and the seven agents: roles, run loop, tools, autonomy, evaluation |

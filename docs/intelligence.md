@@ -140,7 +140,7 @@ The **weekly brief** (email and home screen) covers deadlines in the next 14 day
 | 0: read | Extract, classify, compute, explain; internal only | All agents in R1 |
 | 1: propose | Drafts, next steps, insights shown to the owner | All agents in R1 |
 | 2: approved action | The owner approves an exact action; the executor sends it | Correspondence and Repairs from R3 |
-| 3: standing mandate | Narrow, owner-granted, revocable permission for one intent (for example, a receipt acknowledgement) | Only after Gate D, per intent, with evidence |
+| 3: standing mandate | Narrow, owner-granted, revocable permission for one intent (for example, a receipt acknowledgement) | Only after Checkpoint D, per intent, with evidence |
 | Never | Legal notices, money movement, housing decisions, silence-as-consent, tradie dispatch without an exact approval | None |
 
 Moving an agent or intent up a level needs:
@@ -181,12 +181,12 @@ Graders: deterministic checks first, then human review on samples. A model grade
 - Every call goes through the provider-neutral gateway, with model ID, prompt version and cost recorded.
 - **Budget: about $5 per property per month all-in**, the assumption in the unit economics ([go-to-market.md](go-to-market.md) §7). Measure from the first synthetic runs. Template parsers, caching and the small model come first if cost runs high.
 
-## 10. Build order (fits [plan.md](plan.md))
+## 10. Build order (follows [plan.md](plan.md))
 
-| When | Agent work |
+| Plan step | Agent work |
 | --- | --- |
-| December | Agent runtime: definitions, read-only tools, proposal schemas, validation, `agent_run` audit, eval harness. Records (leases, statements) and Intake (forwarded items) on synthetic data |
-| Holiday period | Deadlines (starter rules), Repairs drafts and quote parsing, Money wording, Copilot v0 over memory |
-| Sydney weeks 1–2 | Evaluation on real (consented, redacted) layouts; fix failures; weekly brief |
-| Sydney weeks 3–6 | Pilot: track proposal acceptance, owner edits and abstentions per agent; insights |
-| After the window | Correspondence tenant-facing mode (R3), only through Gate C |
+| Step 2: foundation | Agent runtime: definitions, read-only tools, proposal schemas, validation, `agent_run` audit, evaluation harness in CI |
+| Step 3: MVP core | Intake and Records on synthetic fixtures; Deadlines with the starter rules; Repairs and Correspondence drafts; Money wording; Owner copilot and weekly brief |
+| Step 4: learn while building | Evaluation sets grown from statement layouts and email patterns found in discovery (redacted, with consent) |
+| Step 6: pilot | Track proposal acceptance, owner edits and abstentions per agent; fix failures weekly; insights |
+| After Checkpoint C | Correspondence tenant-facing mode (R3) |

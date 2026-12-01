@@ -147,7 +147,7 @@ One coordinator for every suspected emergency. No other workflow sends safety me
 - Agency-reported amounts (W2) stay separate from verified receipts.
 - No money moves through the product. No payment links, trust accounting or distributions. No arrears reminders until the ledger is verified and the rules have been reviewed; any reminder is blocked when a balance is stale, disputed or already paid.
 
-## W8. Tenant intake and messaging (R3, after the gates)
+## W8. Tenant intake and messaging (R3, after Checkpoint C)
 
 Pipeline for each inbound tenant message:
 

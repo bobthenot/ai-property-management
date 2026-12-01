@@ -2,7 +2,7 @@
 
 Read in this order:
 
-1. [plan.md](plan.md): what happens next, the Sydney window, gates and backlog
+1. [plan.md](plan.md): what happens next: MVP scope, steps forward, checkpoints and backlog
 2. [product.md](product.md): customer, the day-to-day edge, modes, journeys, releases, metrics
 3. [go-to-market.md](go-to-market.md): competitors, matched tests, experiments, pricing
 4. [intelligence.md](intelligence.md): property memory and the seven Property OS agents

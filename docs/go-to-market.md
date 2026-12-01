@@ -58,15 +58,15 @@ Pre-register the sample, window, baseline, price and denominators before each ex
 
 | ID | What | Sample and timing | Continue if | Stop or change if |
 | --- | --- | --- | --- | --- |
-| E0 | Manual statement and inbox audit: owner shares 3–6 months of statements, the agreement and a sample of tenant emails; founders produce the report and deadline list by hand plus scripts | 5 NSW owners, remote, December | ≥3 of 5 act on something we found **and** ≥2 pay for a second month | 0–1 useful or none paying: oversight becomes a free onboarding hook, not a product |
-| E1 | Problem interviews: last repair, last pet or rent-increase decision, last agency statement, time spent, tools used. Include satisfied owners | 20 owners (10 self-managing, 10 agency-managed); remote in December, in person in January–February | ≥6 name the same costly job unprompted | Vague praise only: narrow the segment |
-| E2 | Paid pilot of R1 (capture, deadlines, repairs, oversight) | 10–20 owners in Sydney, February–March, through at least one statement cycle | ≥5 pay for month 2; ≥4 still paying after the next statement | One-off value only: rethink the recurring promise |
+| E0 | Manual statement and inbox audit: owner shares 3–6 months of statements, the agreement and a sample of tenant emails; founders produce the report and deadline list by hand plus scripts | 5 NSW owners, remote, while the MVP is being built | ≥3 of 5 act on something we found **and** ≥2 pay for a second month | 0–1 useful or none paying: oversight becomes a free onboarding hook, not a product |
+| E1 | Problem interviews: last repair, last pet or rent-increase decision, last agency statement, time spent, tools used. Include satisfied owners | 20 owners (10 self-managing, 10 agency-managed); remote first, then in person in Sydney | ≥6 name the same costly job unprompted | Vague praise only: narrow the segment |
+| E2 | Paid pilot of R1 (capture, deadlines, repairs, oversight) | 10–20 owners in Sydney, through at least one statement cycle | ≥5 pay for month 2; ≥4 still paying after the next statement | One-off value only: rethink the recurring promise |
 | E3 | Switching interest (self-management readiness) | Agency-managed owners from E1 and E2 | ≥3 start a voluntary transition after a readiness review | Interest without action: stay oversight-first |
 | E4 | Owner-time baseline vs product | ≥10 real cases from pilot owners, baseline first | A material win on at least one workflow | No win: do not build tenant-facing features |
 | E5 | Acquisition | Two channels with capped spend (owner communities, accountants or brokers) | Payback under 6 months per customer at the tested price | Over 9 months after two iterations: change channel or price |
 | E6 | Retention | 90-day paid cohort (continues after the founders leave Sydney) | ≥80% retained | Under 70%: revisit recurring value |
 
-**Where the pilot runs.** The pilot runs with NSW owners and NSW properties: the rules engine and the edge only exist for NSW. US landlords (including your own) help in December only through interviews about jurisdiction-neutral pains and usability tests on synthetic NSW data. No US tenant data and no US pilot: different law, and it would split the evidence.
+**Where the pilot runs.** The pilot runs with NSW owners and NSW properties: the rules engine and the edge only exist for NSW. US landlords (including your own) help only through interviews about jurisdiction-neutral pains and usability tests on synthetic NSW data. No US tenant data and no US pilot: different law, and it would split the evidence.
 
 ## 6. Distribution
 

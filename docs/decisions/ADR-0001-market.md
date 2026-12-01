@@ -10,12 +10,12 @@ The founders will be in Sydney for about two months from January 2027 and will r
 
 - The first market is New South Wales, starting in Sydney.
 - The pilot uses NSW owners and NSW properties only. The rules engine, the deadline edge and the competitor work are all NSW-specific.
-- US contacts (including the founders' own landlord) help in December only through interviews about jurisdiction-neutral pains and usability tests on synthetic NSW data. No US tenant data and no US pilot.
+- US contacts (including the founders' own landlord) help only through interviews about jurisdiction-neutral pains and usability tests on synthetic NSW data. No US tenant data and no US pilot.
 
 ## Options considered
 
 1. **NSW only (chosen).** Matches where the founders will be and keeps the evidence clean.
-2. **US pilot in December, NSW later.** Rejected: different law, different competitors, and a December pilot would leave no time to build.
+2. **US pilot first, NSW later.** Rejected: different law and different competitors, and it would take build time away from the NSW MVP.
 3. **Both at once.** Rejected: splits a two-person team and the evidence.
 
 ## Consequences
@@ -26,7 +26,7 @@ The founders will be in Sydney for about two months from January 2027 and will r
 
 ## Revisit when
 
-The end-of-window decision (Sydney weeks 7–8), or if fewer than 10 NSW owners can be interviewed by Sydney week 1.
+At the post-pilot decision (plan Step 7), or earlier if too few NSW owners can be reached for interviews and the pilot.
 
 ## Accepted by
 

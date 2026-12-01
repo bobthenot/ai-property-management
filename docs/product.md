@@ -43,7 +43,7 @@ Mode is set **per property**, not per account.
 | Mode | What Property OS can do | What it cannot do |
 | --- | --- | --- |
 | `AGENCY_MANAGED` | Read documents the owner is entitled to share; reconcile statements against the management agreement; track deadlines the agency should be meeting; draft questions for the owner to send | Contact tenants, strata or tradies; change the lease, ledger, payment instructions or the agency's authority |
-| `SELF_MANAGED` | Everything above, plus tenant and repair cases, a rent and expense ledger, and (later, after the gates) owner-approved messages sent through the platform | Hold funds; serve formal notices; make housing decisions; act as an unstaffed emergency responder; send anything without explicit approval |
+| `SELF_MANAGED` | Everything above, plus tenant and repair cases, a rent and expense ledger, and (later, after Checkpoint C) owner-approved messages sent through the platform | Hold funds; serve formal notices; make housing decisions; act as an unstaffed emergency responder; send anything without explicit approval |
 
 **Changing mode** requires evidence that the agency relationship has ended (or changed), the handover of documents, keys, bond and rent instructions, tenant notification and an emergency plan. A mode change creates a new authority version, expires all queued actions and disables messaging until re-authorised. An ownership claim alone does not prove authority over a tenancy.
 
@@ -51,7 +51,7 @@ Mode is set **per property**, not per account.
 
 **Owner (R1):** sign in with a passkey → add a property and choose its mode → forward or upload the lease, bond record, recent emails and (if agency-managed) statements and the management agreement → confirm the extracted facts against the source → see open cases, deadlines and the money picture → act on decision cards → export everything at any time.
 
-**Tenant (R3, after the gates):** receives an owner-authorised invitation → sees a clear statement that an AI assistant helps the landlord, plus the landlord's direct contact and the urgent-repair contacts → submits a request with optional photos → sees acknowledgement and progress → confirms the fix or reopens. No app download; rent is never paid through the product.
+**Tenant (R3, after Checkpoint C):** receives an owner-authorised invitation → sees a clear statement that an AI assistant helps the landlord, plus the landlord's direct contact and the urgent-repair contacts → submits a request with optional photos → sees acknowledgement and progress → confirms the fix or reopens. No app download; rent is never paid through the product.
 
 **Tradie (R3):** receives an owner-approved email with only the scope and access details needed → replies, or uses a one-job link to send a quote, availability and completion photos. No account needed.
 
@@ -78,9 +78,9 @@ UX rules: show decisions, not an endless task list. Always distinguish a draft f
 | R1: owner-side operating record | Passkey auth and isolation; privacy programme; capture by forwarding and upload; verification; deadline engine for the counsel-reviewed starter set; repair and strata cases driven by the owner; statement oversight; manual/CSV money records; export | Any message sent by the platform; tenant or tradie accounts |
 | R2: outbound sandbox | Action executor with fake and sandbox email adapters; tenant intake simulation; end-to-end repair with a sandbox tradie | Real sends, funds, notices |
 | R3: controlled self-managed beta | Owner-approved email to tenants and tradies; tenant page; safety incident path; narrow NSW rule pack; monitoring | Autonomous dispatch, voice, screening, listings, notices, money movement |
-| R4: measured expansion | Only items that passed their gates: bank feeds via an accredited provider, SMS, narrow routine automation, transition support | Anything without evidence and review |
+| R4: measured expansion | Only items that passed their checkpoints: bank feeds via an accredited provider, SMS, narrow routine automation, transition support | Anything without evidence and review |
 
-R1 is the pilot product for the Sydney window. R3 requires every gate in [plan.md](plan.md).
+R1 is the MVP and the pilot product. R3 requires Checkpoint C in [plan.md](plan.md).
 
 ## 7. Metrics that matter
 
