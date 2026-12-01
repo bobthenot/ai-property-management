@@ -78,7 +78,7 @@ flowchart TD
 
 1. **Greeting.** A fixed, reviewed recording, never generated text. It says the line is answered by an assistant for the owner, that the call is recorded, that anyone in danger should hang up and call 000, and that pressing 9 reaches the owner for an urgent problem. One greeting per language the property supports; English first. The greeting text is a versioned template.
 2. **Emergency keypress (optional, on by default).** Pressing 9 raises `safety.flagged` at once, before any recording or transcription, and bridges the call to the owner's phone, then the backup's. W6 owns what happens next. If nobody answers, the caller is asked to leave a message, and that recording is linked to the same incident.
-3. **Recording.** Up to 3 minutes, with silence trimming. The provider's recording-complete webhook is verified and the audio is copied into our own encrypted storage at once; we don't rely on the provider's copy.
+3. **Recording.** On Telnyx, up to 3 minutes, with silence trimming. The provider's recording-complete webhook is verified and the audio is copied into our own encrypted storage at once; we don't rely on the provider's copy.
 4. **Transcription.** Speech-to-text returns text, per-word confidence, overall confidence and detected language. The provider and model are recorded on every transcript so results can be replayed.
 5. **Normalise.** Build one inbound message: sender phone number, transcript as the body, the audio as a document with evidence, duration, confidence, language and whether 9 was pressed. Hand it to step 1 of W8.
 6. **Shared pipeline.** Identity, the safety screen on the transcript, classification and drafting are unchanged.
@@ -184,8 +184,8 @@ The emergency and self-harm sets run in CI on every change to the safety screen,
 
 ## 10. Spikes before committing to a provider (1 to 2 days each)
 
-- **Telephony:** a provider with numbers in the target market, signed webhooks, keypress handling, call bridging and recording. Twilio is the default from the archived design; check local number rules for each launch jurisdiction.
-- **Speech-to-text:** compare the telephony provider's built-in transcription with one dedicated provider on the emergency test set. Choose on safety-word recall first, then alternative transcripts, language detection, data location (in-region for each launch jurisdiction) and cost.
+- **Telephony: Telnyx** (Liam, 1 December 2026), the same provider as SMS, so each property has one number for texts and calls. The spike confirms, on Telnyx: Australian numbers that take both voice and SMS and their identity and address rules, signed voice webhooks, keypress (DTMF) handling, call bridging to the owner and backup, recording, and a sandbox or test mode for the build. If Telnyx can't do one of these for NSW numbers, raise it before building rather than adding a second provider.
+- **Speech-to-text:** compare Telnyx's built-in transcription with one dedicated provider on the emergency test set. Choose on safety-word recall first, then alternative transcripts, language detection, data location (in-region for each launch jurisdiction) and cost.
 - **Cost:** per-minute cost of numbers, inbound calls, recording and transcription, per property per month at a few calls a month. Not yet measured.
 
 ## 11. Decisions needed
