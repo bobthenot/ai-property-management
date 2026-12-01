@@ -94,7 +94,7 @@ Prices are US list prices in USD, read from each provider's pricing page on Dec 
 | Outbound MMS (tenant photos are inbound) | $0.015 + carrier fee | $0.018 + carrier fee | $0.022 + carrier fee |
 | Local number, per month | $1.00 | $0.50 | $1.15 |
 | Carrier fee, outbound SMS | $0.0035 to $0.005 | $0.0035 to $0.005 | $0.0035 to $0.005 |
-| **Estimated cost per landlord per month** | **about $3.30** | **about $4.00** | **about $4.85** |
+| **Estimated cost per landlord per month** | **about $3.30** | **about $3.90** | **about $4.75** |
 
 The estimate assumes 200 outbound and 100 inbound segments a month for a landlord with a few properties (the archived Concierge design expects a few tenant messages a week per landlord, plus approvals, pages and digests to the landlord), with an average outbound carrier fee of $0.0045 and inbound of $0.002. Real volume gets measured in the shadow beta (S10).
 
