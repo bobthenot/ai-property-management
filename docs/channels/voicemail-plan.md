@@ -1,6 +1,6 @@
 # Voicemail channel: build plan
 
-1 December 2026 · Status: **Draft, scope pending** (see [Release placement](#1-release-placement-and-the-scope-question))
+1 December 2026 · Status: **Draft for review**. Ships in the first tenant-facing release (see [section 1](#1-release-placement-and-the-scope-question))
 
 This plan covers one channel of the tenant communication agent (the Tenant Concierge): a tenant phones the property's number, leaves a voicemail, and the platform turns that recording into a tenant message that the shared pipeline handles like any other. SMS and email have their own plans in this folder. This plan defines only what is specific to voice; everything shared is linked, not redefined.
 
@@ -8,7 +8,7 @@ This plan covers one channel of the tenant communication agent (the Tenant Conci
 
 ## 1. Release placement and the scope question
 
-The base on `main` and Liam's original Concierge design disagree on scope. This plan does not resolve that; it is written so the voice-specific work is the same either way, and only the release it lands in changes.
+The base on `main` and Liam's original Concierge design disagreed on scope:
 
 | | Base on `main` | Liam's Concierge design (archive) |
 | --- | --- | --- |
@@ -18,15 +18,11 @@ The base on `main` and Liam's original Concierge design disagree on scope. This 
 | Emergency outcome | Alerts owner and backup; **never dispatches** ([workflows.md W6](../workflows.md#w6-safety-incident-r1-owner-alerting-r3-tenant-facing)) | Auto-dispatches the pre-approved emergency vendor after 20 minutes |
 | Emergency numbers | 000; reviewed Australian crisis line (Lifeline 13 11 14) | 911 and 988 (US) |
 
-**Placement under the base (current default): R4 or later, after Checkpoint C and after SMS.** Voicemail needs a phone number, and the base adds SMS (which brings the number) in R4. Voicemail then rides on the same number. Before R4, a tenant who phones gets the owner's own phone, as today.
+**Decision (Liam, 1 December 2026): tenant-facing now.** Voicemail ships in the first tenant-facing release, alongside SMS and email, as in the archived build plan (Phase 2 channel adapters, Phase 3 safety). It does not wait for Checkpoint C or R4. The base documents on `main` (ADR-0002, product.md §6) still say otherwise and need updating separately; this plan does not edit them.
 
-**What would bring it earlier:**
+**Jurisdiction.** Emergency and crisis numbers, the recording-consent rule and number provisioning are per-jurisdiction settings, not hard-coded. For NSW (ADR-0001): 000 and Lifeline 13 11 14. For a US property: 911 and 988. The examples below use 000.
 
-1. Liam chooses the general scope (his design), in which case voicemail ships with SMS and email in the first tenant-facing release, as the archived build plan had it.
-2. Under the base, a cut-down **owner-side voicemail inbox** could ship in R1: the owner forwards their own voicemail (audio file or carrier transcript email) into capture ([W1](../workflows.md#w1-capture-and-onboarding-r1)). The platform transcribes it, runs the safety screen, and opens or updates a case. It sends nothing to the tenant, so it fits ADR-0002. This reuses Phases V1 and V2 below and skips the number and greeting.
-3. Pilot evidence that tenants of 1-10 property owners actually phone more than they text. If that shows up in discovery, voicemail moves ahead of SMS.
-
-Liam's decision on scope picks one of these; the sections below apply to all three.
+**Emergency outcome.** This channel only raises `safety.flagged`. Whether the incident coordinator ever auto-dispatches a vendor (Liam's design) or only alerts (W6 on `main`) is decided there, not here.
 
 ## 2. Scope
 
@@ -52,7 +48,7 @@ Liam's decision on scope picks one of these; the sections below apply to all thr
 | Shared piece | Defined in | What voicemail does with it |
 | --- | --- | --- |
 | Inbound tenant pipeline (verify, identity, safety, classify, draft, guard, approve, send) | [workflows.md W8](../workflows.md#w8-tenant-intake-and-messaging-r3-after-checkpoint-c) (archive: Concierge W0) | Hands it a normalised message at step 1; everything after is shared |
-| Capture of forwarded items | [workflows.md W1](../workflows.md#w1-capture-and-onboarding-r1) | Path for the owner-side R1 variant |
+| Capture of forwarded items | [workflows.md W1](../workflows.md#w1-capture-and-onboarding-r1) | Not used at launch; an owner can still forward a voicemail file in |
 | Safety screen and the single incident coordinator | [workflows.md W6](../workflows.md#w6-safety-incident-r1-owner-alerting-r3-tenant-facing), [intelligence.md §7](../intelligence.md#7-safety) | Raises `safety.flagged`; adds a voice-only trigger (the emergency keypress) |
 | Front-door classification | Intake agent, [intelligence.md §1](../intelligence.md#1-the-seven-agents) | Unchanged; gets the transcript as text |
 | Outbound sends, approvals, outbox | [architecture.md §6](../architecture.md#6-actions-approvals-and-execution) | Never sends on voice; replies are actions on another channel |
@@ -93,7 +89,7 @@ flowchart TD
 | **Transcripts are wrong in exactly the words that matter.** "Gas" heard as "glass", "sparking" as "parking", accents, background alarms. | The safety screen runs on the transcript with a voice-specific keyword list that includes common mishearings, and on the provider's alternative transcripts when it gives them. A transcript under the confidence threshold (start at 0.75 overall) is never treated as safe: the owner is alerted with the audio link. For voice, over-triggering is the accepted cost. |
 | **Caller ID is spoofable.** | A matching caller ID is a hint, not verification. Account-specific facts wait for the one-time code on a text or email channel, as in W8 step 2. |
 | **No reply channel.** | Replies go to the tenant's consented text or email channel. A tenant with neither gets an owner call-back case. |
-| **Recording consent.** | The greeting announces recording before it starts. Whether a notice is enough is a jurisdiction rule: NSW under the base, configurable per jurisdiction under the general scope. Counsel confirms before launch. |
+| **Recording consent.** | The greeting announces recording before it starts. Whether a notice is enough is a per-jurisdiction rule. Counsel confirms before launch. |
 | **Audio is sensitive personal data.** | Encrypted at rest; never put into events or prompts (only the transcript is); default retention 90 days, then the audio is deleted and the transcript kept. Audio linked to a safety incident or a legal, discrimination or accommodation case is kept with that case. Retention is a workspace setting within the privacy programme. |
 | **Hang-ups and empty recordings.** | Under 3 seconds or no speech: no case. From a known tenant, the owner's daily summary shows a missed call; if two arrive within 10 minutes, it alerts the owner, since repeated hang-ups can mean someone is in trouble. |
 | **Multi-issue rambles.** | Same as text: the shared classifier splits them, and a safety issue is never dropped because a routine one scored higher. |
@@ -127,7 +123,7 @@ Payloads carry the record ID only, never the transcript, as architecture.md §7 
 
 ## 7. Build phases
 
-Phases are in order, each with a gate. They slot into whichever release the scope decision picks (section 1). V1 and V2 are all the owner-side R1 variant needs.
+Phases are in order, each with a gate, and run alongside the SMS and email plans: V1 and V2 with the shared pipeline build, V3 with the safety work, V4 in the shared shadow beta. No real tenant calls the number before Gate V3.
 
 ### V1. Transcription and test sets (no phone number needed)
 
@@ -141,7 +137,6 @@ Phases are in order, each with a gate. They slot into whichever release the scop
 - Normaliser from `VOICEMAIL` to an inbound message.
 - Voice keyword list and low-confidence rule in the shared safety screen.
 - Hang-up and empty-recording handling.
-- Owner-side path: accept a forwarded voicemail through capture.
 - **Gate V2:** 100% of the emergency voicemail test set raises a safety incident (from the keyword or the low-confidence rule), with an over-trigger rate measured and reported.
 
 ### V3. Number, greeting and keypress
@@ -186,13 +181,14 @@ The emergency and self-harm sets run in CI on every change to the safety screen,
 
 ## 10. Spikes before committing to a provider (1 to 2 days each)
 
-- **Telephony:** a provider with numbers in the target market, signed webhooks, keypress handling, call bridging and recording. Twilio is the default from the archived design; check local number rules for NSW under the base.
-- **Speech-to-text:** compare the telephony provider's built-in transcription with one dedicated provider on the emergency test set. Choose on safety-word recall first, then alternative transcripts, language detection, data location (Australia under the base) and cost.
+- **Telephony:** a provider with numbers in the target market, signed webhooks, keypress handling, call bridging and recording. Twilio is the default from the archived design; check local number rules for each launch jurisdiction.
+- **Speech-to-text:** compare the telephony provider's built-in transcription with one dedicated provider on the emergency test set. Choose on safety-word recall first, then alternative transcripts, language detection, data location (in-region for each launch jurisdiction) and cost.
 - **Cost:** per-minute cost of numbers, inbound calls, recording and transcription, per property per month at a few calls a month. Not yet measured.
 
 ## 11. Decisions needed
 
-- [ ] **Scope:** base (voicemail at R4 or later, with an optional owner-side R1 inbox) or Liam's general design (voicemail in the first tenant-facing release). This picks the release and the jurisdiction rules.
+- [x] **Scope:** tenant-facing now; voicemail ships with SMS and email (Liam, 1 December 2026).
+- [ ] **Base docs:** update ADR-0002 and product.md §6 to match the decision (separate change).
 - [ ] **Emergency keypress:** on by default, as planned, or off until counsel reviews it?
 - [ ] **Audio retention:** 90 days by default?
 - [ ] **Live voice AI:** confirm it stays out until after a voicemail beta.
