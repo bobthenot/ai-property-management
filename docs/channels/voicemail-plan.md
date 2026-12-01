@@ -184,7 +184,7 @@ The emergency and self-harm sets run in CI on every change to the safety screen,
 
 ## 10. Spikes before committing to a provider (1 to 2 days each)
 
-- **Telephony: Telnyx** (Liam, 1 December 2026), the same provider as SMS, so each property has one number for texts and calls. The spike confirms, on Telnyx: Australian numbers that take both voice and SMS and their identity and address rules, signed voice webhooks, keypress (DTMF) handling, call bridging to the owner and backup, recording, and a sandbox or test mode for the build. If Telnyx can't do one of these for NSW numbers, raise it before building rather than adding a second provider.
+- **Telephony: Telnyx** (Liam, 1 December 2026), the same provider as SMS, so each property has one number for texts and calls. The spike confirms, on Telnyx: Australian numbers that take both voice and SMS and their identity and address rules, signed voice webhooks, keypress (DTMF) handling, call bridging to the owner and backup, recording, and a sandbox or test mode for the build. The backup is Plivo, as in the SMS plan (`docs/channels/sms-plan.md`, PR #4, which holds the comparison); if Telnyx fails one of these for NSW numbers, both channels move together so the number stays on one provider.
 - **Speech-to-text:** compare Telnyx's built-in transcription with one dedicated provider on the emergency test set. Choose on safety-word recall first, then alternative transcripts, language detection, data location (in-region for each launch jurisdiction) and cost.
 - **Cost:** per-minute cost of numbers, inbound calls, recording and transcription, per property per month at a few calls a month. Not yet measured.
 
