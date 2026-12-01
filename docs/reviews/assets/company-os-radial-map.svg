@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1500" viewBox="0 0 1500 1500" role="img">
+<title>Company OS long-term map</title>
+<desc>Circular map with the orchestrator at the centre, eight departments around it, subagents placed by the stage at which they switch on, a scoped tool gateway, and an outer band showing where each department reaches Property OS.</desc>
+<defs>
+<marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="#534AB7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="#888780" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs>
+<rect x="0" y="0" width="1500" height="1500" fill="#FFFFFF"/>
+<path d="M494.9 108.9 A690 690 0 0 1 1005.1 108.9 L968.9 200.0 A592 592 0 0 0 531.1 200.0 Z" fill="#FAECE7" stroke="#D85A30" stroke-width="0.8"/>
+<text x="750.0" y="100.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">Codebase,</text>
+<text x="750.0" y="117.8" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">releases</text>
+<path d="M629.8 448.0 A325 325 0 0 1 870.2 448.0 L825.8 559.5 A205 205 0 0 0 674.2 559.5 Z" fill="#EEEDFE" stroke="#534AB7" stroke-width="3.0"/>
+<text x="750.0" y="473.8" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#3C3489" text-anchor="middle" dominant-baseline="central">Coding agent</text>
+<text x="750.0" y="496.2" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#3C3489" text-anchor="middle" dominant-baseline="central">Reviewer + QA</text>
+<path d="M585.5 336.5 A445 445 0 0 1 914.5 336.5 L870.2 448.0 A325 325 0 0 0 629.8 448.0 Z" fill="#E1F5EE" stroke="#1D9E75" stroke-width="1.0"/>
+<text x="750.0" y="365.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#085041" text-anchor="middle" dominant-baseline="central">Regression evals</text>
+<path d="M541.1 225.0 A565 565 0 0 1 958.9 225.0 L914.5 336.5 A445 445 0 0 0 585.5 336.5 Z" fill="#FFFFFF" stroke="#B4B2A9" stroke-width="1.0" stroke-dasharray="5 4"/>
+<text x="750.0" y="233.8" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Parallel builds</text>
+<text x="750.0" y="256.2" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Release checks</text>
+<path d="M674.2 559.5 A205 205 0 0 1 825.8 559.5 L788.8 652.4 A105 105 0 0 0 711.2 652.4 Z" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="750.0" y="600.0" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Engineering</text>
+<line x1="750.0" y1="663.0" x2="750.0" y2="648.0" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<path d="M1022.9 116.3 A690 690 0 0 1 1383.7 477.1 L1293.7 515.8 A592 592 0 0 0 984.2 206.3 Z" fill="#FAECE7" stroke="#D85A30" stroke-width="0.8"/>
+<text x="1203.3" y="288.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">Monitoring,</text>
+<text x="1203.3" y="305.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">incidents</text>
+<path d="M878.6 451.5 A325 325 0 0 1 1048.5 621.4 L938.3 668.9 A205 205 0 0 0 831.1 561.7 Z" fill="#EEEDFE" stroke="#7F77DD" stroke-width="1.0"/>
+<text x="937.4" y="562.6" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#3C3489" text-anchor="middle" dominant-baseline="central">CI checks</text>
+<path d="M926.0 341.3 A445 445 0 0 1 1158.7 574.0 L1048.5 621.4 A325 325 0 0 0 878.6 451.5 Z" fill="#E1F5EE" stroke="#1D9E75" stroke-width="1.0"/>
+<text x="1022.2" y="466.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#085041" text-anchor="middle" dominant-baseline="central">Cost alerts</text>
+<text x="1022.2" y="489.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#085041" text-anchor="middle" dominant-baseline="central">Incident routing</text>
+<path d="M973.5 231.1 A565 565 0 0 1 1268.9 526.5 L1158.7 574.0 A445 445 0 0 0 926.0 341.3 Z" fill="#FFFFFF" stroke="#B4B2A9" stroke-width="1.0" stroke-dasharray="5 4"/>
+<text x="1107.1" y="373.9" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Recovery</text>
+<text x="1107.1" y="389.4" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">proposals</text>
+<text x="1107.1" y="411.9" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Rule-change watch</text>
+<path d="M831.1 561.7 A205 205 0 0 1 938.3 668.9 L846.4 708.5 A105 105 0 0 0 791.5 653.6 Z" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="856.1" y="634.6" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Ops &amp;</text>
+<text x="856.1" y="653.3" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">security</text>
+<line x1="811.5" y1="688.5" x2="822.1" y2="677.9" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<path d="M1391.1 494.9 A690 690 0 0 1 1391.1 1005.1 L1300.0 968.9 A592 592 0 0 0 1300.0 531.1 Z" fill="#FAECE7" stroke="#D85A30" stroke-width="0.8"/>
+<text x="1391.0" y="741.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">Billing,</text>
+<text x="1391.0" y="758.8" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">unit costs</text>
+<path d="M1052.0 629.8 A325 325 0 0 1 1052.0 870.2 L940.5 825.8 A205 205 0 0 0 940.5 674.2 Z" fill="#EEEDFE" stroke="#7F77DD" stroke-width="1.0"/>
+<text x="1015.0" y="750.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#888780" text-anchor="middle" dominant-baseline="central" font-style="italic">not yet</text>
+<path d="M1163.5 585.5 A445 445 0 0 1 1163.5 914.5 L1052.0 870.2 A325 325 0 0 0 1052.0 629.8 Z" fill="#E1F5EE" stroke="#1D9E75" stroke-width="1.0"/>
+<text x="1135.0" y="750.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#085041" text-anchor="middle" dominant-baseline="central">Expense + usage</text>
+<path d="M1275.0 541.1 A565 565 0 0 1 1275.0 958.9 L1163.5 914.5 A445 445 0 0 0 1163.5 585.5 Z" fill="#FFFFFF" stroke="#B4B2A9" stroke-width="1.0" stroke-dasharray="5 4"/>
+<text x="1255.0" y="738.8" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Cohort margin</text>
+<text x="1255.0" y="761.2" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Cash forecast</text>
+<path d="M940.5 674.2 A205 205 0 0 1 940.5 825.8 L847.6 788.8 A105 105 0 0 0 847.6 711.2 Z" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="900.0" y="750.0" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Finance</text>
+<line x1="837.0" y1="750.0" x2="852.0" y2="750.0" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<path d="M1383.7 1022.9 A690 690 0 0 1 1022.9 1383.7 L984.2 1293.7 A592 592 0 0 0 1293.7 984.2 Z" fill="#FAECE7" stroke="#D85A30" stroke-width="0.8"/>
+<text x="1203.3" y="1194.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">ADRs,</text>
+<text x="1203.3" y="1212.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">rules pack</text>
+<path d="M1048.5 878.6 A325 325 0 0 1 878.6 1048.5 L831.1 938.3 A205 205 0 0 0 938.3 831.1 Z" fill="#EEEDFE" stroke="#7F77DD" stroke-width="1.0"/>
+<text x="937.4" y="926.1" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#3C3489" text-anchor="middle" dominant-baseline="central">Weekly brief</text>
+<text x="937.4" y="948.6" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#3C3489" text-anchor="middle" dominant-baseline="central">Decision log</text>
+<path d="M1158.7 926.0 A445 445 0 0 1 926.0 1158.7 L878.6 1048.5 A325 325 0 0 0 1048.5 878.6 Z" fill="#E1F5EE" stroke="#1D9E75" stroke-width="1.0"/>
+<text x="1022.2" y="1022.2" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#085041" text-anchor="middle" dominant-baseline="central">Blocker digest</text>
+<path d="M1268.9 973.5 A565 565 0 0 1 973.5 1268.9 L926.0 1158.7 A445 445 0 0 0 1158.7 926.0 Z" fill="#FFFFFF" stroke="#B4B2A9" stroke-width="1.0" stroke-dasharray="5 4"/>
+<text x="1107.1" y="1099.3" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Cross-team</text>
+<text x="1107.1" y="1114.8" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">planning</text>
+<path d="M938.3 831.1 A205 205 0 0 1 831.1 938.3 L791.5 846.4 A105 105 0 0 0 846.4 791.5 Z" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="856.1" y="846.7" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Knowledge &amp;</text>
+<text x="856.1" y="865.4" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">decisions</text>
+<line x1="811.5" y1="811.5" x2="822.1" y2="822.1" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<path d="M1005.1 1391.1 A690 690 0 0 1 494.9 1391.1 L531.1 1300.0 A592 592 0 0 0 968.9 1300.0 Z" fill="#FAECE7" stroke="#D85A30" stroke-width="0.8"/>
+<text x="750.0" y="1382.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">Calculator,</text>
+<text x="750.0" y="1399.8" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">guides</text>
+<path d="M870.2 1052.0 A325 325 0 0 1 629.8 1052.0 L674.2 940.5 A205 205 0 0 0 825.8 940.5 Z" fill="#EEEDFE" stroke="#7F77DD" stroke-width="1.0"/>
+<text x="750.0" y="1015.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#888780" text-anchor="middle" dominant-baseline="central" font-style="italic">not yet</text>
+<path d="M914.5 1163.5 A445 445 0 0 1 585.5 1163.5 L629.8 1052.0 A325 325 0 0 0 870.2 1052.0 Z" fill="#E1F5EE" stroke="#1D9E75" stroke-width="1.0"/>
+<text x="750.0" y="1135.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#085041" text-anchor="middle" dominant-baseline="central">Guide drafts</text>
+<path d="M958.9 1275.0 A565 565 0 0 1 541.1 1275.0 L585.5 1163.5 A445 445 0 0 0 914.5 1163.5 Z" fill="#FFFFFF" stroke="#B4B2A9" stroke-width="1.0" stroke-dasharray="5 4"/>
+<text x="750.0" y="1243.8" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Channel analytics</text>
+<text x="750.0" y="1266.2" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Campaign tests</text>
+<path d="M825.8 940.5 A205 205 0 0 1 674.2 940.5 L711.2 847.6 A105 105 0 0 0 788.8 847.6 Z" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="750.0" y="900.0" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Marketing</text>
+<line x1="750.0" y1="837.0" x2="750.0" y2="852.0" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<path d="M477.1 1383.7 A690 690 0 0 1 116.3 1022.9 L206.3 984.2 A592 592 0 0 0 515.8 1293.7 Z" fill="#FAECE7" stroke="#D85A30" stroke-width="0.8"/>
+<text x="296.7" y="1194.5" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">Health Check,</text>
+<text x="296.7" y="1212.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">onboarding</text>
+<path d="M621.4 1048.5 A325 325 0 0 1 451.5 878.6 L561.7 831.1 A205 205 0 0 0 668.9 938.3 Z" fill="#EEEDFE" stroke="#7F77DD" stroke-width="1.0"/>
+<text x="562.6" y="929.6" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#3C3489" text-anchor="middle" dominant-baseline="central">Lead research</text>
+<text x="562.6" y="945.1" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#3C3489" text-anchor="middle" dominant-baseline="central">(read-only)</text>
+<path d="M574.0 1158.7 A445 445 0 0 1 341.3 926.0 L451.5 878.6 A325 325 0 0 0 621.4 1048.5 Z" fill="#E1F5EE" stroke="#1D9E75" stroke-width="1.0"/>
+<text x="477.8" y="1011.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#085041" text-anchor="middle" dominant-baseline="central">Qualification</text>
+<text x="477.8" y="1033.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#085041" text-anchor="middle" dominant-baseline="central">Demo follow-up</text>
+<path d="M526.5 1268.9 A565 565 0 0 1 231.1 973.5 L341.3 926.0 A445 445 0 0 0 574.0 1158.7 Z" fill="#FFFFFF" stroke="#B4B2A9" stroke-width="1.0" stroke-dasharray="5 4"/>
+<text x="392.9" y="1088.1" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Conversion</text>
+<text x="392.9" y="1103.6" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">analysis</text>
+<text x="392.9" y="1126.1" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Partner reports</text>
+<path d="M668.9 938.3 A205 205 0 0 1 561.7 831.1 L653.6 791.5 A105 105 0 0 0 708.5 846.4 Z" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="643.9" y="856.1" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Sales</text>
+<line x1="688.5" y1="811.5" x2="677.9" y2="822.1" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<path d="M108.9 1005.1 A690 690 0 0 1 108.9 494.9 L200.0 531.1 A592 592 0 0 0 200.0 968.9 Z" fill="#FAECE7" stroke="#D85A30" stroke-width="0.8"/>
+<text x="109.0" y="741.3" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">Help centre,</text>
+<text x="109.0" y="758.8" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">inbox</text>
+<path d="M448.0 870.2 A325 325 0 0 1 448.0 629.8 L559.5 674.2 A205 205 0 0 0 559.5 825.8 Z" fill="#EEEDFE" stroke="#7F77DD" stroke-width="1.0"/>
+<text x="485.0" y="750.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#888780" text-anchor="middle" dominant-baseline="central" font-style="italic">not yet</text>
+<path d="M336.5 914.5 A445 445 0 0 1 336.5 585.5 L448.0 629.8 A325 325 0 0 0 448.0 870.2 Z" fill="#E1F5EE" stroke="#1D9E75" stroke-width="1.0"/>
+<text x="365.0" y="738.8" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#085041" text-anchor="middle" dominant-baseline="central">HC follow-up</text>
+<text x="365.0" y="761.2" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#085041" text-anchor="middle" dominant-baseline="central">Onboarding help</text>
+<path d="M225.0 958.9 A565 565 0 0 1 225.0 541.1 L336.5 585.5 A445 445 0 0 0 336.5 914.5 Z" fill="#FFFFFF" stroke="#B4B2A9" stroke-width="1.0" stroke-dasharray="5 4"/>
+<text x="245.0" y="738.8" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Support triage</text>
+<text x="245.0" y="761.2" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Retention signals</text>
+<path d="M559.5 825.8 A205 205 0 0 1 559.5 674.2 L652.4 711.2 A105 105 0 0 0 652.4 788.8 Z" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="600.0" y="750.0" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Support</text>
+<line x1="663.0" y1="750.0" x2="648.0" y2="750.0" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<path d="M116.3 477.1 A690 690 0 0 1 477.1 116.3 L515.8 206.3 A592 592 0 0 0 206.3 515.8 Z" fill="#FAECE7" stroke="#D85A30" stroke-width="0.8"/>
+<text x="296.7" y="279.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">Roadmap,</text>
+<text x="296.7" y="296.7" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">readiness</text>
+<text x="296.7" y="314.2" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#712B13" text-anchor="middle" dominant-baseline="central">register</text>
+<path d="M451.5 621.4 A325 325 0 0 1 621.4 451.5 L668.9 561.7 A205 205 0 0 0 561.7 668.9 Z" fill="#EEEDFE" stroke="#7F77DD" stroke-width="1.0"/>
+<text x="562.6" y="554.9" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#3C3489" text-anchor="middle" dominant-baseline="central">Interview</text>
+<text x="562.6" y="570.4" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#3C3489" text-anchor="middle" dominant-baseline="central">synthesis</text>
+<path d="M341.3 574.0 A445 445 0 0 1 574.0 341.3 L621.4 451.5 A325 325 0 0 0 451.5 621.4 Z" fill="#E1F5EE" stroke="#1D9E75" stroke-width="1.0"/>
+<text x="477.8" y="466.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#085041" text-anchor="middle" dominant-baseline="central">UI critique</text>
+<text x="477.8" y="489.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#085041" text-anchor="middle" dominant-baseline="central">Feedback → issue</text>
+<path d="M231.1 526.5 A565 565 0 0 1 526.5 231.1 L574.0 341.3 A445 445 0 0 0 341.3 574.0 Z" fill="#FFFFFF" stroke="#B4B2A9" stroke-width="1.0" stroke-dasharray="5 4"/>
+<text x="392.9" y="385.2" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Experiment</text>
+<text x="392.9" y="400.7" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">planning</text>
+<path d="M561.7 668.9 A205 205 0 0 1 668.9 561.7 L708.5 653.6 A105 105 0 0 0 653.6 708.5 Z" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="643.9" y="643.9" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Product</text>
+<line x1="688.5" y1="688.5" x2="677.9" y2="677.9" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<path d="M795.1 562.3 A193 193 0 0 1 850.8 585.4" fill="none" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<path d="M914.6 649.2 A193 193 0 0 1 937.7 704.9" fill="none" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<path d="M937.7 795.1 A193 193 0 0 1 914.6 850.8" fill="none" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<path d="M850.8 914.6 A193 193 0 0 1 795.1 937.7" fill="none" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<path d="M704.9 937.7 A193 193 0 0 1 649.2 914.6" fill="none" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<path d="M585.4 850.8 A193 193 0 0 1 562.3 795.1" fill="none" stroke="#534AB7" stroke-width="2.2" marker-end="url(#ap)"/>
+<path d="M562.3 704.9 A193 193 0 0 1 585.4 649.2" fill="none" stroke="#534AB7" stroke-width="2.2" marker-end="url(#ap)"/>
+<path d="M649.2 585.4 A193 193 0 0 1 704.9 562.3" fill="none" stroke="#534AB7" stroke-width="2.2" marker-end="url(#ap)"/>
+<circle cx="750" cy="750" r="580" fill="none" stroke="#444441" stroke-width="1.4" stroke-dasharray="9 6"/>
+<rect x="600" y="1319" width="300" height="22" rx="6" fill="#FFFFFF" stroke="#444441" stroke-width="1"/>
+<text x="750.0" y="1330.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Scoped tool gateway</text>
+<rect x="600" y="159" width="300" height="22" rx="6" fill="#FFFFFF" stroke="#444441" stroke-width="1"/>
+<text x="750.0" y="170.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Read-only by default, budgets</text>
+<circle cx="750" cy="750" r="85" fill="#CECBF6" stroke="#534AB7" stroke-width="1.5"/>
+<text x="750.0" y="734.0" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#26215C" text-anchor="middle" dominant-baseline="central">Orchestrator</text>
+<text x="750.0" y="756.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#3C3489" text-anchor="middle" dominant-baseline="central">routes, verifies,</text>
+<text x="750.0" y="772.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#3C3489" text-anchor="middle" dominant-baseline="central">never decides</text>
+<rect x="24" y="24" width="360" height="110" rx="10" fill="#FFFFFF" stroke="#D3D1C7" stroke-width="1"/>
+<text x="42" y="50" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#2C2C2A" dominant-baseline="central">Company OS, long-term map</text>
+<text x="42" y="76" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#5F5E5A" dominant-baseline="central">Angle = department</text>
+<text x="42" y="96" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#5F5E5A" dominant-baseline="central">Distance from centre = when it switches on</text>
+<rect x="1116" y="24" width="360" height="110" rx="10" fill="#FFFFFF" stroke="#D3D1C7" stroke-width="1"/>
+<text x="1134" y="50" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#2C2C2A" dominant-baseline="central">Two founders</text>
+<text x="1134" y="76" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#5F5E5A" dominant-baseline="central">Approve every merge, send, spend</text>
+<text x="1134" y="96" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#5F5E5A" dominant-baseline="central">and release. Agents only propose.</text>
+<rect x="24" y="1332" width="360" height="144" rx="10" fill="#FFFFFF" stroke="#D3D1C7" stroke-width="1"/>
+<rect x="42" y="1350" width="16" height="16" rx="3" fill="#EEEDFE" stroke="#7F77DD" stroke-width="1"/>
+<text x="68" y="1358" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#2C2C2A" dominant-baseline="central">Now: zero customers</text>
+<rect x="42" y="1374" width="16" height="16" rx="3" fill="#E1F5EE" stroke="#1D9E75" stroke-width="1"/>
+<text x="68" y="1382" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#2C2C2A" dominant-baseline="central">Pilot: 5–25 owners</text>
+<rect x="42" y="1398" width="16" height="16" rx="3" fill="#FFFFFF" stroke="#B4B2A9" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="68" y="1406" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#2C2C2A" dominant-baseline="central">Scale: after ~170 owners</text>
+<rect x="42" y="1422" width="16" height="16" rx="3" fill="#FAECE7" stroke="#D85A30" stroke-width="1"/>
+<text x="68" y="1430" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#2C2C2A" dominant-baseline="central">Where it reaches Property OS</text>
+<rect x="42" y="1446" width="16" height="16" rx="3" fill="#EEEDFE" stroke="#534AB7" stroke-width="3"/>
+<text x="68" y="1454" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#2C2C2A" dominant-baseline="central">Bold: highest ROI today</text>
+<rect x="1116" y="1380" width="360" height="96" rx="10" fill="#FFFFFF" stroke="#D3D1C7" stroke-width="1"/>
+<line x1="1134" y1="1406" x2="1166" y2="1406" stroke="#534AB7" stroke-width="2.2" marker-end="url(#ap)"/>
+<text x="1178" y="1406" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#2C2C2A" dominant-baseline="central">Main loop: lead → build</text>
+<line x1="1134" y1="1430" x2="1166" y2="1430" stroke="#888780" stroke-width="1.2" marker-end="url(#ag)"/>
+<text x="1178" y="1430" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#2C2C2A" dominant-baseline="central">Supporting hand-off</text>
+<line x1="1134" y1="1454" x2="1166" y2="1454" stroke="#444441" stroke-width="1.4" stroke-dasharray="9 6"/>
+<text x="1178" y="1454" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#2C2C2A" dominant-baseline="central">Gateway: the only way out</text>
+</svg>
