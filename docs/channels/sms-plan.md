@@ -81,6 +81,27 @@ These sit alongside the shared records. Field names are proposals.
 | Message (shared) additions | provider_message_id, segments, encoding, media[], error_code | Stored on the shared Message, `channel = sms` |
 | OneTimeCode | id, phone_e164, purpose, code_hash, expires_at, attempts | Hash only; 10 minute expiry; 5 attempts |
 
+## Provider choice
+
+**Recommendation: Telnyx as the default, Plivo as the backup, Twilio not used.** Telnyx is about a third cheaper than Twilio per landlord, has the same building blocks (numbers, two-way SMS and MMS, signed webhooks, voice for the voicemail channel), and runs its own network. The adapter interface keeps the provider swappable, so Plivo can be added later as a failover route.
+
+Prices are US list prices in USD, read from each provider's pricing page on Dec 1, 2026, for a local (10DLC) number. Carrier fees are pass-through charges the US carriers add per message and are about the same on all three.
+
+| | Telnyx | Plivo | Twilio |
+| --- | --- | --- | --- |
+| Outbound SMS, per segment | $0.004 + carrier fee | $0.0077 + carrier fee | $0.0083 + carrier fee |
+| Inbound SMS, per segment | $0.004 + carrier fee | $0.0077 + carrier fee | $0.0083 + carrier fee |
+| Outbound MMS (tenant photos are inbound) | $0.015 + carrier fee | $0.018 + carrier fee | $0.022 + carrier fee |
+| Local number, per month | $1.00 | $0.50 | $1.15 |
+| Carrier fee, outbound SMS | $0.0035 to $0.005 | $0.0035 to $0.005 | $0.0035 to $0.005 |
+| **Estimated cost per landlord per month** | **about $3.30** | **about $4.00** | **about $4.85** |
+
+The estimate assumes 200 outbound and 100 inbound segments a month for a landlord with a few properties (the archived Concierge design expects a few tenant messages a week per landlord, plus approvals, pages and digests to the landlord), with an average outbound carrier fee of $0.0045 and inbound of $0.002. Real volume gets measured in the shadow beta (S10).
+
+Not on any of the three pricing pages: the 10DLC registration fees (brand registration, campaign vetting and the monthly campaign fee), which The Campaign Registry charges through every provider. They are similar across providers, but they need checking, along with whether each landlord needs their own brand registration or the platform can register once for all landlords.
+
+Sources: [Telnyx](https://telnyx.com/pricing/messaging), [Plivo](https://www.plivo.com/sms/pricing/us/), [Twilio](https://www.twilio.com/en-us/sms/pricing/us). For an Australian launch later, the Australian list prices are higher on all three (Twilio $0.0515, Plivo from $0.0451 per outbound SMS), and Australian SMS resellers are worth comparing then.
+
 ## Rules SMS enforces in code
 
 These are plain code with unit tests, never prompt instructions.
@@ -130,12 +151,12 @@ These add to the shared test sets (emergency, legal triggers, lease questions, g
 | Carriers filter messages as spam | Registered campaign, no link shorteners, consistent sender, watch filtering error codes and alert |
 | A text is sent without consent | Consent check in the adapter and in the scheduler; audit every consent change; tests for every path |
 | A tenant's STOP is missed and an emergency follow-up can't go by text | Safety script replies to a tenant-started emergency are allowed after STOP in some places and not others; make it a rule key and default to email plus a phone call |
-| Cost per landlord | Measure segments per conversation in the shadow beta; keep replies short |
+| Cost per landlord | Telnyx as the default provider; measure segments per conversation in the shadow beta; keep replies short |
 | Counsel says platform-sent tenant texts need a licence (nsw-rules.md question 1) | Build against the sandbox meanwhile; nothing real is sent before counsel answers; the plan falls back to owner-sent drafts if needed |
 
 ## Decisions needed from Liam
 
 - [x] Which scope stands? Tenant-facing now (Liam, Dec 1, 2026). SMS is in the first release.
 - [ ] Sign ADR-0008 (both founders) so `main` has one answer.
-- [ ] Twilio, or a cheaper provider such as Telnyx? The adapter makes switching possible, but registration is per provider.
+- [ ] Confirm Telnyx as the SMS provider (see Provider choice). Voicemail should use the same provider so a landlord has one number.
 - [ ] May the platform send the first intro text on the landlord's behalf, or must the landlord send it from their own phone?
