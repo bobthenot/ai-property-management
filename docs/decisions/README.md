@@ -11,5 +11,6 @@ One file per decision. A record is **Proposed** until both founders add their na
 | [ADR-0005](ADR-0005-metrics.md) | Retire the 95%-handled target; outcome metrics | Proposed |
 | [ADR-0006](ADR-0006-repo-ip-and-roles.md) | Canonical repo, private visibility, IP and roles | Proposed |
 | [ADR-0007](ADR-0007-agents.md) | Seven proposal-only agents with read-only scoped tools | Proposed |
+| [ADR-0008](ADR-0008-tenant-facing-channels.md) | Build tenant-facing SMS, email and voicemail now; 95% handled as a guarded goal (supersedes ADR-0002 item 2 and ADR-0005 once accepted) | Proposed |
 
 Template: Context · Decision · Options considered · Evidence · Revisit when · Accepted by.
