@@ -1,22 +1,14 @@
-# Design docs
+# Docs
 
-Full copies of the design documents, exported on 2026-11-30. Start with the platform design, then read the agent you are working on. Each file also links to its original, which stays the editable source and holds the diagrams that Markdown can't show.
+Read in this order:
 
-## Platform
+1. [plan.md](plan.md): what happens next: MVP scope, steps forward, checkpoints and backlog
+2. [product.md](product.md): customer, the day-to-day edge, modes, journeys, releases, metrics
+3. [go-to-market.md](go-to-market.md): competitors, matched tests, experiments, pricing
+4. [intelligence.md](intelligence.md): property memory and the seven Property OS agents
+5. [architecture.md](architecture.md): system, data model, actions and approvals, security, privacy, testing
+6. [workflows.md](workflows.md): capture, statement oversight, deadlines, repairs, strata, safety, money, tenant intake
+7. [nsw-rules.md](nsw-rules.md): NSW rules register (draft) and questions for counsel
+8. [decisions/](decisions/README.md): decision records
 
-- [Platform design](platform-design.md): architecture, agent lineup, handoffs, approval matrix and MVP order ([original](https://claude.ai/artifact/QGfQ8ctVuLbetFkJnRTK2H))
-
-## Agents
-
-| Agent | Repo copy | Original |
-| --- | --- | --- |
-| Tenant Concierge | [tenant-concierge.md](tenant-concierge.md) | [doc](https://claude.ai/artifact/PFHujBZdiF7kEFAwQpXna4) |
-| Tenant Concierge build plan | [tenant-concierge-build-plan.md](tenant-concierge-build-plan.md) | [doc](https://claude.ai/artifact/6ZSLkWEWYHcogLk966hM9z) |
-| Maintenance Coordinator | [maintenance-coordinator.md](maintenance-coordinator.md) | [doc](https://claude.ai/artifact/XNvjMPgDAxSK5j5VNJ4oGM) |
-| Leasing Marketer | [leasing-marketer.md](leasing-marketer.md) | [doc](https://claude.ai/artifact/VuP9X3cZCPpayyijSHkt5J) |
-| Applicant Screener | [applicant-screener.md](applicant-screener.md) | [doc](https://claude.ai/artifact/SzNMSZPx2KxyN6YUXkspbP) |
-| Late Payments | [late-payments.md](late-payments.md) | [doc](https://claude.ai/artifact/8zJWgNJz8DPdDorSXY8bhf) |
-| Accounting | [accounting.md](accounting.md) | [doc](https://claude.ai/artifact/WRvMFR6a9uundHRn7XgUjJ) |
-| Compliance | [compliance.md](compliance.md) | [doc](https://claude.ai/artifact/BsHYvVdMUZz6BAPaSAR35A) |
-
-The originals are private to the project owner until shared. If a doc changes, re-export it and replace the copy here.
+[archive/](archive/2026-11-design-inputs/README.md) holds the earlier design inputs this base was built from. They are read-only and not current scope.
