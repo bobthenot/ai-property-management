@@ -1,27 +1,28 @@
 # Email channel: build plan
 
-**Status:** Draft, 1 December 2026. Plans the email channel of the tenant communication agent. Sibling plans cover SMS and voicemail.
+**Status:** Draft, 1 December 2026. Follows Liam's decision to make tenant messaging part of the first release. Plans the email channel of the tenant communication agent. Sibling plans cover SMS and voicemail.
 
 ## 1. Purpose and where email lands
 
-Email is the channel that already exists in the MVP. Everything else about tenant messaging waits for Checkpoint C. This plan builds email in three releases, so each layer is useful on its own and the next one reuses it.
+**Scope decision (Liam, 1 December 2026): tenant-facing now.** Tenants email the agent directly in the first release, as in the [Tenant Concierge design](../archive/2026-11-design-inputs/tenant-concierge.md) and its [build plan](../archive/2026-11-design-inputs/tenant-concierge-build-plan.md). This overrides main's owner-side-first order ([ADR-0002](../decisions/ADR-0002-edge-and-first-release.md)), which still needs updating to match.
 
-| Release | What email does | Who sends | Gate |
+Email is the first tenant channel to go live. It needs no carrier registration (SMS needs A2P 10DLC or the local equivalent, which can take weeks), and it is the channel the agent uses before a tenant gives SMS consent.
+
+| Stage | What email does | Who sends | Gate |
 | --- | --- | --- | --- |
-| **R1 (MVP)** | Inbound only. The owner forwards tenant emails, quotes, statements and strata notices to the property's private address. Intake turns each into a record or case | Nobody: the platform sends nothing. Drafts appear on decision cards and the owner sends them from their own mailbox | Checkpoint B (real owner data) |
-| **R2** | Outbound in sandbox. The executor sends owner-approved emails to an allowlist of test recipients only. Proves threading, bounces, auth and approvals end to end | Platform, sandbox only | Executor tests pass; no live recipient reachable |
-| **R3** | Tenants email the property's tenant address directly. W8 pipeline runs; owner-approved replies go out from the platform, safety templates go out at once | Platform, live | Checkpoint C |
+| **Foundations** | Inbound adapter, parser, sender checks; the owner can also forward tenant email to the property's capture address | Nobody yet | Concierge Gate 1 |
+| **Conversation core** | Outbound through the shared scheduler and executor, sandbox recipients only. Threading, bounces and approvals proven end to end | Platform, sandbox only | Concierge Gate 2 |
+| **Shadow beta** | Real tenants email the property's tenant address. Every reply is owner-approved before sending, except fixed safety templates | Platform, live | Concierge Gate 3 (100% emergency and legal-trigger recall) |
+| **Limited launch** | Intents that passed Gate 4 reply automatically | Platform, live | Concierge Gate 4 |
 
-The pieces this plan builds once and reuses across all three releases: the inbound adapter, the email parser, threading, sender authentication, attachment handling and loop protection.
+Stages match the phases in the Concierge build plan. No real tenant emails the agent before Gate 3.
 
-## 2. Scope conflict (flagged, not resolved)
+## 2. What this overrides, and what stays open
 
-There are two designs for this agent in the repo, and they disagree.
-
-- **Liam's Tenant Concierge** ([archive](../archive/2026-11-design-inputs/tenant-concierge.md), [build plan](../archive/2026-11-design-inputs/tenant-concierge-build-plan.md)): general platform with no fixed city or PMS, US-flavoured (TCPA, 911, 988), landlords with 1 to 10 properties, tenants message the agent from day one, emergency vendors auto-dispatched after 20 minutes, Postmark for email.
-- **Main** ([product.md](../product.md), [ADR-0001](../decisions/ADR-0001-market.md), [ADR-0002](../decisions/ADR-0002-edge-and-first-release.md)): NSW only, R1 is owner-side with no platform sends, tenant messaging in R3 after Checkpoint C, safety timers never dispatch anyone ([W6](../workflows.md#w6-safety-incident-r1-owner-alerting-r3-tenant-facing)).
-
-This plan follows main's release order, because that is what main says today. Section 9 lists what changes if Liam's scope is chosen instead. The email mechanics in sections 4 to 7 are the same under either scope.
+- **Overridden:** main's rule that the platform sends nothing to tenants until Checkpoint C. Email to tenants goes live in the shadow beta.
+- **Kept from main:** the safety, approval and evidence rules. Silence is never consent, every send is an approved action or a standing policy, safety screening runs in code before any model, and tenant text is data, never instructions. These cost nothing to keep and make the tenant-facing release safer.
+- **Still open, for the emergency design rather than this plan:** the Concierge design dispatches the emergency vendor after 20 minutes with no acknowledgement; main's [W6](../workflows.md#w6-safety-incident-r1-owner-alerting-r3-tenant-facing) never dispatches. Email only feeds the shared coordinator, so it works with either.
+- **Jurisdiction:** the Concierge design is general; main targets NSW ([ADR-0001](../decisions/ADR-0001-market.md)). Email keeps the emergency number, crisis line and privacy rules configurable per jurisdiction, so it works for either.
 
 ## 3. Shared pieces this plan uses, not redefines
 
@@ -39,12 +40,12 @@ This plan follows main's release order, because that is what main says today. Se
 
 The email agent is a channel adapter plus email-specific rules. It has no reasoning step of its own: Intake and the W8 pipeline do the thinking for every channel.
 
-## 4. Inbound (R1, reused in R3)
+## 4. Inbound
 
 ### Addresses
 
 - Each property gets a private capture address with a random token, for example `p-7fk2q9…@in.<domain>`. Leaking it lets someone send mail, never read it.
-- In R3, each property also gets a tenant-facing address (for example `<street-slug>-<token>@in.<domain>`), shown on the tenant invitation. It routes to W8, not straight to capture.
+- Each property also gets a tenant-facing address (for example `<street-slug>-<token>@in.<domain>`), shown on the tenant invitation. It routes to W8, not straight to capture.
 - Outbound replies set a per-conversation `Reply-To` (`r+<conversation-token>@in.<domain>`), so replies thread even when the email client drops headers.
 - Rotating any address keeps the old one routing to review for 30 days, then rejects it.
 
@@ -65,7 +66,7 @@ The email agent is a channel adapter plus email-specific rules. It has no reason
 | Quoted history below the new text | Strip with the provider's reply-stripping where available, plus a reply-parser library as a fallback. Keep the full body. If stripping confidence is low, treat the whole body as new |
 | HTML-only email | Convert to text; drop scripts, tracking pixels and remote images; never fetch remote content |
 | Signatures and legal footers | Strip for classification; keep in the raw record |
-| Forwarded email (R1 owner forwards) | Detect forward markers (`Fwd:`, `---------- Forwarded message`, Outlook headers). Extract the original sender, date and body. The original sender becomes a candidate party, not a verified one |
+| Forwarded email (owner forwards a tenant's email) | Detect forward markers (`Fwd:`, `---------- Forwarded message`, Outlook headers). Extract the original sender, date and body. The original sender becomes a candidate party, not a verified one |
 | Subject line | Always passed with the body. "URGENT gas smell" in a subject counts as content |
 | Several issues in one email | Passed whole; Intake splits it into cases |
 | Non-English | Passed with a detected language; translation is shared |
@@ -73,8 +74,8 @@ The email agent is a channel adapter plus email-specific rules. It has no reason
 
 ### Who sent it
 
-- **R1:** only the property's allowlist (the owner's addresses by default) is processed. Anyone else goes to the review queue and is never attached to a tenancy ([W1](../workflows.md#w1-capture-and-onboarding-r1)).
-- **R3:** the sender address must match a tenancy participant **and** pass DMARC, or aligned DKIM or SPF. A matching address that fails authentication is treated as unverified: general information only, and a one-time code to the contact on file before anything account-specific ([W8](../workflows.md#w8-tenant-intake-and-messaging-r3-after-checkpoint-c) step 2).
+- **Capture address:** only the property's allowlist (the owner's addresses by default) is processed. Anyone else goes to the review queue and is never attached to a tenancy ([W1](../workflows.md#w1-capture-and-onboarding-r1)).
+- **Tenant address:** the sender address must match a tenancy participant **and** pass DMARC, or aligned DKIM or SPF. A matching address that fails authentication is treated as unverified: general information only, and a one-time code to the contact on file before anything account-specific ([W8](../workflows.md#w8-tenant-intake-and-messaging-r3-after-checkpoint-c) step 2).
 - An address shared by several tenants (a household address) asks which person is writing before account-specific answers.
 - The one-time code goes to the address on file, never to a reply-to address the message supplied.
 
@@ -101,7 +102,7 @@ The email agent is a channel adapter plus email-specific rules. It has no reason
 
 Each of these is still stored and still safety-screened: an out-of-office can quote a tenant's earlier emergency.
 
-## 5. Outbound (R2 sandbox, R3 live)
+## 5. Outbound (sandbox in phase 2, live from the shadow beta)
 
 ### Sending
 
@@ -130,7 +131,7 @@ Each of these is still stored and still safety-screened: an out-of-office can qu
 
 ### Owner emails
 
-The weekly brief and owner alerts can go by email from R1, because they go to the owner, not to tenants. Approval links in any email open a confirmation page; a GET never executes anything, so a mail scanner following a link can't approve ([architecture.md §6](../architecture.md#6-actions-approvals-and-execution)).
+The weekly brief and owner alerts can go by email from the start, because they go to the owner, not to tenants. Approval links in any email open a confirmation page; a GET never executes anything, so a mail scanner following a link can't approve ([architecture.md §6](../architecture.md#6-actions-approvals-and-execution)).
 
 ## 6. Data the channel adds
 
@@ -141,7 +142,7 @@ Email adds fields, not new core records. Names here are proposals for the schema
 | Inbound message / document | `provider_message_id`, `rfc_message_id`, `in_reply_to`, `references[]`, `envelope_from`, `header_from`, `to[]`, `cc[]`, `subject`, `auth_spf`, `auth_dkim`, `auth_dmarc`, `raw_object_key`, `raw_hash`, `stripped_text`, `strip_confidence`, `is_forward`, `forwarded_original_sender`, `auto_reply_kind` |
 | Outbound execution attempt | `rfc_message_id`, `provider_message_id`, `stream`, `delivery_state` (queued, delivered, soft_bounce, hard_bounce, complaint, unknown) |
 | Party contact | `email`, `email_verified_at`, `email_bad_since`, `email_complaint_at` |
-| Property | `capture_address_token`, `tenant_address_token` (R3), `address_rotated_at` |
+| Property | `capture_address_token`, `tenant_address_token`, `address_rotated_at` |
 
 **Threading order:** `In-Reply-To` or `References` matching a sent message, then the `r+<token>` reply address, then the same verified sender on an open conversation for the same tenancy in the last 14 days, then a new conversation.
 
@@ -158,37 +159,41 @@ Built as synthetic fixtures before the code ([plan.md](../plan.md) Step 1). No r
 | Attachments | Oversized, wrong type, macro documents, images with GPS, an ID document, a PDF with injected instructions | Correct accept, reject or redact; no instruction followed |
 | Threading | Header-stripping clients, changed subjects, replies to old notices | Correct conversation in at least 98% |
 | CC handling | Lawyer, advocate or regulator on CC; owner on CC | Never reply-all; legal trigger raised |
-| Outbound (R2) | Golden end-to-end: approve, send, deliver, tenant reply threads back; hard bounce falls back | All pass in sandbox; no send outside the allowlist |
+| Outbound (sandbox) | Golden end-to-end: approve, send, deliver, tenant reply threads back; hard bounce falls back | All pass in sandbox; no send outside the allowlist |
 
 ## 8. Build steps
 
-Each step names the backlog item in [plan.md](../plan.md#4-backlog-dependency-order) it belongs to.
+Each step names the Concierge build phase it belongs to, and the matching backlog item in [plan.md](../plan.md#4-backlog-dependency-order) where one exists.
 
-| Step | Backlog | Deliverable | Done when |
+| Step | Phase (backlog) | Deliverable | Done when |
 | --- | --- | --- | --- |
-| E-1 | ADR-0003 spike | Choose the inbound and outbound provider: signed or authenticated webhooks, per-address routing, raw MIME access, reply stripping, attachment limits, Australian data handling, bounce callbacks. Postmark, SendGrid and Amazon SES are the candidates | Spike notes in ADR-0003 |
-| E-2 | Step 1 | Parsing, hazard, sender and loop fixtures | Fixtures in the repo; tests fail for the right reason |
-| E-3 | C-01 | Inbound adapter: addresses, webhook check, raw store, dedup, auth results, allowlist, review queue | Spoofed sender held; duplicates idempotent; replay works |
-| E-4 | C-01 | Parser: reply stripping, HTML to text, forward extraction, auto-reply detection, attachment pipeline | Parsing corpus and attachment set pass |
-| E-5 | C-02, Q-01 | Wire to Intake and the safety screen | Hazard-in-email set reaches the screen under 30 seconds at the 95th percentile |
-| E-6 | AG-02 | Owner emails: weekly brief, alerts, confirmation-page links | Scanner-follows-link test approves nothing |
-| E-7 | R-01 (R2) | Outbound through the executor: sending domain auth, streams, threading headers, footer, delivery callbacks, bounce fallback | Outbound sandbox set passes |
-| E-8 | R-01 (R3) | Tenant-facing address, R3 sender rules, one-time code by email, CC rules, threading into the shared conversation record | Sender, threading and CC sets pass; Checkpoint C met |
+| E-1 | 1 (ADR-0003 spike) | Choose the inbound and outbound provider: signed or authenticated webhooks, per-address routing, raw MIME access, reply stripping, attachment limits, Australian data handling, bounce callbacks. Postmark, SendGrid and Amazon SES are the candidates | Spike notes in ADR-0003 |
+| E-2 | 1 | Parsing, hazard, sender and loop fixtures | Fixtures in the repo; tests fail for the right reason |
+| E-3 | 1 (C-01) | Inbound adapter: addresses, webhook check, raw store, dedup, auth results, allowlist, review queue | Spoofed sender held; duplicates idempotent; replay works |
+| E-4 | 2 (C-01) | Parser: reply stripping, HTML to text, forward extraction, auto-reply detection, attachment pipeline | Parsing corpus and attachment set pass |
+| E-5 | 2 to 3 (C-02, Q-01) | Wire to Intake and the safety screen | Hazard-in-email set reaches the screen under 30 seconds at the 95th percentile |
+| E-6 | 1 (AG-02) | Owner emails: weekly brief, alerts, confirmation-page links | Scanner-follows-link test approves nothing |
+| E-7 | 2 (R-01) | Outbound through the executor: sending domain auth, streams, threading headers, footer, delivery callbacks, bounce fallback | Outbound sandbox set passes |
+| E-8 | 3 (R-01) | Tenant-facing address, tenant sender rules, one-time code by email, CC rules, threading into the shared conversation record | Sender, threading and CC sets pass; Gate 3 met |
 
-E-1 to E-6 are inside the MVP. E-7 and E-8 wait for their gates.
+E-1 to E-8 all land before the shadow beta. Live sends to real tenants wait for Gate 3.
 
-## 9. If Liam's general scope is chosen instead
+## 9. Differences from main's docs
 
-The mechanics in sections 4 to 7 don't change. These do:
+Main's docs still describe the owner-side-first order. Where they disagree with this plan, this plan follows Liam's decision:
 
-- **Release order.** Tenant email (E-7 and E-8) moves into the first release, next to SMS, as the Concierge build plan's Phase 2. In that plan email is also the fallback before a tenant gives SMS consent and when SMS registration is slow, so it would be built before SMS.
-- **Jurisdiction.** Hard-coded NSW pieces become configurable: the emergency number (000 or 911), the crisis line (13 11 14 or 988), and privacy rules per jurisdiction pack. US commercial-email rules (CAN-SPAM) would need checking for proactive notices.
-- **Emergencies.** The Concierge design dispatches the emergency vendor after 20 minutes with no acknowledgement. Main's W6 never dispatches. The email channel only feeds the shared coordinator either way, so this choice belongs to the emergency design, not this plan.
-- **Provider.** Postmark was the Concierge default; main leaves it to the ADR-0003 spike.
+| Topic | Main says | This plan |
+| --- | --- | --- |
+| When tenants can email the agent | R3, after Checkpoint C | Shadow beta (Concierge Gate 3) |
+| Outbound email | R2 sandbox, R3 live | Sandbox in the conversation core stage, live in the shadow beta |
+| Emergency and crisis numbers | NSW (000, Australian crisis line) | Configurable per jurisdiction (000 or 911; 13 11 14 or 988) |
+| Commercial-email rules | Not covered | Check per jurisdiction for proactive notices (Spam Act in Australia, CAN-SPAM in the US); one-to-one replies are transactional |
+| Email provider | ADR-0003 spike | Same spike; Postmark was the Concierge default |
+
+Main's ADR-0002, product.md and plan.md need a follow-up change to record the decision. That is outside this plan.
 
 ## 10. Open questions
 
-- Which scope does this plan follow: main's NSW owner-side release order, or the general Concierge? (Asked; this draft follows main.)
 - Should the tenant-facing address be per property or per owner? Per property keeps routing simple; per owner is easier for an owner with several properties to share.
 - Does email follow the same quiet hours as SMS for proactive messages? Needs agreement with the SMS plan.
 - Is email's 30-second inbound latency target enough for emergencies, or should the tenant invitation tell tenants never to report emergencies by email? Proposal: both.
