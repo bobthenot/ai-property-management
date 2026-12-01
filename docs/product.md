@@ -21,6 +21,8 @@ Cheap owner software already exists. LORDLY's public pages, for example, claim t
 | **Verified closure** | A repair closes only with the tenant's confirmation or an explicit "closed, unconfirmed". Recurring faults, warranty and cost history are visible | "Task created" is not "problem fixed"; owners lose track of whether things were actually resolved | Owner active minutes and days to confirmed resolution on the same repair scenario |
 | **Multi-party apartment cases** | Water ingress or common-property defects are tracked as one case with linked threads for tenant, strata manager, building manager, tradie and insurer, each with its own status and responsibility hypothesis | Sydney apartments generate cases that bounce between parties; a single "strata follow-up" reminder does not track them | Strata scenario in the matched benchmark: number of parties tracked, owner minutes, open items visible at day 14 |
 
+Behind all four parts sit the seven agents and the property memory ([intelligence.md](intelligence.md)). The owner sees them as "Ask your property" and the weekly brief.
+
 Two further advantages support the edge:
 
 - **No app to install** for owner, tenant or tradie: email and a mobile web page. (LORDLY's paid plans are bought in its iOS app; Android is listed as coming soon.)
@@ -63,6 +65,7 @@ Mode is set **per property**, not per account.
 | Statement check | Reconciled statement, findings with evidence, questions to send | R1 |
 | Money | Rent received, expenses, export for the accountant | R1 (manual/CSV) |
 | Tenant page | Request intake, status, direct contacts | R3 |
+| Ask your property | Copilot answers with citations; weekly brief; insights | R1 |
 | Settings and export | Contacts, mandates, access, retention, full export | R1 |
 
 UX rules: show decisions, not an endless task list. Always distinguish a draft from something sent, and an inferred fact from a verified one. Never show fake "live" statuses in demos. English first; other languages only after safety evaluation.

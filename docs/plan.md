@@ -70,6 +70,7 @@ No gate can be waived by a model score, a demo or a deadline.
 | 2 | S-02 | Passkey auth, workspaces, property scoping, server-side RLS role | S-01 | Isolation suite passes on client and server paths |
 | 3 | S-03 | Records schema: property, authority version, tenancy, lease version, party, document, evidence, fact, asset | S-02 | Schema tests; composite workspace keys |
 | 4 | S-04 | Events, outbox, audit, action schema with a fake executor only | S-03 | Stale, replay, unknown and materiality tests |
+| 4a | AG-01 | Agent runtime: definitions, read-only scoped tools, proposal schemas, validation, `agent_run` audit, eval harness ([intelligence.md](intelligence.md)) | S-04 | Proposal validation and scoping tests; eval harness runs in CI |
 | 5 | C-01 | Inbound capture: per-property address, sender allowlist, hashing, private storage, dedupe | S-03 | Spoofed sender held; duplicates idempotent |
 | 6 | C-02 | Classification, extraction, review UI with source beside value | C-01 | Core-field accuracy measured on fixtures; no silent overwrite |
 | 7 | D-01 | Deadline engine: rule store, `getRule`, date maths, obligations, warnings, sweep; starter rules as unreviewed drafts | S-04, C-02 | Boundary-date tests; unreviewed rules visibly marked |
@@ -79,6 +80,7 @@ No gate can be waived by a model score, a demo or a deadline.
 | 11 | M-01 | Money records: rent schedule, CSV import, allocation, expenses, export | S-03 | Partial, reversed and duplicate tests |
 | 12 | P-01 | Privacy programme in product: notices, retention and deletion jobs, access-request export | S-03 | Retention tests; access drill |
 | 13 | P-02 | Billing by invoice; owner-minute instrumentation | S-02 | Pilot owners can be charged; minutes recorded |
+| 13a | AG-02 | Owner copilot v0 ("Ask your property") and weekly brief | AG-01, K-01, M-01 | Copilot eval: ≥95% correct and ≥95% correct abstention; every answer cited |
 | 14 | Q-01 | Safety screen (rules) and incident record for owner alerting; static safety page generator | K-01 | Hazard set recall with confidence bound; page works with the app down |
 | later | R-01…R-05 | Executor with sandbox email; tenant page; tenant intake pipeline; tradie links; safety template sending | Gate C | See [workflows.md](workflows.md) W6, W8 |
 

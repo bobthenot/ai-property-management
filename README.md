@@ -10,6 +10,9 @@ Software that helps individual landlords in NSW, Australia run their rental prop
 2. **Makes sure nothing slips.** Each event becomes a tracked case with the NSW deadline that applies to it: a pet application gets its 21-day response clock, a broken smoke alarm its two-business-day repair clock, a rent increase its 12-month and 60-day checks. Every deadline cites its source, and the rules are reviewed by counsel before they go live.
 3. **Closes the loop.** A repair is closed only when the fix is confirmed, or it is explicitly marked unconfirmed. Apartment issues involving strata are tracked across every party until resolved.
 4. **Checks the agent's work** for owners who keep a managing agent: it reads agency statements and the management agreement, reconciles them, and lists questions worth asking.
+5. **Answers questions about each property.** "Ask your property" answers from the property's own record with citations, and a weekly brief covers deadlines, decisions and money.
+
+Seven AI agents do the reading, drafting, checking and explaining: Intake, Records, Deadlines, Repairs, Money, Correspondence and the Owner copilot. They share one persistent property memory. They propose; code validates; the owner decides. See [docs/intelligence.md](docs/intelligence.md).
 
 The first release only reads and drafts. The owner sends anything external from their own email. The platform sends nothing to tenants, tradies or agencies until the safeguards in [docs/plan.md](docs/plan.md) are met.
 
@@ -24,6 +27,7 @@ Hold rent, bonds or contractor funds; serve legal notices; decide who gets housi
 | [docs/plan.md](docs/plan.md) | **What happens next:** December prep, the Sydney window, gates, backlog |
 | [docs/product.md](docs/product.md) | Customer, the day-to-day edge, modes, journeys, release scope, metrics |
 | [docs/go-to-market.md](docs/go-to-market.md) | Competitors, experiments, matched product tests, pricing and economics |
+| [docs/intelligence.md](docs/intelligence.md) | Property memory and the seven agents: roles, run loop, tools, autonomy, evaluation |
 | [docs/architecture.md](docs/architecture.md) | System design, data model, actions and approvals, security and privacy, testing |
 | [docs/workflows.md](docs/workflows.md) | Capture, statement oversight, deadline engine, repairs, strata, safety, ledger, tenant intake |
 | [docs/nsw-rules.md](docs/nsw-rules.md) | NSW obligations register (draft, counsel review pending) and questions for counsel |

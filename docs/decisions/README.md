@@ -10,5 +10,6 @@ One file per decision. A record is **Proposed** until both founders add their na
 | [ADR-0004](ADR-0004-actions-and-approvals.md) | Typed actions, material-field approvals, passkey step-up | Proposed |
 | [ADR-0005](ADR-0005-metrics.md) | Retire the 95%-handled target; outcome metrics | Proposed |
 | [ADR-0006](ADR-0006-repo-ip-and-roles.md) | Canonical repo, private visibility, IP and roles | Proposed |
+| [ADR-0007](ADR-0007-agents.md) | Seven proposal-only agents with read-only scoped tools | Proposed |
 
 Template: Context · Decision · Options considered · Evidence · Revisit when · Accepted by.

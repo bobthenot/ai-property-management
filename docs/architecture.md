@@ -27,8 +27,8 @@
                          v                         v
                  MODEL GATEWAY              EXECUTOR (R2+)
           extract / classify / draft     re-validates exact action;
-          structured output only;        allowlisted adapters only
-          no side effects, no tools
+          seven agents; read-only        allowlisted adapters only
+          scoped tools; typed proposals
                          |
               PRIVATE OBJECT STORAGE (documents, photos)
 
@@ -48,7 +48,7 @@ The API is the only boundary for consequential writes. Inbound events are persis
 | Jobs and timers | Postgres outbox + Postgres-backed job queue + `due_at` sweeper | No external workflow engine unless a spike proves the need ([ADR-0003](decisions/ADR-0003-stack-and-runtime.md)) |
 | Inbound email | Provider with inbound parsing and signed webhooks (choose by spike) | Per-property private addresses; sender verification; size and type limits |
 | Outbound email (R2+) | Same provider, sandbox first | SPF, DKIM and DMARC before any live send |
-| Model | Provider-neutral gateway; Claude as initial candidate | Structured output only; no tool use in v1; data-handling terms checked for cross-border disclosure |
+| Model | Provider-neutral gateway; Claude as initial candidate | Agents get read-only, property-scoped tools and must return typed proposals ([intelligence.md](intelligence.md)); no tool can write, send or pay; data-handling terms checked for cross-border disclosure |
 | Validation | Zod (or equivalent) discriminated schemas at every trust boundary | |
 | Storage | Private object storage, Australian region | Short-lived scoped download URLs |
 | Observability | Structured logs, traces, metrics; error tracking with redaction | No personal data or document text in telemetry |
@@ -224,13 +224,15 @@ Envelope: `id`, `type`, `schemaVersion`, `workspaceId`, `aggregateId`, `aggregat
 
 ## 8. Model gateway and document intelligence
 
+The seven agents, property memory, the agent run loop, tools, autonomy ladder and per-agent evaluation are specified in [intelligence.md](intelligence.md). This section covers the gateway rules every agent call follows.
+
 Gateway calls: `classifyDocument`, `extractLease`, `extractStatement`, `extractAgreementTerms`, `classifyMessage`, `draftReply`, `proposeNextStep`, `summariseFigures`. Each returns a typed proposal with evidence IDs and uncertainty flags.
 
 Rules:
 
 - Document and message text is untrusted data wrapped in delimiters; instructions inside it are never followed.
 - Inputs are minimised by the server to the fields the task needs; never another workspace's data.
-- Structured output only, validated by schema; no tool definitions are passed to any model in v1.
+- Typed proposals only, validated by schema. Tools are read-only and scoped to one workspace and property; no tool has side effects ([ADR-0007](decisions/ADR-0007-agents.md)).
 - Model IDs, prompt versions, schema versions and evaluation results are recorded; raw chain-of-thought is not stored.
 - Model confidence is not proof. Consequential fields (rent, dates, parties, fees, bond, bank details) must be verified by the owner against the source before they govern anything.
 - Every figure in model-written text must match a figure ID from code; a mismatch blocks the text.
@@ -289,7 +291,7 @@ src/
   app/                    owner pages, tenant page (R3), API routes
   modules/
     records/ oversight/ cases/ governance/ money/
-  intelligence/           model gateway, extractors, prompts, eval harness
+  intelligence/           model gateway, agent definitions, read-only tools, prompts, eval harness
   integrations/           adapter interfaces, fake and sandbox implementations
   workflows/              event catalogue, outbox, queue, sweeper
   ui/                     shared components
