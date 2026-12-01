@@ -83,7 +83,7 @@ These sit alongside the shared records. Field names are proposals.
 
 ## Provider choice
 
-**Recommendation: Telnyx as the default, Plivo as the backup, Twilio not used.** Telnyx is about a third cheaper than Twilio per landlord, has the same building blocks (numbers, two-way SMS and MMS, signed webhooks, voice for the voicemail channel), and runs its own network. The adapter interface keeps the provider swappable, so Plivo can be added later as a failover route.
+**Decision (Liam, Dec 1, 2026): Telnyx.** Plivo is the backup; Twilio is not used. Telnyx is about a third cheaper than Twilio per landlord, has the same building blocks (numbers, two-way SMS and MMS, signed webhooks, voice for the voicemail channel), and runs its own network. The adapter interface keeps the provider swappable, so Plivo can be added later as a failover route.
 
 Prices are US list prices in USD, read from each provider's pricing page on Dec 1, 2026, for a local (10DLC) number. Carrier fees are pass-through charges the US carriers add per message and are about the same on all three.
 
@@ -151,12 +151,12 @@ These add to the shared test sets (emergency, legal triggers, lease questions, g
 | Carriers filter messages as spam | Registered campaign, no link shorteners, consistent sender, watch filtering error codes and alert |
 | A text is sent without consent | Consent check in the adapter and in the scheduler; audit every consent change; tests for every path |
 | A tenant's STOP is missed and an emergency follow-up can't go by text | Safety script replies to a tenant-started emergency are allowed after STOP in some places and not others; make it a rule key and default to email plus a phone call |
-| Cost per landlord | Telnyx as the default provider; measure segments per conversation in the shadow beta; keep replies short |
+| Cost per landlord | Telnyx as the provider; measure segments per conversation in the shadow beta; keep replies short |
 | Counsel says platform-sent tenant texts need a licence (nsw-rules.md question 1) | Build against the sandbox meanwhile; nothing real is sent before counsel answers; the plan falls back to owner-sent drafts if needed |
 
 ## Decisions needed from Liam
 
 - [x] Which scope stands? Tenant-facing now (Liam, Dec 1, 2026). SMS is in the first release.
 - [ ] Sign ADR-0008 (both founders) so `main` has one answer.
-- [ ] Confirm Telnyx as the SMS provider (see Provider choice). Voicemail should use the same provider so a landlord has one number.
+- [x] SMS provider: Telnyx (Liam, Dec 1, 2026). Voicemail should use the same provider so a landlord has one number.
 - [ ] May the platform send the first intro text on the landlord's behalf, or must the landlord send it from their own phone?
