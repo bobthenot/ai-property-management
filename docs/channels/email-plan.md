@@ -1,28 +1,28 @@
 # Email channel: build plan
 
-**Status:** Draft, 1 December 2026. Follows Liam's decision to make tenant messaging part of the first release. Plans the email channel of the tenant communication agent. Sibling plans cover SMS and voicemail.
+**Status:** Draft, 1 December 2026. Follows [ADR-0008](../decisions/ADR-0008-tenant-facing-channels.md). Plans the email channel of the tenant communication agent. Sibling plans cover SMS and voicemail.
 
 ## 1. Purpose and where email lands
 
-**Scope decision (Liam, 1 December 2026): tenant-facing now.** Tenants email the agent directly in the first release, as in the [Tenant Concierge design](../archive/2026-11-design-inputs/tenant-concierge.md) and its [build plan](../archive/2026-11-design-inputs/tenant-concierge-build-plan.md). This overrides main's owner-side-first order ([ADR-0002](../decisions/ADR-0002-edge-and-first-release.md)), which still needs updating to match.
+**Scope:** [ADR-0008](../decisions/ADR-0008-tenant-facing-channels.md) (Proposed; Liam chose it on 1 December 2026). Tenant-facing email is built in the MVP, on top of the owner capture in [W1](../workflows.md#w1-capture-and-onboarding-r1). The market stays NSW ([ADR-0001](../decisions/ADR-0001-market.md)).
 
-Email is the first tenant channel to go live. It needs no carrier registration (SMS needs A2P 10DLC or the local equivalent, which can take weeks), and it is the channel the agent uses before a tenant gives SMS consent.
+**Building is not sending.** Outbound email runs against fake and sandbox providers until the Checkpoint C safeguards are met: a counsel-approved action allowlist enforced by the executor, NSW privacy obligations working, the safety activation gate and a live-phone drill, a security review and an incident runbook ([plan.md §3](../plan.md#3-checkpoints)).
 
-| Stage | What email does | Who sends | Gate |
+Email is likely the first tenant channel to go live. It needs no SMS sender registration, and it is the channel the agent uses before a tenant gives SMS consent.
+
+| Stage | What email does | Who sends | Gate to the next stage |
 | --- | --- | --- | --- |
-| **Foundations** | Inbound adapter, parser, sender checks; the owner can also forward tenant email to the property's capture address | Nobody yet | Concierge Gate 1 |
-| **Conversation core** | Outbound through the shared scheduler and executor, sandbox recipients only. Threading, bounces and approvals proven end to end | Platform, sandbox only | Concierge Gate 2 |
-| **Shadow beta** | Real tenants email the property's tenant address. Every reply is owner-approved before sending, except fixed safety templates | Platform, live | Concierge Gate 3 (100% emergency and legal-trigger recall) |
-| **Limited launch** | Intents that passed Gate 4 reply automatically | Platform, live | Concierge Gate 4 |
+| **Capture** | Inbound adapter, parser and sender checks. Owners forward tenant emails to the property's capture address ([W1](../workflows.md#w1-capture-and-onboarding-r1)) | Nobody | Capture tests pass (C-01) |
+| **Two-way build** | Tenant-facing address and the [W8](../workflows.md#w8-tenant-intake-and-messaging-r3-after-checkpoint-c) pipeline on synthetic tenants. Outbound through the executor to fake and sandbox providers only | Platform, sandbox only | Sandbox golden tests pass; 100% recall on the hazard and legal-trigger sets |
+| **Shadow beta** | Real tenants email the property's tenant address. Every reply is owner-approved before sending, except reviewed safety templates | Platform, live | Checkpoint C |
+| **More autonomy** | Intents with enough evidence reply automatically under standing policy | Platform, live | Checkpoint D, per intent |
 
-Stages match the phases in the Concierge build plan. No real tenant emails the agent before Gate 3.
+**Goal:** 95% of tenant requests handled with no owner action ([ADR-0008](../decisions/ADR-0008-tenant-facing-channels.md) item 3). Email counts toward it like any channel. It is never reached by loosening safety, legal or accommodation escalation.
 
-## 2. What this overrides, and what stays open
+## 2. Where this differs from the earlier designs
 
-- **Overridden:** main's rule that the platform sends nothing to tenants until Checkpoint C. Email to tenants goes live in the shadow beta.
-- **Kept from main:** the safety, approval and evidence rules. Silence is never consent, every send is an approved action or a standing policy, safety screening runs in code before any model, and tenant text is data, never instructions. These cost nothing to keep and make the tenant-facing release safer.
-- **Still open, for the emergency design rather than this plan:** the Concierge design dispatches the emergency vendor after 20 minutes with no acknowledgement; main's [W6](../workflows.md#w6-safety-incident-r1-owner-alerting-r3-tenant-facing) never dispatches. Email only feeds the shared coordinator, so it works with either.
-- **Jurisdiction:** the Concierge design is general; main targets NSW ([ADR-0001](../decisions/ADR-0001-market.md)). Email keeps the emergency number, crisis line and privacy rules configurable per jurisdiction, so it works for either.
+- **From main before ADR-0008:** tenant email moves from R3 into the MVP build. The live-send safeguards don't move.
+- **From the archived [Tenant Concierge design](../archive/2026-11-design-inputs/tenant-concierge.md):** this plan is NSW (000, Australian crisis line, Spam Act, NSW tenant-privacy amendment), not general US. The Concierge design dispatches the emergency vendor after 20 minutes with no acknowledgement; main's [W6](../workflows.md#w6-safety-incident-r1-owner-alerting-r3-tenant-facing) never dispatches. Email only feeds the shared safety coordinator, so that choice belongs to the emergency design, not this plan.
 
 ## 3. Shared pieces this plan uses, not redefines
 
@@ -102,7 +102,7 @@ The email agent is a channel adapter plus email-specific rules. It has no reason
 
 Each of these is still stored and still safety-screened: an out-of-office can quote a tenant's earlier emergency.
 
-## 5. Outbound (sandbox in phase 2, live from the shadow beta)
+## 5. Outbound (sandbox until Checkpoint C)
 
 ### Sending
 
@@ -163,34 +163,33 @@ Built as synthetic fixtures before the code ([plan.md](../plan.md) Step 1). No r
 
 ## 8. Build steps
 
-Each step names the Concierge build phase it belongs to, and the matching backlog item in [plan.md](../plan.md#4-backlog-dependency-order) where one exists.
+Each step names the backlog item in [plan.md](../plan.md#4-backlog-dependency-order) it extends.
 
-| Step | Phase (backlog) | Deliverable | Done when |
+| Step | Backlog | Deliverable | Done when |
 | --- | --- | --- | --- |
-| E-1 | 1 (ADR-0003 spike) | Choose the inbound and outbound provider: signed or authenticated webhooks, per-address routing, raw MIME access, reply stripping, attachment limits, Australian data handling, bounce callbacks. Postmark, SendGrid and Amazon SES are the candidates | Spike notes in ADR-0003 |
-| E-2 | 1 | Parsing, hazard, sender and loop fixtures | Fixtures in the repo; tests fail for the right reason |
-| E-3 | 1 (C-01) | Inbound adapter: addresses, webhook check, raw store, dedup, auth results, allowlist, review queue | Spoofed sender held; duplicates idempotent; replay works |
-| E-4 | 2 (C-01) | Parser: reply stripping, HTML to text, forward extraction, auto-reply detection, attachment pipeline | Parsing corpus and attachment set pass |
-| E-5 | 2 to 3 (C-02, Q-01) | Wire to Intake and the safety screen | Hazard-in-email set reaches the screen under 30 seconds at the 95th percentile |
-| E-6 | 1 (AG-02) | Owner emails: weekly brief, alerts, confirmation-page links | Scanner-follows-link test approves nothing |
-| E-7 | 2 (R-01) | Outbound through the executor: sending domain auth, streams, threading headers, footer, delivery callbacks, bounce fallback | Outbound sandbox set passes |
-| E-8 | 3 (R-01) | Tenant-facing address, tenant sender rules, one-time code by email, CC rules, threading into the shared conversation record | Sender, threading and CC sets pass; Gate 3 met |
+| E-1 | ADR-0003 spike | Choose the inbound and outbound provider: signed or authenticated webhooks, per-address routing, raw MIME access, reply stripping, attachment limits, Australian data handling, bounce callbacks. Postmark, SendGrid and Amazon SES are the candidates | Spike notes in ADR-0003 |
+| E-2 | Step 1 | Parsing, hazard, sender and loop fixtures | Fixtures in the repo; tests fail for the right reason |
+| E-3 | C-01 | Inbound adapter: addresses, webhook check, raw store, dedup, auth results, allowlist, review queue | Spoofed sender held; duplicates idempotent; replay works |
+| E-4 | C-01 | Parser: reply stripping, HTML to text, forward extraction, auto-reply detection, attachment pipeline | Parsing corpus and attachment set pass |
+| E-5 | C-02, Q-01 | Wire to Intake and the safety screen | Hazard-in-email set reaches the screen under 30 seconds at the 95th percentile |
+| E-6 | AG-02 | Owner emails: weekly brief, alerts, confirmation-page links | Scanner-follows-link test approves nothing |
+| E-7 | R-01 (moved into the MVP by ADR-0008) | Outbound through the executor: sending domain auth, streams, threading headers, footer, delivery callbacks, bounce fallback | Outbound sandbox set passes |
+| E-8 | R-01 (moved into the MVP by ADR-0008) | Tenant-facing address, tenant sender rules, one-time code by email, CC rules, threading into the shared conversation record | Sender, threading and CC sets pass against sandbox |
 
-E-1 to E-8 all land before the shadow beta. Live sends to real tenants wait for Gate 3.
+E-1 to E-8 are all in the MVP build. Live sends to real tenants wait for Checkpoint C.
 
-## 9. Differences from main's docs
+## 9. NSW rules that touch email
 
-Main's docs still describe the owner-side-first order. Where they disagree with this plan, this plan follows Liam's decision:
+From [ADR-0008](../decisions/ADR-0008-tenant-facing-channels.md) item 4 and [nsw-rules.md](../nsw-rules.md). Counsel confirms each before live sends.
 
-| Topic | Main says | This plan |
-| --- | --- | --- |
-| When tenants can email the agent | R3, after Checkpoint C | Shadow beta (Concierge Gate 3) |
-| Outbound email | R2 sandbox, R3 live | Sandbox in the conversation core stage, live in the shadow beta |
-| Emergency and crisis numbers | NSW (000, Australian crisis line) | Configurable per jurisdiction (000 or 911; 13 11 14 or 988) |
-| Commercial-email rules | Not covered | Check per jurisdiction for proactive notices (Spam Act in Australia, CAN-SPAM in the US); one-to-one replies are transactional |
-| Email provider | ADR-0003 spike | Same spike; Postmark was the Concierge default |
+| Rule | Effect on email |
+| --- | --- |
+| Spam Act consent and unsubscribe | One-to-one replies and transactional updates are expected to be fine. Proactive notices carry a working unsubscribe that the shared scheduler honours; legally required notices still go by their required method |
+| Electronic service of notices | Email never serves a formal notice unless the tenant has consented to electronic service and the rules allow it. Until counsel answers, the agent drafts, the owner serves |
+| NSW tenant-privacy amendment | Tenant email is personal information: retention schedule, access requests and cross-border assessment for the email provider ([architecture.md §9](../architecture.md#9-security-and-privacy)) |
+| Emergency contacts | Safety templates use 000, the owner and backup contacts, the nominated urgent-repair tradespeople and an Australian crisis line ([W6](../workflows.md#w6-safety-incident-r1-owner-alerting-r3-tenant-facing)) |
 
-Main's ADR-0002, product.md and plan.md need a follow-up change to record the decision. That is outside this plan.
+Counsel questions 1, 3, 8 and 9 in nsw-rules.md decide whether, and how, the platform may send to tenants at all. Live email waits for them.
 
 ## 10. Open questions
 
