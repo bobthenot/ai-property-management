@@ -492,8 +492,8 @@ as $$
 declare
   v_property public.properties := private.agent_property(p_property_id);
   v_at timestamptz := coalesce(p_at, now());
-  v_today date := (coalesce(p_at, now()) at time zone v_property.timezone)::date;
-  v_business boolean := private.is_business_hours(coalesce(p_at, now()), v_property.timezone);
+  v_today date := (v_at at time zone v_property.timezone)::date;
+  v_business boolean := private.is_business_hours(v_at, v_property.timezone);
 begin
   if p_category is null or p_category not in ('appliance', 'plumbing', 'electrical', 'heating_cooling', 'structure', 'pest', 'safety', 'other') then
     perform private.raise_error(422, 'invalid_field', jsonb_build_object('field', 'category'));
