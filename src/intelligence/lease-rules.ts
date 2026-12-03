@@ -29,16 +29,21 @@ export const EXTRACTOR_VERSION = "0.2";
  * more than one read. "other" goes last, for anything the groups don't cover.
  */
 export const TOPIC_GROUPS: readonly (readonly LeaseTopic[])[] = [
-  ["rent_and_payments", "deposit", "utilities_and_services", "insurance_and_liability"],
-  ["pets", "guests_and_occupants", "subletting_and_assignment", "smoking", "noise_and_conduct", "shared_spaces"],
-  ["alterations_and_decor", "parking_and_storage", "repairs_and_maintenance", "entry_and_access", "move_out_and_notice"],
+  ["rent_and_payments", "deposit"],
+  ["utilities_and_services", "insurance_and_liability"],
+  ["pets", "guests_and_occupants", "subletting_and_assignment", "smoking"],
+  ["noise_and_conduct", "shared_spaces", "parking_and_storage"],
+  ["alterations_and_decor", "entry_and_access", "move_out_and_notice"],
+  ["repairs_and_maintenance"],
   ["other"],
 ];
+/** Most rules one pass may list for "other", so the catch-all can't crowd out the answer. */
+export const MAX_OTHER_RULES = 40;
 
 export function extractPrompt(topics: readonly LeaseTopic[]): string {
   const others = LEASE_TOPICS.filter((t) => t !== "other" && !topics.includes(t));
   const scope = topics.includes("other")
-    ? `Only list rules that fit none of these topics, which are covered separately: ${others.join(", ")}. Use topic "other" for them.`
+    ? `Only list rules that fit none of these topics, which are covered separately: ${others.join(", ")}. Use topic "other" for them. List at most ${MAX_OTHER_RULES}, the ones a tenant is most likely to ask about, and skip legal boilerplate such as definitions, severability, governing law, entire agreement, waiver and notice addresses.`
     : `Only list rules about these topics: ${topics.join(", ")}. Skip everything else; other topics are covered separately. A rule about several of these topics goes under the one it is mainly about.`;
   return `You read a residential lease and list every rule in it that a tenant might ask about.
 
@@ -52,7 +57,7 @@ RULE | <topic> | <clause> | <effect> | <statement>
 - effect: one of ${RULE_EFFECTS.join(", ")}. "needs_consent" means the tenant must ask the landlord first. "info" is for amounts, dates and facts such as the rent or the deposit.
 - statement: one plain sentence saying what the lease says, with the amounts, limits and dates it gives. Cite the lease passage it comes from. Do not interpret, give advice, or say whether a term is lawful.
 
-Cover the whole lease, including addenda and house rules. Split a clause that covers several things into one rule per thing. Do not list signatures, names, or contact details.`;
+Cover the whole lease, including addenda and house rules. One rule per distinct thing a tenant could ask about: split a clause that covers unrelated things, but keep the sentences about one thing (for example a fee, its amount and when it is charged) in a single rule. Do not repeat a rule. Do not list signatures, names, or contact details.`;
 }
 
 /** Turns the extractor's cited lines into rules. Lines without a citation are skipped. */
@@ -120,7 +125,7 @@ export async function extractLeaseRules(
       system: extractPrompt(topics),
       messages: [{ role: "user", content: "List the rules in the attached lease." }],
       documents: [lease],
-      maxTokens: 16000,
+      maxTokens: 32000,
       effort: "medium",
     });
     if (res.refused) throw new Error("The model declined to read this lease");
