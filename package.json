@@ -28,7 +28,8 @@
     "build:preview": "APP_ENV=preview NEXT_DIST_DIR=.next-preview NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= next build",
     "test:preview": "playwright test --config playwright.preview.config.ts --trace off",
     "db:check-marker": "tsx scripts/check-schema-marker.ts",
-    "sms:test-line": "tsx --env-file=.env.sms scripts/sms-test-line.ts"
+    "sms:test-line": "tsx --env-file=.env.sms scripts/sms-test-line.ts",
+    "agents:try": "tsx --env-file-if-exists=.env.sms scripts/agent-playground.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",

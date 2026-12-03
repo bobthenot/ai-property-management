@@ -1,0 +1,71 @@
+/**
+ * Try the SMS agents in a terminal. Nothing is sent: no Telnyx, no texts.
+ * Each message shows the hazard screen, the director's decision, the agent
+ * that answered, its reply, and any maintenance proposal.
+ *
+ *   npm run agents:try                       interactive
+ *   npm run agents:try -- "the fridge is broken"   one message
+ *
+ * Reads CLAUDE_MODEL, DIRECTOR_MODEL, PROPERTY_CONTEXT_FILE and
+ * LEASE_TEXT_FILE from .env.sms. Needs Claude credentials (ANTHROPIC_API_KEY
+ * or an `ant auth login` sign-in); Telnyx keys are not used.
+ */
+import { readFileSync } from "node:fs";
+import { createInterface } from "node:readline/promises";
+import { loadPropertyContext } from "../src/intelligence/property-context.js";
+import { TestLineResponder, type ResponderResult } from "../src/intelligence/test-line-responder.js";
+
+const property = loadPropertyContext(
+  process.env.PROPERTY_CONTEXT_FILE ?? "tests/fixtures/integrations/property-context.co-living.v1.json",
+);
+const leaseFile = process.env.LEASE_TEXT_FILE;
+const responder = new TestLineResponder({
+  model: process.env.CLAUDE_MODEL ?? "claude-opus-5-5",
+  directorModel: process.env.DIRECTOR_MODEL ?? "claude-haiku-5-5",
+  property,
+  ...(leaseFile ? { leaseText: readFileSync(leaseFile, "utf8") } : {}),
+});
+const FROM = "+10000000000"; // one fake tenant; the conversation carries over between messages
+
+function show(r: ResponderResult) {
+  const lines: string[] = [];
+  lines.push(`  hazard screen : ${r.responder === "safety" && !r.direction ? r.safetySignals.join(", ") : "clear"}`);
+  if (r.direction) {
+    const d = r.direction;
+    lines.push(`  director      : agent=${d.agent} hazard=${d.hazard} legal=${d.legalOrAccommodation} confidence=${d.confidence}`);
+    lines.push(`                  "${d.summary}"`);
+  }
+  lines.push(`  answered by   : ${r.responder}`);
+  lines.push(`  reply         : ${r.text}`);
+  if (r.intake) lines.push(`  intake so far : ${JSON.stringify(r.intake)}`);
+  if (r.proposal) lines.push(`  proposal      : ${JSON.stringify(r.proposal, null, 2).replace(/\n/g, "\n                  ")}`);
+  console.info(lines.join("\n"));
+}
+
+async function main() {
+  console.info(`Property: ${property.property.label} (${property.property.jurisdictionCode}). Nothing is sent.`);
+  const oneShot = process.argv.slice(2).join(" ").trim();
+  if (oneShot) {
+    show(await responder.respond(FROM, oneShot));
+    return;
+  }
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  console.info('Type a tenant text. "/reset" starts a new conversation, Ctrl+C quits.');
+  let from = FROM;
+  let n = 0;
+  for (;;) {
+    const text = (await rl.question("\ntenant> ")).trim();
+    if (!text) continue;
+    if (text === "/reset") {
+      from = `+1000000000${++n}`;
+      console.info("  (new conversation)");
+      continue;
+    }
+    show(await responder.respond(from, text));
+  }
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

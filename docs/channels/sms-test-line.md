@@ -28,6 +28,10 @@ A Telnyx number that Liam texts from his own phone, and the agent replies. No re
 5. Expose the port, for example `cloudflared tunnel --url http://localhost:8787`, and set the messaging profile's inbound webhook URL to `<tunnel url>/webhooks/telnyx/sms`.
 6. Text the number. `GET /health` shows whether the provider is live.
 
+## Try the agents without sending texts
+
+`npm run agents:try` opens a terminal chat with the agents. Nothing goes to Telnyx. For each message it prints the hazard screen result, the director's decision, which agent answered, the reply, and any maintenance proposal. `npm run agents:try -- "the fridge is broken"` runs a single message. It reads `.env.sms` if present and needs only Claude credentials.
+
 ## Checks
 
 - `npm run typecheck` and `npm test` (no network, no keys needed; Telnyx and Claude are faked).

@@ -108,8 +108,8 @@ export async function direct(
       confidence: p.confidence,
       summary: p.summary,
     };
-  } catch {
+  } catch (err) {
     // Fail safe: no hazard claimed (the code screen already ran), general agent answers.
-    return { hazard: "none", legalOrAccommodation: codeLegal, agent: "general", confidence: 0, summary: "Director failed" };
+    return { hazard: "none", legalOrAccommodation: codeLegal, agent: "general", confidence: 0, summary: `Director failed: ${err instanceof Error ? err.message.slice(0, 120) : "unknown error"}` };
   }
 }
