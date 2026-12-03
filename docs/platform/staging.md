@@ -12,6 +12,17 @@
 | 4 | **Staging was not inspected from this session.** The build environment had no Supabase credentials and its network could not reach the project. Status as of the contract review (2 December): healthy, PostgreSQL 17, no application tables. | Founder with dashboard access |
 | 5 | **ADR-0011/0012/0013 are proposed, not accepted**: the co-living model, staging auth exception, roles and topology. | Both founders |
 
+## 0. Give both founders infrastructure access
+
+Infrastructure access is separate from membership in the application's workspace (contract §1, §9). Each founder uses their own account with MFA. Never share logins, keys or passwords. Keep personal usernames and email addresses out of this public repository.
+
+| Service | Who adds whom | How |
+|---|---|---|
+| GitHub | Already shared: Liam's account owns the repository | Protect `main` (required reviews and CI) before the first staging release |
+| Supabase | The founder who owns the *Property OS* organisation | Organisation settings → Team → Invite. Supabase invites by **email**, so use the email address on the GitHub account Liam signs in to Supabase with. Choose **Owner** so either founder can recover the organisation, and require MFA. |
+| Vercel | The founder who creates the commercial-use team | A personal Hobby account cannot have members, so first create the team (blocker 1, needs spend approval). Then Team settings → Members → Invite Liam's Vercel account (by email if the form does not accept usernames). Restrict deployment permissions as contract §5 requires. |
+| Application workspace | Either founder, with the admin CLI (§3) | `invite --role owner` (or `editor`) with the email Liam will use to sign in. This is the only way to create an app membership. |
+
 ## 1. Supabase staging project (`property-os-staging`, ref `taynlgpwgxxmmjjkzwhh`, Sydney)
 
 Do these in the dashboard before applying migrations. None of them changes the plan, region or organisation.
