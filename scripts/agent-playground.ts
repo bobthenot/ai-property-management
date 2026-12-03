@@ -39,7 +39,12 @@ function show(r: ResponderResult) {
   lines.push(`  reply         : ${r.text}`);
   if (r.ruleIds) lines.push(`  lease rules   : ${r.ruleIds.join(", ")}`);
   if (r.evidence) for (const e of r.evidence) lines.push(`  evidence      : ${e.document} ${e.locator}: "${e.excerpt.slice(0, 200)}"`);
-  if (r.intake) lines.push(`  intake so far : ${JSON.stringify(r.intake)}`);
+  if (r.intake) lines.push(`  still needed  : ${JSON.stringify(r.intake)}`);
+  if (r.maintenance) {
+    const m = r.maintenance;
+    lines.push(`  request       : ${m.status} v${m.version}, ${m.urgency}${m.signals.length ? ` (${m.signals.join(", ")})` : ""}, ${m.category}, photos ${m.photoRefs.length}`);
+    lines.push(`                  ${JSON.stringify({ summary: m.summary, spaceIds: m.spaceIds, assetIds: m.assetIds, locationText: m.locationText, since: m.since, entry: m.entryPermission, pets: m.pets, times: m.preferredTimes, language: m.language })}`);
+  }
   if (r.proposal) lines.push(`  proposal      : ${JSON.stringify(r.proposal, null, 2).replace(/\n/g, "\n                  ")}`);
   console.info(lines.join("\n"));
 }
@@ -52,7 +57,7 @@ async function main() {
     return;
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  console.info('Type a tenant text. "/reset" starts a new conversation, Ctrl+C quits.');
+  console.info('Type a tenant text. Start it with "/photo " to attach a photo. "/reset" starts a new conversation, Ctrl+C quits.');
   let from = FROM;
   let n = 0;
   for (;;) {
@@ -63,7 +68,9 @@ async function main() {
       console.info("  (new conversation)");
       continue;
     }
-    show(await responder.respond(from, text));
+    const photo = text.startsWith("/photo");
+    const body = photo ? text.slice(6).trim() : text;
+    show(await responder.respond(from, body, photo ? [{ url: `https://media.invalid/playground-${Date.now()}.jpg`, contentType: "image/jpeg" }] : []));
   }
 }
 

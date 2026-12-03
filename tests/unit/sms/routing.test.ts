@@ -38,17 +38,22 @@ class FakeLlm implements LlmClient {
     if (req.system.startsWith(MAINTENANCE_PROMPT.slice(0, 60))) {
       return {
         refused: false,
+        // "Complete" here means the model has matched the place; code decides the rest.
         text: JSON.stringify({
-          reply: "Got it.",
-          summary: "Fridge in shared kitchen not cooling",
+          reply: "Got it. Where is it?",
+          turn_kind: "details",
+          language: "en",
+          summary: "Fridge not cooling",
           category: "appliance",
-          space_ids: [KITCHEN, "not-a-real-id"],
-          asset_ids: [FRIDGE],
+          space_ids: this.maintenanceComplete ? [KITCHEN, "not-a-real-id"] : [],
+          asset_ids: this.maintenanceComplete ? [FRIDGE] : [],
+          location_text: "",
           since: "yesterday",
-          entry_permission: "yes",
-          pets: "none",
+          worsening: "unknown",
+          entry_permission: "unknown",
+          pets: "",
           preferred_times: "",
-          complete: this.maintenanceComplete,
+          suggested_urgency: "routine",
         }),
       };
     }

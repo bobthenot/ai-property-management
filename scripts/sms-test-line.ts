@@ -90,10 +90,11 @@ async function process_(rawBody: string): Promise<void> {
     log("ignored message from a number not on the allowed list");
     return;
   }
-  const result = await responder.respond(message.from, message.body);
+  const result = await responder.respond(message.from, message.body, message.media);
   const d = result.direction;
   log("answered by", result.responder, d ? `(director: ${d.agent}, hazard ${d.hazard}, ${d.confidence}: ${d.summary})` : `(signals: ${result.safetySignals.join(", ")})`);
   if (result.proposal) log("maintenance proposal", JSON.stringify(result.proposal));
+  if (result.maintenance) log("maintenance request", JSON.stringify(result.maintenance));
   const text = process.env.SHOW_ROUTE === "true" ? `${result.text} [${result.responder}]` : result.text;
   const sent = await adapter.send({ to: message.from, from: message.to, body: text, purpose: "reply" });
   log("reply", sent.sent ? `sent in ${sent.parts} part(s)` : `not sent: ${sent.reason}`);

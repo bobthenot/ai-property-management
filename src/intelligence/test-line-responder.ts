@@ -1,9 +1,10 @@
-import { randomUUID } from "node:crypto";
+import type { MediaRef } from "../integrations/channels/types.js";
 import type { MaintenanceProposalV1 } from "../integrations/contracts/maintenance-proposal.js";
 import { LEGAL_ACK, generalAgent, leaseAgent, maintenanceAgent, type AgentDeps, type AgentReply, type Turn } from "./agents.js";
 import { direct, type Direction, type SubAgent } from "./director.js";
 import type { LeaseRulesV1 } from "../integrations/contracts/lease-rules.js";
 import { AnthropicLlm, type Evidence, type LlmClient } from "./llm.js";
+import { buildProposal, raise, type MaintenanceIntake } from "./maintenance/intake.js";
 import type { PropertyContextV1 } from "./property-context.js";
 import { emergencyNumberFor, hazardSignals, safetyScript } from "./safety-screen.js";
 
@@ -39,6 +40,8 @@ export interface ResponderResult {
   safetySignals: string[];
   proposal?: MaintenanceProposalV1;
   intake?: Record<string, unknown>;
+  /** The maintenance request in this conversation, if any. */
+  maintenance?: MaintenanceIntake;
   evidence?: Evidence[];
   ruleIds?: string[];
 }
@@ -48,7 +51,17 @@ interface Session {
   lastResponder?: Responder;
   /** A maintenance request still collecting details. */
   repairOpen?: boolean;
+  /** The maintenance request in this conversation (collecting or logged). */
+  maintenance?: MaintenanceIntake;
 }
+
+/** Hazard signals about a person, not the property: never copied onto a repair. */
+const PERSONAL_SIGNALS = /self_harm|violence/;
+
+/** A request still collecting details is dropped after this long without a text. */
+const INTAKE_IDLE_MS = 24 * 60 * 60 * 1000;
+/** Follow-ups ("any update?") stay with a logged request for this long. */
+const LOGGED_FOLLOW_UP_MS = 14 * 24 * 60 * 60 * 1000;
 
 export class TestLineResponder {
   private readonly llm: LlmClient;
@@ -67,19 +80,23 @@ export class TestLineResponder {
     }
   }
 
-  async respond(from: string, text: string): Promise<ResponderResult> {
+  async respond(from: string, text: string, media: MediaRef[] = []): Promise<ResponderResult> {
     const session = this.sessions.get(from) ?? { turns: [] };
     this.sessions.set(from, session);
-    const correlationId = randomUUID();
+    this.expireMaintenance(session);
+    // A photo is part of the message the agents see.
+    const photos = media.filter((m) => m.contentType.startsWith("image/")).length;
+    const content = photos ? `${text}${text ? "\n" : ""}[Tenant sent ${photos} photo${photos > 1 ? "s" : ""}]` : text;
 
     // 1. Code hazard screen first. A hit never reaches a model.
     const signals = hazardSignals(text);
     if (signals.length > 0) {
-      return this.finish(session, text, { text: safetyScript(this.emergencyNumber) }, "safety", signals);
+      const flagged = this.flagHazardOnRepair(session, signals);
+      return { ...this.finish(session, content, { text: safetyScript(this.emergencyNumber), ...flagged }, "safety", signals) };
     }
 
     // 2. Director picks the sub-agent.
-    const direction = await direct(this.llm, this.opts.directorModel, text, session.turns);
+    const direction = await direct(this.llm, this.opts.directorModel, content, session.turns);
     let agent: SubAgent = direction.agent;
 
     // 3. safety and legal are fixed replies.
@@ -88,8 +105,10 @@ export class TestLineResponder {
     }
     if (agent === "legal") return { ...this.finish(session, text, { text: LEGAL_ACK }, "legal", []), direction };
 
-    // An open repair keeps short follow-ups with maintenance.
+    // An open repair keeps short follow-ups with maintenance, and a photo goes
+    // to the repair it belongs to.
     if (session.lastResponder === "maintenance" && session.repairOpen && agent === "general") agent = "maintenance";
+    if (photos && session.maintenance && agent === "general") agent = "maintenance";
 
     const deps: AgentDeps = {
       llm: this.llm,
@@ -97,32 +116,63 @@ export class TestLineResponder {
       property: this.opts.property,
       ...(this.opts.leaseRules ? { leaseRules: this.opts.leaseRules } : {}),
     };
-    const turns: Turn[] = [...session.turns, { role: "user", content: text }];
+    const turns: Turn[] = [...session.turns, { role: "user", content }];
     let reply: AgentReply;
     try {
       reply =
         agent === "maintenance"
-          ? await maintenanceAgent(deps, turns, { safetySignals: [], correlationId })
+          ? await maintenanceAgent(deps, turns, { ...(session.maintenance ? { intake: session.maintenance } : {}), media })
           : agent === "lease"
             ? await leaseAgent(deps, turns, direction.leaseTopic)
             : await generalAgent(deps, turns);
     } catch {
       reply = { text: "Thanks, got your message. I'm having trouble right now; the landlord will follow up shortly." };
     }
-    return { ...this.finish(session, text, reply, agent, []), direction };
+    if (reply.maintenance) session.maintenance = reply.maintenance;
+    return { ...this.finish(session, content, reply, agent, []), direction };
+  }
+
+  /** Drop a stale request that never finished collecting, or a logged one long past follow-ups. */
+  private expireMaintenance(session: Session) {
+    const m = session.maintenance;
+    if (!m) return;
+    const idle = Date.now() - Date.parse(m.updatedAt);
+    if ((m.status === "collecting" && idle > INTAKE_IDLE_MS) || idle > LOGGED_FOLLOW_UP_MS) delete session.maintenance;
+  }
+
+  /**
+   * The hazard screen fired while a repair is open: the safety reply goes out
+   * unchanged, and the repair is marked emergency with the screen's signals.
+   * A logged repair gets a revised proposal.
+   */
+  private flagHazardOnRepair(session: Session, signals: string[]): Pick<AgentReply, "proposal"> {
+    // Only hazards to the property go on a work order; personal crises never do.
+    const propertySignals = signals.filter((s) => !PERSONAL_SIGNALS.test(s));
+    if (!session.maintenance || !propertySignals.length) return {};
+    let m = raise(session.maintenance, "emergency", propertySignals);
+    m = { ...m, updatedAt: new Date().toISOString() };
+    if (m.status === "logged" && (m.urgency !== session.maintenance.urgency || m.signals.length !== session.maintenance.signals.length)) {
+      m = { ...m, version: m.version + 1 };
+      session.maintenance = m;
+      const proposal = buildProposal(m, this.opts.property);
+      return proposal ? { proposal } : {};
+    }
+    session.maintenance = m;
+    return {};
   }
 
   private finish(session: Session, text: string, reply: AgentReply, responder: Responder, signals: string[]): ResponderResult {
     session.turns.push({ role: "user", content: text }, { role: "assistant", content: reply.text });
     while (session.turns.length > 12) session.turns.splice(0, 2);
     session.lastResponder = responder;
-    session.repairOpen = responder === "maintenance" && reply.complete !== true;
+    session.repairOpen = session.maintenance?.status === "collecting";
     return {
       text: reply.text,
       responder,
       safetySignals: signals,
       ...(reply.proposal ? { proposal: reply.proposal } : {}),
       ...(reply.intake ? { intake: reply.intake } : {}),
+      ...(session.maintenance && (responder === "maintenance" || reply.proposal) ? { maintenance: session.maintenance } : {}),
       ...(reply.evidence ? { evidence: reply.evidence } : {}),
       ...(reply.ruleIds ? { ruleIds: reply.ruleIds } : {}),
     };
