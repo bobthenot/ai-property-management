@@ -5,12 +5,12 @@ import { direct, type Direction, type SubAgent } from "./director.js";
 import type { LeaseRulesV1 } from "../integrations/contracts/lease-rules.js";
 import { AnthropicLlm, type Evidence, type LlmClient } from "./llm.js";
 import type { PropertyContextV1 } from "./property-context.js";
-import { emergencyNumberFor, hazardSignals, safetyScript } from "./safety-screen.js";
+import { SafetyDesk, crisisLineFor, emergencyNumberFor, hazardSignals, type Incident, type SafetyAlertSink, type SafetyContacts, type SafetyPolicy } from "./safety/index.js";
 
 /**
  * Replies for the SMS test line:
  *
- *   1. Hazard screen (code)       -> safety agent, no model call
+ *   1. Hazard screen (code), or an open safety incident -> safety desk, no model call
  *   2. Director (small model)     -> picks one sub-agent; never replies itself
  *   3. Sub-agent                  -> safety or legal (fixed replies in code),
  *                                    or maintenance, lease or general (agent model)
@@ -30,6 +30,8 @@ export interface TestLineResponderOptions {
   /** Lease rules (leaseRulesV1) for this property; must carry the property's id. */
   leaseRules?: LeaseRulesV1;
   llm?: LlmClient;
+  /** Safety desk settings for this property. Without contacts, alerts are only recorded. */
+  safety?: { contacts?: SafetyContacts; policy?: Partial<SafetyPolicy>; sink?: SafetyAlertSink; now?: () => Date };
 }
 
 export interface ResponderResult {
@@ -38,6 +40,8 @@ export interface ResponderResult {
   direction?: Direction;
   safetySignals: string[];
   proposal?: MaintenanceProposalV1;
+  /** Safety only: the incident this text opened or joined. */
+  incident?: Incident;
   intake?: Record<string, unknown>;
   evidence?: Evidence[];
   ruleIds?: string[];
@@ -53,7 +57,7 @@ interface Session {
 export class TestLineResponder {
   private readonly llm: LlmClient;
   private readonly sessions = new Map<string, Session>();
-  private readonly emergencyNumber: string;
+  readonly safety: SafetyDesk;
 
   constructor(private readonly opts: TestLineResponderOptions) {
     this.llm = opts.llm ?? new AnthropicLlm();
@@ -61,7 +65,12 @@ export class TestLineResponder {
     if (!n) {
       throw new Error(`No emergency number for jurisdiction ${opts.property.property.jurisdictionCode}; refusing to start`);
     }
-    this.emergencyNumber = n;
+    const p = opts.property.property;
+    this.safety = new SafetyDesk({
+      numbers: { emergency: n, crisis: crisisLineFor(p.jurisdictionCode) },
+      propertyLabel: p.label,
+      ...opts.safety,
+    });
     if (opts.leaseRules && opts.leaseRules.propertyId !== opts.property.property.id) {
       throw new Error("Lease rules belong to a different property; refusing to start");
     }
@@ -72,10 +81,11 @@ export class TestLineResponder {
     this.sessions.set(from, session);
     const correlationId = randomUUID();
 
-    // 1. Code hazard screen first. A hit never reaches a model.
+    // 1. Code hazard screen first, and an open incident keeps follow-ups with
+    //    the safety desk. Neither reaches a model.
     const signals = hazardSignals(text);
-    if (signals.length > 0) {
-      return this.finish(session, text, { text: safetyScript(this.emergencyNumber) }, "safety", signals);
+    if (signals.length > 0 || this.safety.openIncident(from)) {
+      return this.safetyReply(session, from, text, signals);
     }
 
     // 2. Director picks the sub-agent.
@@ -84,7 +94,7 @@ export class TestLineResponder {
 
     // 3. safety and legal are fixed replies.
     if (agent === "safety") {
-      return { ...this.finish(session, text, { text: safetyScript(this.emergencyNumber) }, "safety", [`director_${direction.hazard}`]), direction };
+      return { ...(await this.safetyReply(session, from, text, [`director_${direction.hazard}`])), direction };
     }
     if (agent === "legal") return { ...this.finish(session, text, { text: LEGAL_ACK }, "legal", []), direction };
 
@@ -110,6 +120,11 @@ export class TestLineResponder {
       reply = { text: "Thanks, got your message. I'm having trouble right now; the landlord will follow up shortly." };
     }
     return { ...this.finish(session, text, reply, agent, []), direction };
+  }
+
+  private async safetyReply(session: Session, from: string, text: string, signals: string[]): Promise<ResponderResult> {
+    const r = await this.safety.handle(from, text, signals);
+    return { ...this.finish(session, text, { text: r.text }, "safety", signals.length > 0 ? signals : r.incident.signals), incident: r.incident };
   }
 
   private finish(session: Session, text: string, reply: AgentReply, responder: Responder, signals: string[]): ResponderResult {

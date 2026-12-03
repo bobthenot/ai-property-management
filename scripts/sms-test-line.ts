@@ -54,7 +54,16 @@ const responder = new TestLineResponder({
   directorModel: env("DIRECTOR_MODEL", "claude-haiku-5-5"),
   property,
   ...(leaseRulesFile ? { leaseRules: loadLeaseRules(leaseRulesFile) } : {}),
+  // Safety alerts are recorded, not sent, until the shared owner notifier is wired in.
+  safety: {
+    contacts: {
+      ...(process.env.OWNER_PHONE ? { owner: process.env.OWNER_PHONE } : {}),
+      ...(process.env.BACKUP_PHONE ? { backup: process.env.BACKUP_PHONE } : {}),
+    },
+  },
 });
+// Safety escalation timer (owner re-alert, backup contact).
+setInterval(() => void responder.safety.tick(), 60_000).unref();
 const publicKey = env("TELNYX_PUBLIC_KEY");
 
 function readBody(req: IncomingMessage): Promise<string> {

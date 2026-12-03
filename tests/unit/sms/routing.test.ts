@@ -66,7 +66,7 @@ const byWords = (text: string): Dir =>
   /fridge|sink|broken|kitchen/.test(text) ? { agent: "maintenance" }
   : /guests?/.test(text) ? { agent: "lease", topic: "guests_and_occupants" }
   : /allowed|pets?/.test(text) ? { agent: "lease", topic: "pets" }
-  : /heater.*(off|out).*freezing/.test(text) ? { agent: "safety", hazard: "no_heat_in_cold" }
+  : /radiators.*freezing/.test(text) ? { agent: "safety", hazard: "no_heat_in_cold" }
   : { agent: "general", confidence: 0.5 };
 
 const RULES: LeaseRulesV1 = {
@@ -144,7 +144,7 @@ describe("TestLineResponder", () => {
     expect(llm.calls).toHaveLength(0);
   });
   it("answers director-detected hazards with the safety script too", async () => {
-    const r = await make(new FakeLlm(byWords)).respond("+1", "heater is out and it's freezing");
+    const r = await make(new FakeLlm(byWords)).respond("+1", "the radiators are stone cold and it's freezing");
     expect(r.responder).toBe("safety");
     expect(r.safetySignals).toEqual(["director_no_heat_in_cold"]);
   });
