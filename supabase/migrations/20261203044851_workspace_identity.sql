@@ -25,12 +25,17 @@ create table public.workspaces (
   constraint workspaces_slug_check check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(slug) between 3 and 63),
   constraint workspaces_status_check check (status in ('active', 'archived')),
   constraint workspaces_version_check check (version >= 1),
-  -- Release gate (ADR-0013 G): staging may hold synthetic or de-identified
+  -- Release gate (ADR-0013 G): a workspace can only be DECLARED synthetic or
+  -- de-identified. This is a classification label; nothing inspects entered
+  -- text for personal data. Keeping real tenant data out is an operational
+  -- rule until the privacy and transfer gates are met (security-gates.md).
+  -- Formerly: staging may hold synthetic or de-identified
   -- data only. Allowing real records needs a reviewed migration.
   constraint workspaces_data_classification_gate check (data_classification in ('synthetic', 'deidentified'))
 );
 comment on table public.workspaces is 'Authorization boundary. Not a property, household or building.';
-comment on column public.workspaces.data_classification is 'Release gate: only synthetic or deidentified data until a reviewed migration.';
+comment on column public.workspaces.data_classification is
+  'Declared classification (synthetic or deidentified). A label, not content inspection: real personal data is prohibited by operating rule until the privacy gates are met.';
 
 create trigger workspaces_prevent_scope_change
   before update on public.workspaces

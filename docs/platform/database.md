@@ -1,6 +1,6 @@
 # Database: schema, authorization and migrations
 
-Source of truth: `supabase/migrations/` (7 migrations, `20261203044849`–`20261203044859`). This page describes them. If it disagrees with the SQL, the SQL is right and this page is a bug.
+Source of truth: `supabase/migrations/` (7 migrations, `20261203044849`–`20261203044859`; schema contract version `2026-12-03.m1`). This page describes them. If it disagrees with the SQL, the SQL is right and this page is a bug.
 
 ## Schemas
 
@@ -14,14 +14,14 @@ Source of truth: `supabase/migrations/` (7 migrations, `20261203044849`–`20261
 
 | Table | Scope | Mutable? | Notes |
 |---|---|---|---|
-| `workspaces` | root | via admin operation | `data_classification` limited to `synthetic`/`deidentified` (release gate) |
+| `workspaces` | root | via admin operation | declared `data_classification` limited to `synthetic`/`deidentified` (a label, not content inspection) |
 | `workspace_memberships` | workspace | via commands | `owner`/`admin`/`editor`/`viewer`; `invited`/`active`/`revoked`; unique per workspace and user |
 | `properties` | workspace | versioned | jurisdiction (ISO 3166-2) and currency fixed after creation; IANA time zone checked; `usage_mode` must be `learning_only` and `external_actions_enabled` must be false (release gates) |
 | `authority_versions` | property | append-only | version 1 is created with each property: `learning_only`, unverified, `permitted_actions` must be empty (release gate). The current version is the one no other version supersedes |
 | `parties` | workspace | versioned | display name and kind only; no contact details |
 | `property_parties` | property | versioned | dated role (landlord, agency, contractor…); never grants authority |
-| `spaces` | property | versioned | tree within one property; cycle and 12-level depth checks; sibling labels unique among active spaces; `access_class` is descriptive only |
-| `assets` | property | versioned | optional `space_id` in the same property (null means not recorded) |
+| `spaces` | property | versioned | tree within one property; cycle and 12-level depth checks; sibling labels unique among active spaces; an active space needs an active parent; a space with active children or active assets cannot be archived; `access_class` is descriptive only |
+| `assets` | property | versioned | optional `space_id` in the same property (null means not recorded); an active asset can only be in an active space |
 | `audit_events` | workspace (+property) | append-only | references and enumerations only (`safe_metadata` ≤ 4 KB); readable by members |
 | `private.domain_events` | workspace (+property) | append-only | envelope v1; unique `(workspace_id, event_type, idempotency_key)` |
 | `private.outbox` | — | worker-managed | one row per event and enabled consumer; SKIP LOCKED leasing; dead-letter after max attempts |
@@ -54,6 +54,26 @@ Source of truth: `supabase/migrations/` (7 migrations, `20261203044849`–`20261
 - **Admin operations** (`admin_create_workspace`, `admin_grant_membership`, `admin_revoke_membership`) can be executed only by `service_role`, that is, with the secret key from `scripts/admin.ts`, or by the database owner directly. They audit as `admin_operation`.
 - **Worker**: `property_os_worker` (no login, no members) may only call `claim_outbox`, `complete_outbox` and `fail_outbox`. No worker runs in M1.
 
+## Aggregate invariants under concurrency
+
+Per-record optimistic versions protect single records. Three invariants span records, and each has a single database-level enforcement point that serialises the conflicting operations:
+
+| Invariant | Enforced by | Serialised with |
+|---|---|---|
+| A workspace that has an active owner always keeps at least one | trigger `workspace_memberships_keep_an_owner` (all paths: commands, admin operations, direct SQL, auth-user deletion) | row lock on the workspace |
+| No cycles or over-deep trees; no active space under an archived parent; no active asset in an archived space; no archival of a space with active children or assets | triggers `spaces_check_tree` and `assets_check_space` | the existing per-property advisory lock (`private.lock_space_tree`) |
+| No child write commits "after" its property's archival | `private.authorize_property` takes `FOR SHARE` on the property row (after authorisation) | the archival `UPDATE` of the property row |
+
+`tests/security/concurrency.test.ts` runs each race with two real transactions in both orders and checks the committed state. Six of those scenarios failed before these fixes; the cycle and duplicate-label races were already safe.
+
+### Owner recovery
+
+There is no bypass switch for the owner invariant. To replace an owner who has left, lost access or been compromised, an infrastructure administrator first grants a replacement owner, then removes the old one, both with the admin CLI (see [staging.md](staging.md) "Owner recovery"). Deleting the last owner's auth account is refused until a replacement exists.
+
+## Readiness probe
+
+`public.platform_readiness()` is SECURITY INVOKER, reads no table and returns `{"status":"ok","schema_version":"2026-12-03.m1"}`. It is the only function `anon` may execute. `/api/v1/ready` calls it with the publishable key to prove the database is reachable and the expected migrations are deployed. When a migration changes the application's database contract, bump the version string in the function and `EXPECTED_SCHEMA_VERSION` in `src/lib/readiness.ts` together.
+
 ## Commands
 
 | Wrapper | Min role | Versioned | Idempotency key | Event(s) |
@@ -78,7 +98,7 @@ Commands raise SQLSTATE `PTnnn`, which PostgREST turns into HTTP `nnn`. The mess
 | 401 | `unauthenticated` |
 | 403 | `forbidden`, `cannot_change_own_membership`, `owner_role_requires_owner`, `admin_operation_required`, `cross_origin_request` (API) |
 | 404 | `not_found` (also for resources in other workspaces) |
-| 409 | `version_conflict`, `duplicate`, `space_has_active_children`, `property_archived`, `last_owner`, `membership_not_active`, `request_in_progress`, `append_only` |
+| 409 | `version_conflict`, `duplicate`, `space_has_active_children`, `space_has_active_assets`, `property_archived`, `last_owner`, `membership_not_active`, `request_in_progress`, `append_only` |
 | 422 | `invalid_field`, `invalid_reference`, `required`, `invalid_timezone`, `space_cycle`, `space_tree_too_deep`, `parent_archived`, `space_archived`, `party_archived`, `expected_version_required`, `idempotency_key_reused`, `immutable_field`, `validation_failed` (API) |
 
 ## Release gates in the schema
@@ -87,7 +107,7 @@ These check constraints hold even for the database owner. Lifting any of them re
 
 | Constraint | Meaning |
 |---|---|
-| `workspaces_data_classification_gate` | only `synthetic` or `deidentified` data |
+| `workspaces_data_classification_gate` | a workspace can only be *declared* `synthetic` or `deidentified`. The database does not and cannot inspect entered text for personal data; keeping real tenant information out is an operating rule (see [security-gates.md](security-gates.md)) |
 | `properties_release_gate_usage` | every property is `learning_only` |
 | `properties_release_gate_external_actions` | `external_actions_enabled` is always false |
 | `authority_versions_release_gate` | no permitted actions in any authority version |
@@ -97,17 +117,19 @@ These check constraints hold even for the database owner. Lifting any of them re
 
 - Additive only. Use expand/contract for changes. A destructive change needs separate review and a restore plan.
 - Each migration includes its grants, RLS policies, ownership transfers and tests in the same pull request.
-- Never edit a migration that has been applied to staging; add a new one. (The M0/M1 migrations were adjusted only before any shared application.)
+- **Pre-release consolidation rule.** A migration may be amended in place only while it has never been applied to any shared environment (staging or later production). As of 3 December 2026, none of the seven has been: hosted staging was independently verified as having no applied migrations and no application tables. The review fixes (owner invariant, tree and placement locking, readiness probe) were therefore folded into the original files, so staging receives one coherent baseline. Developers rebuild their local database with `npm run db:reset`.
+- **From the first `supabase db push --remote` onwards, migrations are forward-only.** Never edit an applied migration; add a new one. `npx supabase migration list --remote` shows which versions are applied.
 - Recovery for the M0/M1 set: before real data exists on staging, recovery is a forward-fix migration or, with both founders' approval, restoring the empty pre-migration snapshot. Rolling back the application does not roll back the database.
 
 ## Tests
 
-`supabase/tests/database/` has 5 pgTAP files and 122 assertions:
+`supabase/tests/database/` has 6 pgTAP files and 141 assertions:
 
 - grants and definer hygiene;
 - isolation as each role;
 - the command contract, including idempotency, concurrency and atomicity;
 - integrity: composite keys, tree rules, immutability and gates;
-- memberships and the outbox.
+- memberships and the outbox;
+- the last-owner invariant on every path.
 
-`tests/security/data-api.test.ts` (17) repeats the critical checks through real PostgREST with real sessions.
+`tests/security/data-api.test.ts` (17) repeats the critical checks through real PostgREST with real sessions, and `tests/security/concurrency.test.ts` (10) runs the races described above.

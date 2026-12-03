@@ -8,11 +8,19 @@ What is enforced today, what is deliberately not built, and what must happen bef
 - No direct writes. Commands take the actor from the JWT, check role, scope and version, and write audit + event + outbox atomically.
 - Composite scope keys: no cross-workspace or cross-property references, even for the database owner.
 - Append-only audit events, domain events and authority versions. Immutable scope columns.
-- Release gates as check constraints: synthetic data only, learning-only properties, no external actions, no permitted authority actions, no external outbox consumers.
+- Release gates as check constraints: learning-only properties, no external actions, no permitted authority actions, no external outbox consumers, and workspaces that can only be *declared* synthetic or de-identified.
 - External actions disabled in code: no outbound adapter exists, and requesting one throws.
 - The web runtime refuses admin keys, privileged "publishable" keys, the wrong project ref, `APP_ENV=production` and non-synthetic data mode.
 - Strict per-request nonce CSP, `frame-ancestors 'none'`, nosniff, same-origin referrers, `no-store` on authenticated and API responses, same-origin and JSON-only checks on mutations.
 - Logs keep allowlisted fields only: correlation IDs, codes and statuses.
+
+## What the database does not enforce
+
+The `data_classification` constraint checks a **label** chosen by the administrator who creates the workspace. It does not, and cannot, inspect what people type into names, descriptions, addresses or contact labels. Nothing in the schema detects personal data.
+
+**Real tenant information therefore remains prohibited by operating rule** in every environment that exists today, including the shared Sydney staging project, until the privacy and international-transfer gates below are satisfied. This applies to names, contact details, addresses, agreements, rent amounts, photos and documents. Anyone with access must enter only fictional or properly de-identified information. Removing names alone is not de-identification.
+
+All external-action prohibitions are unchanged and remain enforced in code and in the database.
 
 ## Known limitations of M0/M1
 

@@ -54,15 +54,39 @@ From the reconciliation notes and PR #4 as it stands:
 6. **Jurisdiction.** No default emergency number. It comes from the property's jurisdiction configuration and fails closed if missing.
 7. **Consent and suppression.** Scope them by channel, sender/account, recipient, purpose and workspace, as in the reconciliation doc.
 
-## Merging your branch later (compatibility check done on 3 December)
+## Integrating PR #4 after PR #8 merges (tested 3 December)
 
-I checked out PR #4's `src/integrations/sms`, `src/integrations/channels`, `src/intelligence/test-line-responder.ts`, `src/app/sms-dev-server.ts` and `tests/unit/sms` on top of this branch in a scratch worktree:
+**What was tested.** In a scratch worktree I merged the **complete** PR #4 branch (`claude/project-thread-kli2h2` at `b5ddd67`) into the platform foundation (PR #8 at `cb4f259`). Liam's branch itself was not modified. Exactly five files conflicted, all add/add or content conflicts: `package.json`, `package-lock.json`, `tsconfig.json`, `.env.example` and `.gitignore`. No source, test or CI file collided.
 
-- **No path collisions.** All of your files are additions here.
-- The new `tsconfig.json` uses `moduleResolution: bundler`, which Next.js needs. Your `.js`-suffixed imports type-check under it. The only type error came from the missing `@anthropic-ai/sdk` package.
-- **66 of your unit tests passed** here. The only failing file is the one that imports `@anthropic-ai/sdk`, because that dependency is in your `package.json` but not in this one.
-- `package.json`, `package-lock.json`, `.env.example` and `.gitignore` will conflict textually. This branch kept your pins (TypeScript 5.9.3, Vitest 3.2.7, tsx 4.23.15, @types/node 22.20.7) and the `typecheck` and `test` script names to make that easy. Add your dependency and the `sms:dev` script, and move your env names into the "Not used in this release" section until channels are approved.
-- CI files do not collide: yours is `ci.yml`, this one is `application.yml`.
+**Results on the merged tree, after the steps below:**
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit` | clean |
+| `npm run lint` | clean, after one one-line change (step 5) |
+| `npm test` | 119/119: the platform's 41 plus all 78 SMS tests, including `test-line-responder` |
+| `npm run test:prototype` | 7/7 |
+| `npx supabase test db` | 141/141 |
+| `npm run test:security` | 27/27 |
+| `npm run build` and `npm run build:preview` | succeed |
+| `npm run test:preview` and `npm run test:e2e` | 6/6 and 7/7 |
+
+**Steps for Liam (after PR #8 is on `main`):**
+
+1. Update the branch: `git fetch origin && git checkout claude/project-thread-kli2h2 && git merge origin/main`.
+2. **`package.json`**: take `main`'s version, then add your two items. Do not merge the two files line by line.
+   - `"dependencies": { "@anthropic-ai/sdk": "1.16.0", … }`
+   - `"scripts": { "sms:dev": "tsx --env-file=.env.sms src/app/sms-dev-server.ts", … }`
+
+   Keep `main`'s `"test": "vitest run --project unit"`: the unit project already includes `tests/unit/sms`. Keep `"engines": { "node": "22.x" }`, which satisfies your `>=22`.
+3. **`package-lock.json`**: do not hand-merge. Run `git checkout --theirs package-lock.json` (or delete it), then `npm install`, and commit the regenerated lockfile. The tested result adds only `@anthropic-ai/sdk` and its dependencies (+142 lines).
+4. **`tsconfig.json`** and **`.gitignore`**: take `main`'s versions. They already include `!.env.example` and type-check your `.js`-suffixed imports under `moduleResolution: bundler`.
+5. **Lint**: in `src/app/sms-dev-server.ts`, change `console.log(` to `console.info(` in `log()`. The platform allows only `info`, `warn` and `error`. Better still, move the dev server to `scripts/sms-dev-server.ts`: `src/app/` is the Next.js router directory and the file is not a route.
+6. **`.env.example`**: keep `main`'s file and append your section under a heading such as `Channel sandbox (PR #4): local SMS test line only. Never set these in Vercel or staging.` Use a **separate env file** (`.env.sms`, already git-ignored by `.env.*`) for Telnyx and Anthropic keys. Next.js loads `.env` and `.env.local` into the web server, so keys placed there would sit in the local web runtime's environment. Remove the `EMERGENCY_NUMBER=911` default: per the reconciliation notes, it must come from the property's jurisdiction and fail closed when missing.
+7. **CI**: your `ci.yml` (`npm ci`, `typecheck`, `test`) passes on the merged tree and can stay, or you can drop it, since `application.yml` runs the same steps and more.
+8. Run `npm run check`, `npm run db:reset && npm run db:test`, `npm run test:security` and `npm run build` before pushing.
+
+None of this connects the SMS line to the platform. That still needs the contract work listed above.
 
 ## Not available yet
 

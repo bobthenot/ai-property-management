@@ -2,14 +2,14 @@
 
 **Nothing in this document has been carried out yet.** Migrations have not been applied to the hosted project and nothing is deployed. The steps need founder approval, credentials that only founders hold, and a commercial-use Vercel team. Follow them in order. Contract §5 lists the gates.
 
-## Current blockers (3 December 2026)
+## Current blockers (updated after the review fixes, 3 December 2026)
 
 | # | Blocker | Who resolves it |
 |---|---|---|
 | 1 | **No commercial-use Vercel team.** Only a personal Hobby workspace exists, and Property OS must not be deployed on Hobby (contract §5). Creating a team may involve a paid plan, which needs explicit approval. | Founders |
 | 2 | **Migrations and the API contract need both founders' review** (contract §5 step 1; ADR-0006 item 4). | Both founders |
 | 3 | **The repository is public.** ADR-0006 and the contract require it to be private before confidential work. This branch holds only synthetic data and code, but the docs include pricing and risk material. | Repository owner |
-| 4 | **Staging was not inspected from this session.** The build environment had no Supabase credentials and its network could not reach the project. Status as of the contract review (2 December): healthy, PostgreSQL 17, no application tables. | Founder with dashboard access |
+| 4 | ~~Staging status unknown~~ **Resolved:** independently verified on 3 December as `property-os-staging` (`taynlgpwgxxmmjjkzwhh`), Sydney, `ACTIVE_HEALTHY`, no application tables, no applied migrations. The build environment itself still cannot reach the project. | — |
 | 5 | **ADR-0011/0012/0013 are proposed, not accepted**: the co-living model, staging auth exception, roles and topology. | Both founders |
 
 ## 0. Give both founders infrastructure access
@@ -125,7 +125,22 @@ Create T35 **through the application** after the first sign-in: label `T35`, jur
 | Function region | `syd1` (`vercel.json` `regions`). Confirm the dashboard shows Sydney. |
 | Deployment protection | Enable protection for preview deployments. Restrict who can deploy. |
 
-**Environment variables.** Set these for the **Production** scope only. Leave **Preview** and **Development** empty.
+**Environment variables.** Set the staging values for the **Production** scope only. The **Preview** scope gets exactly one variable, and **Development** gets none.
+
+*Preview scope (fixture-only previews):*
+
+| Name | Value |
+|---|---|
+| `APP_ENV` | `preview` |
+
+Nothing else, and in particular no Supabase variable. `APP_ENV` is required everywhere: the server has no default and refuses to start without it. The server also cross-checks Vercel's own `VERCEL_ENV`:
+
+- a `preview` deployment that does not declare `APP_ENV=preview`, or that carries any Supabase variable, refuses to start;
+- the project's `production` deployment must declare `APP_ENV=staging`.
+
+Copying staging variables into the Preview scope by mistake therefore produces a failing preview, never a preview connected to staging. With the correct configuration, a preview serves only the "no data backend" page. `/api/v1/health` reports `appEnv: preview`, `/api/v1/ready` and every data API return 503, and sign-in and app routes lead to the explanation page. `tests/preview` checks this in CI against a preview build.
+
+*Production scope (the stable staging URL):*
 
 | Name | Value |
 |---|---|
@@ -138,18 +153,40 @@ Create T35 **through the application** after the first sign-in: label `T35`, jur
 
 Never set `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` in Vercel. The server refuses to start if either is present, if the publishable key is privileged, or if the URL does not match the expected ref.
 
-Previews receive no variables, so they run in "no data backend" mode. If a preview is ever pointed at a hosted Supabase project, it refuses to start. No migrations run during builds.
+No migrations run during builds.
 
 These settings follow the contract. This environment could not reach vercel.com to re-check current Vercel documentation, so confirm the dashboard labels when you configure the project.
 
 ## 5. Release checks (contract §5 step 5)
 
-1. `GET /api/v1/health` returns `{"status":"ok","appEnv":"staging","dataMode":"synthetic",…}` with the expected revision.
+1. **Liveness:** `GET /api/v1/health` returns `{"status":"ok","appEnv":"staging","dataMode":"synthetic",…}` with the expected revision. This checks configuration only.
+   **Readiness:** `GET /api/v1/ready` returns 200 with `auth`, `database` and `schema` all `ok`. It contacts Supabase Auth and calls the public `platform_readiness()` probe with the publishable key only, so it proves connectivity and that the expected migrations (`2026-12-03.m1`) are deployed, without touching records. `schema: mismatch` means migrations are missing or out of date; `database: unreachable` means PostgREST or Postgres is not answering.
 2. Signed out: `/workspaces` redirects to `/login`, and `GET /api/v1/workspaces` returns 401.
 3. Both founders sign in from different computers and open the same T35 record. A change by one appears for the other within about 10 seconds (polling). A stale edit shows the conflict panel.
 4. A third, uninvited account (if you create one for testing) sees no workspaces, and property URLs return the not-found page.
 5. Check Vercel and Supabase logs for errors. Logs carry correlation IDs and codes only, never tokens, emails or record text.
 6. Record the commit SHA, migration versions and check results in the release notes.
+
+## Owner recovery
+
+Every workspace that has an active owner keeps at least one: the database refuses any change that would remove the last one, whoever makes it. To replace an owner (someone leaves, loses their email account, or their account is compromised):
+
+1. In your own shell, with the secret key (see §3), grant the replacement first:
+
+```bash
+npm run admin -- invite --workspace <workspace-uuid> --email <replacement email> --role owner --display-name "<Name>" --confirm-project-ref taynlgpwgxxmmjjkzwhh
+```
+
+2. Then remove the previous owner:
+
+```bash
+npm run admin -- revoke --workspace <workspace-uuid> --email <previous owner email> --confirm-project-ref taynlgpwgxxmmjjkzwhh
+```
+
+3. For a compromised account, also sign the user out of all sessions (or ban them) in Supabase Auth → Users.
+4. To delete the previous owner's auth account, do it only after step 1. Deletion of a last owner is refused.
+
+There is no bypass switch. A workspace can always be recovered this way, because the admin key does not depend on the lost owner.
 
 ## Rollback
 

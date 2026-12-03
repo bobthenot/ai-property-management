@@ -38,5 +38,6 @@ tests/                   unit, security (real Data API), e2e (Playwright), fixtu
 | M1: properties, parties, spaces, assets, authority, audit, events and outbox | Implemented and tested locally. The T35 empty fixture is seeded locally only. |
 | M2: tenancies, rights, occupancy | Not started. The schema conventions, contracts and UI slots are prepared. |
 | M3: documents, storage, evidence, facts | Not started. |
-| M4: shared staging release | **Blocked**: no commercial-use Vercel team, migrations not yet reviewed or applied, repository is public. See [staging.md](staging.md). |
+| Review fixes (A–G) | Explicit preview mode, owner invariant on every path, concurrency-safe tree and placement rules, readiness check, corrected security wording, full PR #4 reconciliation tested |
+| M4: shared staging release | **Blocked**: no commercial-use Vercel team, founder approval pending, repository is public. Staging itself is verified healthy and empty. See [staging.md](staging.md). |
 | M5–M6 | Not started. Integration contracts and gateway interface only. |

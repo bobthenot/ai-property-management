@@ -125,6 +125,39 @@
   - making the repository private;
   - a privacy and international transfer review before any real T35 record.
 
+## Review-fix increment (3 December, after independent review of `d7adbad`)
+
+All items from the independent engineering review, without redesign or new milestones (no M2/M3 work):
+
+| Item | Change | Evidence |
+|---|---|---|
+| A. Preview configuration | `APP_ENV` is required (no default to `local`); empty values count as unset; Vercel's `VERCEL_ENV` must agree (`preview` ⇒ `APP_ENV=preview` and no Supabase variables; `production` ⇒ `APP_ENV=staging`). In no-backend mode, login and app routes lead to the explanation page. | 3 new unit tests; `tests/preview` (6 Playwright tests, in CI) against a real preview build; a manual run with staging variables copied into a preview returned 503 everywhere and contacted nothing |
+| B. Owner invariant | One locking trigger keeps at least one active owner on every path (commands, admin operations, direct SQL, auth-user deletion). Recovery procedure documented; no bypass switch. | pgTAP `06_owner_invariant` (14); 2 concurrent ownership races; the pre-fix behaviour (admin revoke of the only owner succeeded) reproduced in a rolled-back transaction |
+| C. Concurrency | Space archival, child creation, reparenting and asset placement serialise on the existing per-property advisory lock; child writes take `FOR SHARE` on the property; archiving a space with active assets is refused | `tests/security/concurrency.test.ts` (10 two-transaction tests in both orders): 6 failed before the fix and pass after; 3 sequential pgTAP regressions |
+| D. Readiness | `/api/v1/health` unchanged (liveness and configuration). New `/api/v1/ready` checks Auth plus the public `platform_readiness()` probe with the publishable key only (no records, no privileged key, schema contract `2026-12-03.m1`). | pgTAP checks on the probe; e2e asserts ready; manual runs showed `schema: mismatch` with the probe dropped and `database: unreachable` with PostgREST stopped |
+| E. Security wording | The workspace classification is described as a declared label, not content inspection; real tenant information stays prohibited by operating rule until the privacy and transfer gates are met. External-action prohibitions unchanged. | `security-gates.md`, `database.md`, ADR-0013 G, column comment |
+| F. Liam's branch | The complete PR #4 branch was merged in a scratch worktree, the five conflicts resolved, and the lockfile regenerated. Combined typecheck, lint (after one one-line change), 119 unit tests including 78 SMS tests, DB, security, preview, e2e and both builds pass. Exact steps are in [integration-handoff.md](integration-handoff.md). | Liam's branch untouched (still `b5ddd67`) |
+| Also fixed | pgTAP fixtures used `outsider@example.test`, which collides with `npm run local:bootstrap`; found during F and fixed with per-run addresses | 141/141 with bootstrap accounts present |
+
+**Migration strategy:** hosted staging was independently verified as `ACTIVE_HEALTHY` with no application tables and no applied migrations. The fixes were therefore folded into the seven original migrations (pre-release consolidation rule in [database.md](database.md)). From the first remote push onwards, migrations are forward-only.
+
+**Local verification after the fixes**, from clean databases:
+
+| Suite | Result |
+|---|---|
+| `npm run db:test` on two clean resets | 6 files, **141/141** each time |
+| `npm run db:lint` | clean |
+| Types drift | none |
+| `npm run lint` / `npm run typecheck` | clean |
+| `npm test` | **44/44** |
+| `npm run test:prototype` | **7/7** |
+| `npm run test:security` | **27/27** (17 Data API + 10 concurrency) |
+| `npm run build` / `npm run build:preview` | succeed |
+| `npm run test:preview` | **6/6** |
+| `npm run test:e2e` | **7/7**, 0 server-log errors |
+
+GitHub Actions results for the pushed fixes are reported in the PR, not here, because this file is committed before the push.
+
 ## Next steps
 
 1. **Review** this branch (both founders) and accept or amend ADR-0011/0012/0013. Make the repository private.
