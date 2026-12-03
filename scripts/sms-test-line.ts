@@ -72,7 +72,7 @@ const responder = new TestLineResponder({
   directorModel: env("DIRECTOR_MODEL", "claude-haiku-5-5"),
   property,
   ...(leaseRulesFile ? { leaseRules: loadCheckedLeaseRules(leaseRulesFile, { propertyId: property.property.id, leaseFile: process.env.LEASE_FILE }) } : {}),
-  // Safety alerts are recorded, not sent, until the shared owner notifier is wired in.
+  // Safety alerts go through ownerNotifier (gated by SMS_LIVE_SENDS and the allowlist).
   safety: {
     contacts: {
       ...(process.env.OWNER_PHONE ? { owner: process.env.OWNER_PHONE } : {}),
