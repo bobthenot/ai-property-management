@@ -40,7 +40,13 @@ export default defineConfig([
             { group: ["@/modules/*/*"], message: "Import another module through its public index: @/modules/<name>." },
             { group: ["**/prototype/**"], message: "The prototype is a reference artifact, not a dependency." },
             {
-              group: ["@/intelligence", "@/intelligence/**", "@/integrations/sms/**", "@/integrations/email/**", "@/integrations/supabase/**", "@anthropic-ai/sdk"],
+              group: [
+                "@/intelligence", "@/intelligence/**", "**/intelligence/**",
+                "@/integrations/sms/**", "**/integrations/sms/**",
+                "@/integrations/email/**", "**/integrations/email/**",
+                "@/integrations/supabase/**", "**/integrations/supabase/**",
+                "@anthropic-ai/sdk",
+              ],
               message: "Agent runtime only: the web app must not import model clients, channel providers or the secret-key client.",
             },
           ],

@@ -22,7 +22,9 @@
 -- 4. Direct-to-storage upload: finalize now requires that the object was
 --    written by the reserving member inside the reservation window, and a
 --    new reservation closes the property's expired ones (upload_expired).
--- 5. Readiness: the newest migration reports the consolidated schema
+-- 5. Raw provider payloads: redacted, bounded retention.
+-- 6. Evidence rows cannot be truncated.
+-- 7. Readiness: the newest migration reports the consolidated schema
 --    version. Earlier versions stay in earlier migrations, so a database
 --    that stopped part-way reports an older version (readiness: mismatch).
 
@@ -136,11 +138,12 @@ begin
   -- did arrive stay unreadable (members read only 'ready' documents).
   for v_stale in
     update public.documents
-       set ingestion_state = 'rejected', rejection_code = 'upload_expired', finalized_at = now(), updated_by = v_actor
+       set ingestion_state = 'rejected', rejection_code = 'upload_expired', finalized_at = now()
      where property_id = p_property_id and ingestion_state = 'pending_upload' and created_at < now() - interval '1 hour'
     returning *
   loop
-    perform private.record_change(v_stale.workspace_id, v_stale.property_id, 'user', v_actor,
+    -- Recorded as the system closing it, not as the member who happened to reserve next.
+    perform private.record_change(v_stale.workspace_id, v_stale.property_id, 'system', null,
       'document.upload_expired', 'document', v_stale.id, v_stale.version, p_correlation_id, '{}'::jsonb);
   end loop;
   if p_tenancy_label is null or not private.is_clean_text(btrim(p_tenancy_label), 1, 120) then
@@ -207,7 +210,11 @@ begin
   end if;
   select (o.metadata ->> 'size')::bigint, o.owner_id, o.created_at into v_size, v_owner, v_uploaded_at
     from storage.objects o
-   where o.bucket_id = 'property-documents' and o.name = v_doc.object_key;
+   where o.bucket_id = 'property-documents' and o.name = v_doc.object_key
+     -- Only the current copy (storage versions that archive old copies);
+     -- read through jsonb so older storage schemas without these columns work too.
+     and (to_jsonb(o) ->> 'archived_at') is null
+     and coalesce((to_jsonb(o) ->> 'is_delete_marker')::boolean, false) = false;
   if v_size is null then
     perform private.raise_error(409, 'upload_missing');
   end if;
@@ -275,7 +282,7 @@ end;
 $$;
 
 ------------------------------------------------------------------------------
--- 6. Raw provider payloads: bounded retention and workspace-bound key
+-- 5. Raw provider payloads: bounded retention and workspace-bound key
 --
 -- The SMS adapter now stores the provider envelope with the REDACTED text
 -- only (src/integrations/sms/telnyx/webhook.ts). Raw payloads are debugging
@@ -326,7 +333,7 @@ revoke all on function public.agent_purge_raw_payloads(integer) from public, ano
 grant execute on function public.agent_purge_raw_payloads(integer) to service_role;
 
 ------------------------------------------------------------------------------
--- 7. Evidence integrity: evidence rows and their links cannot be truncated
+-- 6. Evidence integrity: evidence rows and their links cannot be truncated
 -- (update and delete were already rejected).
 ------------------------------------------------------------------------------
 create trigger evidence_no_truncate
@@ -337,7 +344,7 @@ create trigger fact_proposal_evidence_no_truncate
   for each statement execute function private.reject_mutation();
 
 ------------------------------------------------------------------------------
--- 5. Readiness probe: the consolidated schema version.
+-- 7. Readiness probe: the consolidated schema version.
 ------------------------------------------------------------------------------
 create or replace function public.platform_readiness()
 returns jsonb

@@ -57,7 +57,10 @@ export function LeaseUpload({ workspaceId, propertyId, maxBytes }: { workspaceId
       // 200: stored. 409: already stored by an earlier, interrupted attempt; finalising will check it.
       if (res && (res.ok || res.status === 409)) return true;
       const again = await api<Ticket>(`${documentId}/upload-url`, {});
-      upload = again.ok ? again.data.upload : undefined;
+      // Storage refuses a new URL once the object exists: the earlier PUT may
+      // have landed even though its response was lost. Let finalise decide.
+      if (!again.ok) return true;
+      upload = again.data.upload;
     }
     return false;
   }

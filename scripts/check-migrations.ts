@@ -30,7 +30,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import pg from "pg";
 
 import { readLocalStack } from "./lib/local-stack";
-import { checkMigrationHistory, versionAt, type MigrationFile, type ReleaseManifest } from "./lib/migration-rules";
+import { checkAgainstBase, checkMigrationHistory, versionAt, type MigrationFile, type ReleaseManifest } from "./lib/migration-rules";
 
 const DIR = "supabase/migrations";
 
@@ -48,6 +48,25 @@ if (!expected) fail("EXPECTED_SCHEMA_VERSION not found in src/lib/readiness.ts")
 
 const errors = checkMigrationHistory(files, manifest, expected, raw);
 if (errors.length) fail(`\n  - ${errors.join("\n  - ")}`);
+// --base <ref>: compare with the base branch (CI on pull requests).
+const baseAt = process.argv.indexOf("--base");
+if (baseAt > 0) {
+  const ref = process.argv[baseAt + 1];
+  if (!ref) fail("--base needs a git ref");
+  const git = (args: string[]) => execFileSync("git", args, { maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+  const baseNames = git(["ls-tree", "--name-only", `${ref}:${DIR}`]).toString("utf8").split("\n").filter((n) => n.endsWith(".sql"));
+  const baseFiles = new Map(baseNames.map((n) => [n, git(["show", `${ref}:${DIR}/${n}`])]));
+  let baseManifest: ReleaseManifest | null = null;
+  try {
+    baseManifest = JSON.parse(git(["show", `${ref}:supabase/released-migrations.json`]).toString("utf8")) as ReleaseManifest;
+  } catch {
+    baseManifest = null; // the base branch predates the manifest
+  }
+  const baseErrors = checkAgainstBase({ files: baseFiles, manifest: baseManifest }, { files: raw, manifest });
+  if (baseErrors.length) fail(`\n  - ${baseErrors.join("\n  - ")}`);
+  console.info(`base ${ref}: ${baseFiles.size} migrations unchanged; release manifest only appended`);
+}
+
 const releasedCount = manifest.releases.reduce((n, r) => n + r.migrations.length, 0);
 console.info(`static: ${names.length} migrations; ${releasedCount} released and unchanged; newest ${names.at(-1)} reports ${expected}`);
 

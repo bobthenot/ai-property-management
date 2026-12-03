@@ -25,6 +25,11 @@ export interface SafetyContacts {
   backup?: string;
   /** Nominated urgent-repair tradesperson, used only with auto-dispatch. */
   urgentTradie?: string;
+  /**
+   * Looks the urgent tradesperson up when the alert is sent (availability
+   * depends on the time of day). Used instead of urgentTradie when set.
+   */
+  resolveUrgentTradie?: () => Promise<string | undefined>;
 }
 
 export interface SafetyPolicy {
@@ -157,7 +162,7 @@ export class SafetyDesk {
     this.policy = { ...DEFAULT_SAFETY_POLICY, ...opts.policy };
     const bad = this.policy.autoDispatch?.kinds.filter((k) => !DISPATCHABLE.includes(k)) ?? [];
     if (bad.length > 0) throw new Error(`Auto-dispatch is not allowed for: ${bad.join(", ")}`);
-    if (this.policy.autoDispatch && !opts.contacts?.urgentTradie) {
+    if (this.policy.autoDispatch && !opts.contacts?.urgentTradie && !opts.contacts?.resolveUrgentTradie) {
       throw new Error("Auto-dispatch needs a nominated urgent tradesperson");
     }
     this.sink = opts.sink ?? new RecordingAlertSink();
@@ -292,7 +297,8 @@ export class SafetyDesk {
 
   private async alert(inc: Incident, recipient: AlertRecipient, event: SafetyAlert["event"], kind: SafetyKind) {
     const c = this.opts.contacts ?? {};
-    const to = recipient === "owner" ? c.owner : recipient === "backup" ? c.backup : c.urgentTradie;
+    const to =
+      recipient === "owner" ? c.owner : recipient === "backup" ? c.backup : c.resolveUrgentTradie ? await c.resolveUrgentTradie().catch(() => undefined) : c.urgentTradie;
     const base: Omit<SafetyAlert, "to"> = { incidentId: inc.id, recipient, event, kind, text: alertText(inc, recipient, event, kind, this.opts.propertyLabel) };
     if (!to) {
       inc.log.push({ at: this.now(), alert: { ...base, to: "" }, sent: false, reason: `no ${recipient} contact` });

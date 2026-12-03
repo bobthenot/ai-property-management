@@ -38,6 +38,11 @@ jobs:
       - run: npm run typecheck
       - name: Released migrations unchanged, append-only history, schema version
         run: npm run db:check-migrations
+      - name: Migrations already on the base branch unchanged; release manifest only appended
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          npm run db:check-migrations -- --base FETCH_HEAD
       - run: npm test
       - run: npm run test:prototype
       - name: Production build (CI configuration, no backend secrets)

@@ -135,12 +135,13 @@ export async function loadAgentProperty(db: AgentClient, propertyId: string): Pr
   // The urgent safety tradie comes from the one contractor directory
   // (maintenance contacts: category safety, urgency emergency), not from a
   // separate channel contact (consolidation, 20261204010000).
-  const urgentTradie = await urgentSafetyTradie(db, propertyId);
+  // Resolved when an alert is sent, because who can be texted depends on the hour.
+  const resolveUrgentTradie = (await hasUrgentSafetyTradie(db, propertyId)) ? () => urgentSafetyTradie(db, propertyId) : undefined;
   return {
     context,
     dataClassification: raw.data_classification,
     safetyPolicy: raw.safety_policy ?? {},
-    safetyContacts: { ...(owner ? { owner } : {}), ...(backup ? { backup } : {}), ...(urgentTradie ? { urgentTradie } : {}) },
+    safetyContacts: { ...(owner ? { owner } : {}), ...(backup ? { backup } : {}), ...(resolveUrgentTradie ? { resolveUrgentTradie } : {}) },
     contacts: raw.contacts,
   };
 }
@@ -160,11 +161,26 @@ export async function loadLeaseSectionsFromDb(db: AgentClient, propertyId: strin
   return raw.sections.map((s) => leaseSection.parse(s));
 }
 
-/** The first maintenance contact for safety emergencies at the property that can be texted now, if any. */
-export async function urgentSafetyTradie(db: AgentClient, propertyId: string): Promise<string | undefined> {
-  const matches = await new SupabaseMaintenanceContacts(db).forRequest({ propertyId, category: "safety", urgency: "emergency" });
+/**
+ * The urgent safety tradesperson's SMS number for an alert sent at `at`, from
+ * maintenance contacts (category safety, urgency emergency), in priority
+ * order. A contact counts when the method to use now is SMS, or when their
+ * preferred method now is a call or email but they also have an SMS number
+ * available at any time.
+ */
+export async function urgentSafetyTradie(db: AgentClient, propertyId: string, at: Date = new Date()): Promise<string | undefined> {
+  const matches = await new SupabaseMaintenanceContacts(db).forRequest({ propertyId, category: "safety", urgency: "emergency", at });
   for (const m of matches) {
-    if (m.contactNow?.method === "sms") return m.contactNow.address;
+    if (!m.contactNow) continue;
+    if (m.contactNow.method === "sms") return m.contactNow.address;
+    const anyTime = m.methods.find((x) => x.method === "sms" && x.availability === "any_time");
+    if (anyTime) return anyTime.address;
   }
   return undefined;
+}
+
+/** Whether any safety/emergency maintenance contact can ever be texted (checked at startup, whatever the hour). */
+export async function hasUrgentSafetyTradie(db: AgentClient, propertyId: string): Promise<boolean> {
+  const matches = await new SupabaseMaintenanceContacts(db).forRequest({ propertyId, category: "safety", urgency: "emergency" });
+  return matches.some((m) => m.methods.some((x) => x.method === "sms"));
 }

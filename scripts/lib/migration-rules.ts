@@ -60,6 +60,31 @@ export function versionAt(files: MigrationFile[], lastApplied: string): string |
   return defs.at(-1)?.version ?? null;
 }
 
+/**
+ * Against the base branch (CI on pull requests): every migration that already
+ * exists on the base branch is byte-identical here, and the release manifest
+ * only grows (existing releases unchanged). This stops a PR from editing a
+ * released file and its recorded hash together.
+ */
+export function checkAgainstBase(
+  base: { files: Map<string, Buffer>; manifest: ReleaseManifest | null },
+  head: { files: Map<string, Buffer>; manifest: ReleaseManifest },
+): string[] {
+  const errors: string[] = [];
+  for (const [name, bytes] of base.files) {
+    const now = head.files.get(name);
+    if (!now) errors.push(`${name} exists on the base branch and was removed or renamed`);
+    else if (!now.equals(bytes)) errors.push(`${name} exists on the base branch and was modified: add a new migration instead`);
+  }
+  const before = base.manifest?.releases ?? [];
+  before.forEach((release, i) => {
+    if (JSON.stringify(head.manifest.releases[i]) !== JSON.stringify(release)) {
+      errors.push(`released-migrations.json: release ${release.name} was changed or removed; releases may only be appended`);
+    }
+  });
+  return errors;
+}
+
 export function checkMigrationHistory(
   files: MigrationFile[],
   manifest: ReleaseManifest,

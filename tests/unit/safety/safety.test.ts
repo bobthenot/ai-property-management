@@ -231,6 +231,16 @@ describe("safety desk", () => {
       }
       expect(() => desk({ policy, contacts: { owner: "+1" } })).toThrow(/tradesperson/);
     });
+    it("looks the tradesperson up when it dispatches, not when the line starts", async () => {
+      let calls = 0;
+      const resolveUrgentTradie = async () => (calls++, "+34600000009");
+      const { d, sink, c } = desk({ policy, contacts: { owner: "+34600000001", resolveUrgentTradie } });
+      expect(calls).toBe(0);
+      await d.handle("+1", "pipe burst", ["flooding"]);
+      c.advance(20); await d.tick();
+      expect(calls).toBe(1);
+      expect(sink.alerts.filter((a) => a.recipient === "tradie")).toMatchObject([{ to: "+34600000009" }]);
+    });
   });
 });
 

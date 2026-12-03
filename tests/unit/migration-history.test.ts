@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkMigrationHistory, sha256, versionAt, type MigrationFile, type ReleaseManifest } from "../../scripts/lib/migration-rules";
+import { checkAgainstBase, checkMigrationHistory, sha256, versionAt, type MigrationFile, type ReleaseManifest } from "../../scripts/lib/migration-rules";
 
 const probe = (version: string) =>
   `create or replace function public.platform_readiness() returns jsonb language sql as $$ select jsonb_build_object('status', 'ok', 'schema_version', '${version}') $$;`;
@@ -53,5 +53,22 @@ describe("migration history rules", () => {
   it("checks byte-for-byte when raw bytes are given", () => {
     const raw = new Map(m1.map((f) => [f.name, Buffer.from(f.content.replace(/\n/g, "\r\n"))]));
     expect(checkMigrationHistory([...m1, next()], manifest, "2026-12-04.next", raw).join("\n")).toMatch(/membership\.sql \(M1\) was modified/);
+  });
+});
+
+describe("comparison with the base branch", () => {
+  const files = (list: MigrationFile[]) => new Map(list.map((f) => [f.name, Buffer.from(f.content)]));
+  it("accepts unchanged base migrations and an appended release", () => {
+    const grown: ReleaseManifest = { releases: [...manifest.releases, { name: "M2", schema_version: "x", migrations: [] }] };
+    expect(checkAgainstBase({ files: files(m1), manifest }, { files: files([...m1, next()]), manifest: grown })).toEqual([]);
+    expect(checkAgainstBase({ files: files(m1), manifest: null }, { files: files([...m1, next()]), manifest })).toEqual([]);
+  });
+  it("rejects editing a released file together with its recorded hash", () => {
+    const edited = [{ ...m1[0]! }, { ...m1[1]!, content: "-- moved" }];
+    const rehashed: ReleaseManifest = { releases: [{ ...manifest.releases[0]!, migrations: edited.map((f) => ({ file: f.name, sha256: sha256(f.content) })) }] };
+    expect(checkMigrationHistory([...edited, next()], rehashed, "2026-12-04.next").join("\n")).not.toMatch(/was modified/);
+    const errors = checkAgainstBase({ files: files(m1), manifest }, { files: files([...edited, next()]), manifest: rehashed }).join("\n");
+    expect(errors).toMatch(/membership\.sql exists on the base branch and was modified/);
+    expect(errors).toMatch(/release M1 was changed or removed/);
   });
 });

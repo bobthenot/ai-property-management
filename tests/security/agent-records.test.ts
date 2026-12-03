@@ -327,7 +327,8 @@ describe("one contractor directory (consolidation)", () => {
       services: [{ category: "safety", urgencies: ["emergency"] }],
     });
     expect(await urgentSafetyTradie(db, propertyId)).toBe("+15555550142");
-    expect((await loadAgentProperty(db, propertyId)).safetyContacts.urgentTradie).toBe("+15555550142");
+    const contacts = (await loadAgentProperty(db, propertyId)).safetyContacts;
+    expect(await contacts.resolveUrgentTradie?.()).toBe("+15555550142");
   });
 });
 
