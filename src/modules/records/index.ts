@@ -10,3 +10,4 @@ export * from "./types";
 export * from "./tree";
 export * from "./service";
 export * as tenancy from "./tenancy";
+export * as occupancy from "./occupancy";
