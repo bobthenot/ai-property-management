@@ -12,7 +12,7 @@ A Telnyx number that Liam texts from his own phone, and the agent replies. No re
   3. **Legal or accommodation**: a fixed acknowledgement, and a person follows up. No model writes these replies.
   4. **Sub-agents** ([agents.ts](../../src/intelligence/agents.ts)) on `CLAUDE_MODEL`:
      - **general**: the original test-line prompt, unchanged;
-     - **lease**: "are we allowed to...?" questions, answered only from the lease or house rules text (`LEASE_TEXT_FILE` until M2 lease versions exist), citing the clause; otherwise it says it will check with the landlord;
+     - **lease**: "are we allowed to...?" questions, answered only from the lease (`LEASE_FILE`, a PDF or text file kept in `local-data/` until M2 lease versions exist). Every answer must cite a passage of the lease (shown as evidence, with page numbers for PDFs); with no lease or no citation it says it will check with the landlord;
      - **maintenance**: collects the details, matches the problem to the property's rooms and assets from Property context v1 (M1), and produces a `maintenanceProposalV1` once it knows enough.
 - The property comes from a Property context v1 file (`PROPERTY_CONTEXT_FILE`, default: the co-living fixture modelled on T35). When the adapter identity and resolver exist, it will come from `GET /api/v1/workspaces/:wid/properties/:pid/context` instead.
 - `SHOW_ROUTE=true` adds the agent that answered, such as `[maintenance]`, to each reply, for testing from a phone.
@@ -30,7 +30,9 @@ A Telnyx number that Liam texts from his own phone, and the agent replies. No re
 
 ## Try the agents without sending texts
 
-`npm run agents:try` opens a terminal chat with the agents. Nothing goes to Telnyx. For each message it prints the hazard screen result, the director's decision, which agent answered, the reply, and any maintenance proposal. `npm run agents:try -- "the fridge is broken"` runs a single message. It reads `.env.sms` if present and needs only Claude credentials.
+`npm run agents:try` opens a terminal chat with the agents. Nothing goes to Telnyx. For each message it prints the hazard screen result, the director's decision, which agent answered, the reply, and any maintenance proposal. `npm run agents:try -- "the fridge is broken"` runs a single message. It reads `.env.sms` if present and needs only Claude credentials. Run it from the repo folder, not your home folder.
+
+To test lease questions against a real lease (for now, the 2434 Fulton lease), copy the file into `local-data/` (git ignores it), then set `LEASE_FILE=local-data/<file>.pdf` and optionally `LEASE_TITLE=2434 Fulton lease` in `.env.sms`. The lease is sent to the Claude API only from your machine and is never committed. Lease replies print the cited passages under "evidence".
 
 ## Checks
 

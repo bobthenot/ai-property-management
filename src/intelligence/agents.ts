@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { maintenanceProposalV1, type MaintenanceProposalV1 } from "../integrations/contracts/maintenance-proposal.js";
-import type { LlmClient } from "./llm.js";
+import type { Evidence, LlmClient, LlmDocument } from "./llm.js";
 import { describePlaces, placesOf, type PropertyContextV1 } from "./property-context.js";
 
 /**
@@ -19,14 +19,16 @@ export interface AgentReply {
   intake?: Record<string, unknown>;
   /** Maintenance only: false while the agent still needs details. */
   complete?: boolean;
+  /** Lease only: the passages of the lease the answer rests on. */
+  evidence?: Evidence[];
 }
 
 export interface AgentDeps {
   llm: LlmClient;
   model: string;
   property: PropertyContextV1;
-  /** Lease or house rules text. Comes from M2 lease versions once they exist. */
-  leaseText?: string;
+  /** The lease (PDF or text). Comes from M2 lease versions once they exist. */
+  lease?: LlmDocument;
 }
 
 const SMS_STYLE = `Write replies the way a helpful property manager would text:
@@ -56,25 +58,29 @@ export async function generalAgent(deps: AgentDeps, turns: Turn[]): Promise<Agen
 export const LEASE_PROMPT = `You answer tenants' "are we allowed to...?" and "what does the lease say about...?" questions by text, for a small landlord. This is a test line: the only people texting are the builders.
 
 Rules:
-- Answer only from the LEASE AND HOUSE RULES text below. Name the clause or rule you used, for example "Clause 7" or "House rule 3".
-- If the text doesn't cover the question, or there is no text, say you'll check with the landlord. Do not guess and do not answer from general knowledge.
-- Say what the lease or rules say. Never give legal advice, and never say whether a rule is lawful or enforceable.
-- Never grant exceptions or permissions yourself. If the rules say something needs the landlord's consent, say the tenant can ask, and that you'll pass the request on.
+- Answer only from the attached lease. Quote or closely paraphrase the clause you rely on, and name it (for example "Clause 7" or "section 12").
+- If the lease doesn't cover the question, say you'll check with the landlord. Do not guess and do not answer from general knowledge.
+- Say what the lease says. Never give legal advice, and never say whether a term is lawful or enforceable.
+- Never grant exceptions or permissions yourself. If the lease says something needs the landlord's consent, say the tenant can ask, and that you'll pass the request on.
 - Plain text, no markdown, under 300 characters where possible.
 
-PROPERTY: {property}
+PROPERTY: {property}`;
 
-LEASE AND HOUSE RULES:
-{lease}`;
+export const LEASE_NOT_FOUND =
+  "I couldn't find that in your lease, so I'll check with the landlord and get back to you.";
 
 export async function leaseAgent(deps: AgentDeps, turns: Turn[]): Promise<AgentReply> {
-  const system = LEASE_PROMPT.replace("{property}", `${deps.property.property.label} (${deps.property.property.jurisdictionCode})`).replace(
-    "{lease}",
-    deps.leaseText?.trim() || "(none on file: lease versions arrive with M2)",
-  );
-  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, effort: "low" });
+  // No lease on file: never answer from general knowledge.
+  if (!deps.lease) return { text: LEASE_NOT_FOUND };
+  const system = LEASE_PROMPT.replace("{property}", `${deps.property.property.label} (${deps.property.property.jurisdictionCode})`);
+  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, documents: [deps.lease], effort: "low" });
   if (res.refused) return { text: REFUSED };
-  return { text: res.text || FALLBACK };
+  // Evidence behind every answer (enforced in code): an answer with no
+  // citation into the lease is not sent.
+  if (!res.evidence?.length) return { text: LEASE_NOT_FOUND };
+  const pages = [...new Set(res.evidence.map((e) => e.locator).filter((l) => l.startsWith("p")))];
+  const ref = pages.length && !/\bp(p)?\. ?\d/.test(res.text) ? ` (lease ${pages.slice(0, 2).join(", ")})` : "";
+  return { text: `${res.text}${ref}`, evidence: res.evidence };
 }
 
 // ---------------------------------------------------------------- maintenance

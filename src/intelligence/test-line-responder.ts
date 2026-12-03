@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { MaintenanceProposalV1 } from "../integrations/contracts/maintenance-proposal.js";
 import { LEGAL_ACK, generalAgent, leaseAgent, maintenanceAgent, type AgentDeps, type AgentReply, type Turn } from "./agents.js";
 import { direct, type Direction, type SubAgent } from "./director.js";
-import { AnthropicLlm, type LlmClient } from "./llm.js";
+import { AnthropicLlm, type Evidence, type LlmClient, type LlmDocument } from "./llm.js";
 import type { PropertyContextV1 } from "./property-context.js";
 import { emergencyNumberFor, hazardSignals, safetyScript } from "./safety-screen.js";
 
@@ -26,7 +26,7 @@ export interface TestLineResponderOptions {
   /** Model for the director; small and cheap. */
   directorModel: string;
   property: PropertyContextV1;
-  leaseText?: string;
+  lease?: LlmDocument;
   llm?: LlmClient;
 }
 
@@ -37,6 +37,7 @@ export interface ResponderResult {
   safetySignals: string[];
   proposal?: MaintenanceProposalV1;
   intake?: Record<string, unknown>;
+  evidence?: Evidence[];
 }
 
 interface Session {
@@ -91,7 +92,7 @@ export class TestLineResponder {
       llm: this.llm,
       model: this.opts.model,
       property: this.opts.property,
-      ...(this.opts.leaseText ? { leaseText: this.opts.leaseText } : {}),
+      ...(this.opts.lease ? { lease: this.opts.lease } : {}),
     };
     const turns: Turn[] = [...session.turns, { role: "user", content: text }];
     let reply: AgentReply;
@@ -119,6 +120,7 @@ export class TestLineResponder {
       safetySignals: signals,
       ...(reply.proposal ? { proposal: reply.proposal } : {}),
       ...(reply.intake ? { intake: reply.intake } : {}),
+      ...(reply.evidence ? { evidence: reply.evidence } : {}),
     };
   }
 }

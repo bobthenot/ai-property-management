@@ -13,9 +13,30 @@ export interface LlmRequest {
   /** When set, the reply must be JSON matching this schema. */
   jsonSchema?: Record<string, unknown>;
   effort?: "low" | "medium" | "high";
+  /**
+   * Documents placed before the first user turn, with citations on, so the
+   * answer points to the page or passage it came from. Cached between calls.
+   * Not combinable with jsonSchema (the API rejects citations with a format).
+   */
+  documents?: LlmDocument[];
 }
 
-export type LlmResult = { refused: false; text: string } | { refused: true };
+export interface LlmDocument {
+  title: string;
+  kind: "pdf" | "text";
+  /** Base64 for a PDF, plain text for text. */
+  data: string;
+}
+
+/** Where a sentence in the answer came from: Sol's evidence model (locator + excerpt). */
+export interface Evidence {
+  document: string;
+  /** "p. 4" for a PDF, "chars 120-260" for text. */
+  locator: string;
+  excerpt: string;
+}
+
+export type LlmResult = { refused: false; text: string; evidence?: Evidence[] } | { refused: true };
 
 export interface LlmClient {
   complete(req: LlmRequest): Promise<LlmResult>;
@@ -34,11 +55,29 @@ export class AnthropicLlm implements LlmClient {
     if (req.effort && !NO_EFFORT_MODELS.test(req.model)) outputConfig.effort = req.effort;
     if (req.jsonSchema) outputConfig.format = { type: "json_schema", schema: req.jsonSchema };
 
+    if (req.documents?.length && req.jsonSchema) throw new Error("documents and jsonSchema cannot be combined");
+    const messages: Anthropic.Messages.MessageParam[] = req.messages.map((m) => ({ role: m.role, content: m.content }));
+    if (req.documents?.length) {
+      const firstUser = messages.findIndex((m) => m.role === "user");
+      const docs: Anthropic.Messages.DocumentBlockParam[] = req.documents.map((d, i, all) => ({
+        type: "document",
+        title: d.title,
+        source:
+          d.kind === "pdf"
+            ? { type: "base64", media_type: "application/pdf", data: d.data }
+            : { type: "text", media_type: "text/plain", data: d.data },
+        citations: { enabled: true },
+        ...(i === all.length - 1 ? { cache_control: { type: "ephemeral" as const } } : {}),
+      }));
+      const first = messages[firstUser];
+      if (first) first.content = [...docs, { type: "text", text: first.content as string }];
+    }
+
     const params = {
       model: req.model,
       max_tokens: req.maxTokens ?? 1024,
       system: req.system,
-      messages: req.messages,
+      messages,
       ...(Object.keys(outputConfig).length ? { output_config: outputConfig } : {}),
     };
 
@@ -51,10 +90,28 @@ export class AnthropicLlm implements LlmClient {
       : await this.client.messages.create(params as Anthropic.Messages.MessageCreateParamsNonStreaming);
 
     if (response.stop_reason === "refusal") return { refused: true };
-    const text = (response.content as { type: string; text?: string }[])
+    type Block = {
+      type: string;
+      text?: string;
+      citations?: { type: string; cited_text: string; document_title: string | null; start_page_number?: number; end_page_number?: number; start_char_index?: number; end_char_index?: number }[] | null;
+    };
+    const blocks = response.content as Block[];
+    const text = blocks
       .flatMap((b) => (b.type === "text" && b.text ? [b.text] : []))
       .join("")
       .trim();
-    return { refused: false, text };
+    const evidence: Evidence[] = blocks.flatMap((b) =>
+      (b.citations ?? []).map((c) => ({
+        document: c.document_title ?? "document",
+        locator:
+          c.type === "page_location"
+            ? c.start_page_number === (c.end_page_number ?? 0) - 1 || c.end_page_number === undefined
+              ? `p. ${c.start_page_number}`
+              : `pp. ${c.start_page_number}-${(c.end_page_number ?? 1) - 1}`
+            : `chars ${c.start_char_index ?? "?"}-${c.end_char_index ?? "?"}`,
+        excerpt: c.cited_text.trim(),
+      })),
+    );
+    return { refused: false, text, ...(evidence.length ? { evidence } : {}) };
   }
 }

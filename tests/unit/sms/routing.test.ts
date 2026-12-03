@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { maintenanceProposalV1 } from "../../../src/integrations/contracts/maintenance-proposal.js";
-import { GENERAL_PROMPT, LEGAL_ACK, MAINTENANCE_PROMPT } from "../../../src/intelligence/agents.js";
+import { GENERAL_PROMPT, LEASE_NOT_FOUND, LEGAL_ACK, MAINTENANCE_PROMPT } from "../../../src/intelligence/agents.js";
 import { DIRECTOR_PROMPT, direct, hasLegalTrigger } from "../../../src/intelligence/director.js";
 import type { LlmClient, LlmRequest, LlmResult } from "../../../src/intelligence/llm.js";
 import type { PropertyContextV1 } from "../../../src/intelligence/property-context.js";
@@ -22,6 +22,7 @@ class FakeLlm implements LlmClient {
   constructor(
     private readonly director: (text: string) => Dir,
     private readonly maintenanceComplete = false,
+    private readonly leaseCites = true,
   ) {}
   async complete(req: LlmRequest): Promise<LlmResult> {
     this.calls.push(req);
@@ -50,7 +51,15 @@ class FakeLlm implements LlmClient {
         }),
       };
     }
-    if (req.system.startsWith("You answer tenants")) return { refused: false, text: `lease reply: ${req.system.includes("Clause 4") ? "has lease" : "no lease"}` };
+    if (req.system.startsWith("You answer tenants")) {
+      const doc = req.documents?.[0];
+      if (!doc || !this.leaseCites) return { refused: false, text: "Probably fine." };
+      return {
+        refused: false,
+        text: "Clause 4 says guests may stay up to 3 nights.",
+        evidence: [{ document: doc.title, locator: "p. 2", excerpt: "Guests may stay up to 3 nights." }],
+      };
+    }
     return { refused: false, text: "general reply" };
   }
 }
@@ -61,8 +70,10 @@ const byWords = (text: string): Dir =>
   : /heater.*(off|out).*freezing/.test(text) ? { agent: "maintenance", hazard: "no_heat_in_cold" }
   : { agent: "general", confidence: 0.5 };
 
-const make = (llm: LlmClient, leaseText?: string) =>
-  new TestLineResponder({ model: "agent-model", directorModel: "director-model", property, llm, ...(leaseText ? { leaseText } : {}) });
+const LEASE = { title: "Test lease", kind: "text" as const, data: "Clause 4. Guests may stay up to 3 nights." };
+
+const make = (llm: LlmClient, withLease = false) =>
+  new TestLineResponder({ model: "agent-model", directorModel: "director-model", property, llm, ...(withLease ? { lease: LEASE } : {}) });
 
 describe("safety screen", () => {
   it("names hazard signals", () => {
@@ -116,12 +127,22 @@ describe("TestLineResponder", () => {
   it("answers legal messages with the fixed acknowledgement", async () => {
     expect(await make(new FakeLlm(byWords)).respond("+1", "I'm going to sue you")).toMatchObject({ responder: "legal_ack", text: LEGAL_ACK });
   });
-  it("sends lease questions to the lease agent with the lease text", async () => {
+  it("sends lease questions to the lease agent with the lease attached, and returns the evidence", async () => {
     const llm = new FakeLlm(byWords);
-    const r = await make(llm, "Clause 4. Guests may stay up to 3 nights.").respond("+1", "are guests allowed?");
-    expect(r).toMatchObject({ responder: "lease", text: "lease reply: has lease" });
-    const none = await make(new FakeLlm(byWords)).respond("+1", "are pets allowed?");
-    expect(none.text).toBe("lease reply: no lease");
+    const r = await make(llm, true).respond("+1", "are guests allowed?");
+    expect(r).toMatchObject({ responder: "lease", evidence: [{ document: "Test lease", locator: "p. 2" }] });
+    expect(r.text).toBe("Clause 4 says guests may stay up to 3 nights. (lease p. 2)");
+    expect(llm.calls.at(-1)?.documents).toEqual([LEASE]);
+  });
+  it("says it will check with the landlord when there is no lease, without calling a model", async () => {
+    const llm = new FakeLlm(byWords);
+    const r = await make(llm).respond("+1", "are pets allowed?");
+    expect(r).toMatchObject({ responder: "lease", text: LEASE_NOT_FOUND });
+    expect(llm.calls.filter((c) => c.system.startsWith("You answer tenants"))).toHaveLength(0);
+  });
+  it("never sends a lease answer that cites nothing in the lease", async () => {
+    const r = await make(new FakeLlm(byWords, false, false), true).respond("+1", "are pets allowed?");
+    expect(r.text).toBe(LEASE_NOT_FOUND);
   });
   it("gives the maintenance agent the property's rooms and assets", async () => {
     const llm = new FakeLlm(byWords);

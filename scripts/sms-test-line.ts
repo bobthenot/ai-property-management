@@ -6,7 +6,6 @@
  * Expose the port with a tunnel (for example `cloudflared tunnel --url http://localhost:8787`)
  * and set the Telnyx messaging profile's webhook URL to <tunnel>/webhooks/telnyx/sms.
  */
-import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import { SmsAdapter } from "../src/integrations/sms/adapter.js";
 import { FakeSmsProvider } from "../src/integrations/sms/fake-provider.js";
@@ -14,6 +13,7 @@ import type { SmsProvider } from "../src/integrations/sms/provider.js";
 import { InMemorySmsStore } from "../src/integrations/sms/store.js";
 import { TelnyxSmsProvider } from "../src/integrations/sms/telnyx/client.js";
 import { parseTelnyxEvent, verifyTelnyxSignature } from "../src/integrations/sms/telnyx/webhook.js";
+import { loadLeaseDocument } from "../src/intelligence/lease-document.js";
 import { loadPropertyContext } from "../src/intelligence/property-context.js";
 import { TestLineResponder } from "../src/intelligence/test-line-responder.js";
 
@@ -48,12 +48,12 @@ const adapter = new SmsAdapter(provider, store, {
 const property = loadPropertyContext(
   env("PROPERTY_CONTEXT_FILE", "tests/fixtures/integrations/property-context.co-living.v1.json"),
 );
-const leaseFile = process.env.LEASE_TEXT_FILE;
+const leaseFile = process.env.LEASE_FILE;
 const responder = new TestLineResponder({
   model: env("CLAUDE_MODEL", "claude-opus-5-5"),
   directorModel: env("DIRECTOR_MODEL", "claude-haiku-5-5"),
   property,
-  ...(leaseFile ? { leaseText: readFileSync(leaseFile, "utf8") } : {}),
+  ...(leaseFile ? { lease: loadLeaseDocument(leaseFile, process.env.LEASE_TITLE) } : {}),
 });
 const publicKey = env("TELNYX_PUBLIC_KEY");
 
