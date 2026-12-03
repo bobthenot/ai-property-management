@@ -12,7 +12,6 @@ import {
   urgencyFromText,
 } from "../../../src/intelligence/maintenance/index.js";
 import type { PropertyContextV1 } from "../../../src/intelligence/property-context.js";
-import { safetyScript } from "../../../src/intelligence/safety-screen.js";
 import { TestLineResponder } from "../../../src/intelligence/test-line-responder.js";
 
 const property = JSON.parse(
@@ -194,18 +193,18 @@ describe("maintenance intake: urgency and safety", () => {
     await bot.respond("+1", "bathroom sink leaking");
     const r = await bot.respond("+1", "now there's water everywhere");
     expect(r.responder).toBe("safety");
-    expect(r.text).toBe(safetyScript("112"));
-    const next = await bot.respond("+1", "ok it's slowed down");
-    expect(next.maintenance).toMatchObject({ urgency: "emergency" });
-    expect(next.maintenance?.signals).toContain("flooding");
+    // The safety desk's per-hazard reply goes out, and follow-ups stay with it while the incident is open.
+    expect(r.text).toMatch(/call 112/);
+    expect(r.maintenance).toMatchObject({ urgency: "emergency" });
+    expect(r.maintenance?.signals).toContain("flooding");
   });
 
   it("never copies a personal-crisis signal onto a repair", async () => {
     const llm = new ScriptedLlm([{ ...LEAK }, {}]);
     const bot = make(llm);
     await bot.respond("+1", "bathroom sink leaking");
-    await bot.respond("+1", "i want to kill myself");
-    const next = await bot.respond("+1", "sorry");
+    const next = await bot.respond("+1", "i want to kill myself");
+    expect(next.responder).toBe("safety");
     expect(next.maintenance?.signals.join(",")).not.toMatch(/self_harm|violence/);
     expect(next.maintenance?.urgency).not.toBe("emergency");
   });
