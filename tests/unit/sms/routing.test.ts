@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { maintenanceProposalV1 } from "../../../src/integrations/contracts/maintenance-proposal.js";
 import { GENERAL_PROMPT, LEASE_NOT_FOUND, LEASE_PROMPT, LEGAL_ACK, MAINTENANCE_PROMPT } from "../../../src/intelligence/agents.js";
+import { ALL_LEGAL_REPLIES, LEGAL_ACK_PENDING } from "../../../src/intelligence/legal/legal-agent.js";
 import { DIRECTOR_PROMPT, direct, hasLegalTrigger } from "../../../src/intelligence/director.js";
 import type { LlmClient, LlmRequest, LlmResult } from "../../../src/intelligence/llm.js";
 import type { LeaseRulesV1 } from "../../../src/integrations/contracts/lease-rules.js";
@@ -86,7 +87,7 @@ const make = (llm: LlmClient, withLease = false) =>
 
 describe("prompts", () => {
   it("read like production: no test-line wording, no made-up example answers", () => {
-    for (const p of [DIRECTOR_PROMPT, GENERAL_PROMPT, LEASE_PROMPT, MAINTENANCE_PROMPT, safetyScript("112")]) {
+    for (const p of [DIRECTOR_PROMPT, GENERAL_PROMPT, LEASE_PROMPT, MAINTENANCE_PROMPT, safetyScript("112"), ...ALL_LEGAL_REPLIES]) {
       expect(p).not.toMatch(/test line|builders|example answer/i);
     }
     expect(DIRECTOR_PROMPT).toMatch(/never reply/i);
@@ -148,8 +149,10 @@ describe("TestLineResponder", () => {
     expect(r.responder).toBe("safety");
     expect(r.safetySignals).toEqual(["director_no_heat_in_cold"]);
   });
-  it("answers legal messages with the fixed acknowledgement", async () => {
-    expect(await make(new FakeLlm(byWords)).respond("+1", "I'm going to sue you")).toMatchObject({ responder: "legal", text: LEGAL_ACK });
+  it("answers legal messages with a fixed acknowledgement, and never says 'shared' when no owner was alerted", async () => {
+    const r = await make(new FakeLlm(byWords)).respond("+1", "I'm going to sue you");
+    expect(r).toMatchObject({ responder: "legal", text: LEGAL_ACK_PENDING });
+    expect(r.text).not.toBe(LEGAL_ACK);
   });
   it("gives the lease agent only the rules for the director's topic, and returns their evidence", async () => {
     const llm = new FakeLlm(byWords);

@@ -1,4 +1,5 @@
 import { LEASE_TOPICS, type LeaseTopic } from "../integrations/contracts/lease-rules.js";
+import { hasLegalTrigger } from "./legal/categories.js";
 import type { LlmClient } from "./llm.js";
 
 /**
@@ -36,7 +37,7 @@ export const DIRECTOR_PROMPT = `You read text messages that tenants send to thei
 
 1. safety: anyone or the property is in danger right now. Examples: a gas smell, fire or smoke, a CO alarm, active flooding or a burst pipe, sparking or exposed wires, no heat in freezing weather, a threat of violence or self-harm. When unsure whether it is dangerous, pick safety. Set hazard to the matching kind.
 
-2. legal: the message mentions discrimination, harassment, retaliation, lawyers, courts, housing agencies, withholding rent, or asks for a change because of a disability or health condition, in any wording.
+2. legal: the message mentions discrimination, harassment, retaliation, eviction, lawyers, courts, tribunals, housing agencies, withholding rent, disputing a charge, or asks for a change because of a disability, health condition or pregnancy, in any wording.
 
 3. maintenance: something in the home is broken, leaking, not working or damaged; pests; appliances; locks; follow-ups about a repair.
 
@@ -63,18 +64,8 @@ export const DIRECTOR_SCHEMA = {
   additionalProperties: false,
 };
 
-/** Words that always go to a person, whatever the model says (checked in code). */
-const LEGAL_TRIGGERS = [
-  /\blawyer|\battorney|\bsue\b|\bsuing\b|\bcourt\b|\blegal action\b/i,
-  /\bdiscriminat|\bharass|\bretaliat|\bfair housing\b/i,
-  /\bdisabilit|\baccommodation\b|\bservice animal\b|\bsupport animal\b|\bwheelchair\b/i,
-  /\bhousing (authority|agency|department)\b|\bcode enforcement\b|\btenant union\b/i,
-  /\bwithhold(ing)? rent\b/i,
-];
-
-export function hasLegalTrigger(text: string): boolean {
-  return LEGAL_TRIGGERS.some((re) => re.test(text));
-}
+/** Legal words are matched in code (legal/categories.ts); a hit always goes to a person. */
+export { hasLegalTrigger } from "./legal/categories.js";
 
 export async function direct(
   llm: LlmClient,
