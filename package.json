@@ -30,6 +30,8 @@
     "db:check-marker": "tsx scripts/check-schema-marker.ts",
     "sms:test-line": "tsx --env-file=.env.sms scripts/sms-test-line.ts",
     "agents:try": "tsx --env-file-if-exists=.env.sms scripts/agent-playground.ts",
+    "agents:setup": "tsx --env-file-if-exists=.env.sms scripts/agents-setup.ts",
+    "agents:import-local": "tsx --env-file-if-exists=.env.sms scripts/agents-import-local.ts",
     "lease:extract": "tsx --env-file-if-exists=.env.sms scripts/lease-extract.ts",
     "lease:rules": "tsx --env-file-if-exists=.env.sms scripts/lease-rules.ts",
     "legal:cases": "tsx --env-file-if-exists=.env.sms scripts/legal-cases.ts",

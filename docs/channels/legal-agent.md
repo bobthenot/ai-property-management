@@ -26,7 +26,7 @@ npm run legal:cases -- ack <code> [note]  # you've contacted the tenant; reminde
 npm run legal:cases -- close <code> [note]
 ```
 
-The record is `local-data/legal-cases.jsonl` (`LEGAL_CASES_FILE`). It holds tenants' own words, so it stays in the gitignored `local-data/` folder.
+The record is in Supabase: `legal_case_events` (append-only, the tenant's own words) and `legal_cases` (their projection, readable by workspace members). See [agent-data.md](agent-data.md).
 
 ## Not yet
 

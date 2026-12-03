@@ -29,5 +29,5 @@ self_harm, violence, violence_or_self_harm (director only), fire_or_smoke, gas, 
 
 - Alerts are recorded, not sent. They go through the shared owner notifier (legal thread) once it lands.
 - How an owner acknowledges (reply OK by text) needs the inbound owner path.
-- Incidents live in memory; they move to the Case store with the rest of the pipeline.
+- Incidents are stored in Supabase (`safety_incidents`, append-only `safety_incident_events`); they move to the shared case store with the rest of the pipeline.
 - Crisis lines and reply wording need review before real tenants (Checkpoint C; counsel question 6 in nsw-rules.md).

@@ -364,7 +364,7 @@ create table public.review_flags (
   constraint review_flags_workspace_id_id_key unique (workspace_id, id),
   constraint review_flags_endpoint_fkey foreign key (workspace_id, property_id, endpoint_id)
     references public.channel_endpoints (workspace_id, property_id, id),
-  constraint review_flags_address_check check (char_length(contact_address) between 1 and 254),
+  constraint review_flags_address_check check (char_length(contact_address) <= 254),
   constraint review_flags_reason_check check (private.is_clean_text(reason, 1, 500)),
   constraint review_flags_provider_message_id_check check (provider_message_id is null or private.is_clean_text(provider_message_id, 1, 200)),
   constraint review_flags_status_check check (status in ('open', 'resolved')),

@@ -1,5 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import {
   LEASE_TOPICS,
   RULE_EFFECTS,
@@ -162,43 +161,6 @@ export async function extractLeaseRules(
     rules: all.map((r, i) => ({ id: `R${i + 1}`, ...r })),
   });
   return { result, skipped, truncated: truncatedGroups.length > 0, truncatedGroups };
-}
-
-export function sha256File(path: string): string {
-  return createHash("sha256").update(readFileSync(path)).digest("hex");
-}
-
-export function loadLeaseRules(path: string): LeaseRulesV1 {
-  return leaseRulesV1.parse(JSON.parse(readFileSync(path, "utf8")));
-}
-
-/**
- * Problems that make a rules file unsafe to answer from: it belongs to
- * another property, or the lease file changed since it was extracted.
- */
-export function leaseRulesProblems(rules: LeaseRulesV1, opts: { propertyId: string; leaseFile?: string }): string[] {
-  const out: string[] = [];
-  if (rules.propertyId !== opts.propertyId) out.push("The lease rules belong to a different property.");
-  if (opts.leaseFile) {
-    let sha: string | undefined;
-    try {
-      sha = sha256File(opts.leaseFile);
-    } catch {
-      // The lease itself is optional once the rules exist.
-    }
-    if (sha && sha !== rules.leaseVersion.sourceSha256) {
-      out.push(`${opts.leaseFile} changed since the rules were extracted. Run npm run lease:extract again.`);
-    }
-  }
-  return out;
-}
-
-/** Loads the rules and refuses a file for another property or an outdated lease. */
-export function loadCheckedLeaseRules(path: string, opts: { propertyId: string; leaseFile?: string }): LeaseRulesV1 {
-  const rules = loadLeaseRules(path);
-  const problems = leaseRulesProblems(rules, opts);
-  if (problems.length) throw new Error(`${path}: ${problems.join(" ")}`);
-  return rules;
 }
 
 /** Sets the owner's verdict on some rules. Unknown ids are returned, not ignored. */
