@@ -1324,20 +1324,3 @@ returns public.properties language sql security invoker set search_path = ''
 as $$ select * from private.admin_create_property(p_workspace_id, p_label, p_jurisdiction_code, p_timezone, p_currency) $$;
 revoke all on function public.admin_create_property(uuid, text, text, text, text) from public, anon, authenticated, service_role;
 grant execute on function public.admin_create_property(uuid, text, text, text, text) to service_role;
-
-------------------------------------------------------------------------------
--- Readiness probe: must live in the newest migration (see
--- 20261203044859 and scripts/check-schema-marker.ts). Contract bumped for
--- the agent records.
-------------------------------------------------------------------------------
-create or replace function public.platform_readiness()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
-  select jsonb_build_object('status', 'ok', 'schema_version', '2026-12-03.m1-agents')
-$$;
-revoke all on function public.platform_readiness() from public, anon, authenticated, service_role;
-grant execute on function public.platform_readiness() to anon, authenticated;
