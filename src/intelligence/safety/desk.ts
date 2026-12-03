@@ -317,7 +317,8 @@ export interface OwnerNotifierLike {
 /**
  * Send owner and backup alerts through the shared owner notifier, which picks
  * the phone number and enforces the live-send allowlist. Tradesperson
- * dispatch goes through `sendToTradie`; without it, dispatch is recorded as unsent.
+ * dispatch goes through `sendToTradie`, which must come from gatedTradieSender;
+ * without it, dispatch is recorded as unsent.
  */
 export function ownerNotifierSink(
   notifier: OwnerNotifierLike,
@@ -330,5 +331,23 @@ export function ownerNotifierSink(
       }
       return notifier.notify({ kind: `safety_${alert.event}`, caseId: alert.incidentId, text: alert.text, recipient: alert.recipient });
     },
+  };
+}
+
+/**
+ * The only way to build a tradesperson sender: refuses unless live sends are
+ * on and the number is on the allowlist (SMS_LIVE_SENDS, SMS_ALLOWED_NUMBERS).
+ * Under ADR-0008 nothing reaches a real tradesperson before Checkpoint C.
+ */
+export function gatedTradieSender(opts: {
+  liveSends: boolean;
+  allowedNumbers: string[];
+  send: (to: string, text: string) => Promise<unknown>;
+}): (to: string, text: string) => Promise<{ sent: boolean; reason?: string }> {
+  return async (to, text) => {
+    if (!opts.liveSends) return { sent: false, reason: "live sends are off" };
+    if (!opts.allowedNumbers.includes(to)) return { sent: false, reason: "number not on the allowlist" };
+    await opts.send(to, text);
+    return { sent: true };
   };
 }

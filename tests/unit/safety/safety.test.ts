@@ -4,6 +4,7 @@ import type { LlmClient } from "../../../src/intelligence/llm.js";
 import type { PropertyContextV1 } from "../../../src/intelligence/property-context.js";
 import {
   RecordingAlertSink,
+  gatedTradieSender,
   ownerNotifierSink,
   SafetyDesk,
   crisisLineFor,
@@ -270,5 +271,16 @@ describe("owner notifier sink", () => {
     expect(seen).toEqual([{ kind: "safety_opened", caseId: "i1", text: "t", recipient: "owner" }]);
     expect(tradie).toEqual(["+3"]);
     expect(await ownerNotifierSink(notifier).send({ ...base, recipient: "tradie", event: "dispatch" })).toMatchObject({ sent: false });
+  });
+});
+
+describe("tradesperson sends", () => {
+  it("are refused unless live sends are on and the number is allowlisted", async () => {
+    const sent: string[] = [];
+    const send = async (to: string) => void sent.push(to);
+    expect(await gatedTradieSender({ liveSends: false, allowedNumbers: ["+3"], send })("+3", "t")).toMatchObject({ sent: false });
+    expect(await gatedTradieSender({ liveSends: true, allowedNumbers: [], send })("+3", "t")).toMatchObject({ sent: false });
+    expect(await gatedTradieSender({ liveSends: true, allowedNumbers: ["+3"], send })("+3", "t")).toEqual({ sent: true });
+    expect(sent).toEqual(["+3"]);
   });
 });
