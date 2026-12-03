@@ -22,61 +22,119 @@ function fail(error: unknown): never {
   throw fromDatabaseError(error as { code?: string; message?: string; details?: string });
 }
 
-async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+/**
+ * Lease upload, direct to private storage (consolidation). The file never
+ * passes through the web runtime (Vercel route handlers accept ~4.5 MB):
+ *
+ *  1. reserveLeaseUpload: the member declares name, type, size and SHA-256;
+ *     reserve_lease_document records a pending document at a server-chosen
+ *     key (workspace/property/document/original). The same finalised bytes
+ *     for the property return the existing document (duplicate).
+ *  2. issueLeaseUploadUrl: a signed upload URL for exactly that key, created
+ *     under the member's OWN session, so Storage checks the reservation
+ *     policy (the member who reserved it, pending, within one hour). The
+ *     token is bound to that one path and never allows overwriting.
+ *  3. The browser PUTs the bytes straight to Supabase Storage.
+ *  4. finalizeLeaseUpload: finalize_lease_document checks the object exists
+ *     with the declared size, was written by this member inside the window,
+ *     and queues verification. The worker re-reads the bytes and checks size,
+ *     type and SHA-256. That is integrity checking, not malware scanning.
+ *
+ * Retries: an interrupted upload can ask for a new URL while the
+ * reservation is open; finalising twice is harmless; an expired reservation
+ * is closed (upload_expired) by the next reservation, so the member simply
+ * starts again.
+ */
+export interface LeaseUploadRequest {
+  originalName: string;
+  mediaType: string;
+  byteSize: number;
+  sha256: string;
+  tenancyLabel: string;
 }
 
-function mediaTypeOf(file: File): string | null {
-  const name = file.name.toLowerCase();
-  if (name.endsWith(".pdf")) return "application/pdf";
-  if (name.endsWith(".txt")) return "text/plain";
-  if (name.endsWith(".md")) return "text/markdown";
-  return null;
+export interface LeaseUploadTicket {
+  documentId: string;
+  duplicate: boolean;
+  /** Absent for a duplicate. PUT the bytes here with Content-Type = mediaType. */
+  upload?: { url: string; path: string; token: string };
 }
 
-/** Reserve, upload to the reserved key, finalise. The worker then verifies and extracts. */
-export async function uploadLease(
-  client: Client,
-  propertyId: string,
-  input: { file: File; tenancyLabel: string; title?: string },
-  meta: { correlationId: string },
-): Promise<{ documentId: string; duplicate: boolean }> {
-  const { file } = input;
-  const mediaType = mediaTypeOf(file);
-  if (!mediaType) throw new DomainError(415, "unsupported_media_type");
-  if (file.size < 1) throw new DomainError(422, "validation_failed", { fields: { file: "The file is empty." } });
-  if (file.size > MAX_DOCUMENT_BYTES) throw new DomainError(413, "payload_too_large");
-  const bytes = await file.arrayBuffer();
-  if (mediaType === "application/pdf" && new TextDecoder("latin1").decode(bytes.slice(0, 5)) !== "%PDF-") {
-    throw new DomainError(415, "unsupported_media_type");
+export function validateLeaseUpload(input: LeaseUploadRequest): LeaseUploadRequest {
+  if (!(DOCUMENT_MEDIA_TYPES as readonly string[]).includes(input.mediaType)) throw new DomainError(415, "unsupported_media_type");
+  if (!Number.isInteger(input.byteSize) || input.byteSize < 1) {
+    throw new DomainError(422, "validation_failed", { fields: { file: "The file is empty." } });
   }
-  const sha256 = await sha256Hex(bytes);
-  const name = file.name.replace(/[\u0000-\u001f\u007f]/g, "").slice(-255) || "lease";
+  if (input.byteSize > MAX_DOCUMENT_BYTES) throw new DomainError(413, "payload_too_large");
+  if (!/^[0-9a-f]{64}$/.test(input.sha256)) throw new DomainError(422, "validation_failed", { fields: { file: "The file could not be read." } });
+  const tenancyLabel = input.tenancyLabel.trim();
+  if (!tenancyLabel || tenancyLabel.length > 120) {
+    throw new DomainError(422, "validation_failed", { fields: { tenancyLabel: 'Name the tenancy, for example "Unit 3, 2026".' } });
+  }
+  const originalName = input.originalName.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(-255) || "lease";
+  return { ...input, originalName, tenancyLabel };
+}
 
+export async function reserveLeaseUpload(client: Client, propertyId: string, input: LeaseUploadRequest, meta: { correlationId: string }): Promise<LeaseUploadTicket> {
+  const v = validateLeaseUpload(input);
   const reserved = await client.rpc("reserve_lease_document", {
     p_property_id: propertyId,
-    p_original_name: name,
-    p_media_type: mediaType,
-    p_byte_size: file.size,
-    p_sha256: sha256,
-    p_tenancy_label: input.tenancyLabel,
+    p_original_name: v.originalName,
+    p_media_type: v.mediaType,
+    p_byte_size: v.byteSize,
+    p_sha256: v.sha256,
+    p_tenancy_label: v.tenancyLabel,
     p_correlation_id: meta.correlationId,
   });
   if (reserved.error) fail(reserved.error);
   const { document, duplicate } = reserved.data as unknown as { document: { id: string; object_key: string }; duplicate: boolean };
   if (duplicate) return { documentId: document.id, duplicate: true };
+  return { documentId: document.id, duplicate: false, upload: await signUpload(client, document.object_key) };
+}
 
-  const put = await client.storage.from(DOCUMENT_BUCKET).upload(document.object_key, bytes, { contentType: mediaType, upsert: false });
-  if (put.error) throw new DomainError(409, "upload_failed");
+async function signUpload(client: Client, objectKey: string): Promise<{ url: string; path: string; token: string }> {
+  const signed = await client.storage.from(DOCUMENT_BUCKET).createSignedUploadUrl(objectKey);
+  // Storage refuses to sign when the reservation policy does not allow this
+  // member to write this key (not theirs, not pending, window closed).
+  if (signed.error || !signed.data) throw new DomainError(409, "upload_window_closed");
+  return { url: signed.data.signedUrl, path: signed.data.path, token: signed.data.token };
+}
+
+/** A fresh signed URL for a reservation that is still open (retry after an interrupted upload). */
+export async function issueLeaseUploadUrl(client: Client, workspaceId: string, propertyId: string, documentId: string): Promise<LeaseUploadTicket> {
+  const { data, error } = await client
+    .from("documents")
+    .select("object_key, ingestion_state")
+    .eq("workspace_id", workspaceId)
+    .eq("property_id", propertyId)
+    .eq("id", documentId)
+    .maybeSingle();
+  if (error) fail(error);
+  if (!data) throw new DomainError(404, "not_found");
+  if (data.ingestion_state !== "pending_upload") throw new DomainError(409, "document_not_pending");
+  return { documentId, duplicate: false, upload: await signUpload(client, data.object_key) };
+}
+
+/** Finalise after the direct upload. Idempotent: an already finalised document is success. */
+export async function finalizeLeaseUpload(
+  client: Client,
+  documentId: string,
+  input: { tenancyLabel: string; title?: string },
+  meta: { correlationId: string },
+): Promise<{ documentId: string; state: string }> {
   const fin = await client.rpc("finalize_lease_document", {
-    p_document_id: document.id,
+    p_document_id: documentId,
     p_tenancy_label: input.tenancyLabel,
     p_title: input.title ?? null,
     p_correlation_id: meta.correlationId,
   } as never);
-  if (fin.error) fail(fin.error);
-  return { documentId: document.id, duplicate: false };
+  if (fin.error) {
+    const err = fromDatabaseError(fin.error as { code?: string; message?: string; details?: string });
+    const state = (err.details as { state?: string } | undefined)?.state;
+    if (err.code === "document_not_pending" && (state === "verifying" || state === "ready")) return { documentId, state };
+    throw err;
+  }
+  return { documentId, state: "verifying" };
 }
 
 export async function requestLeaseExtraction(client: Client, documentId: string, meta: { correlationId: string }) {

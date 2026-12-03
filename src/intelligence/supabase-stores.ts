@@ -14,6 +14,7 @@ import {
   type PropertyRow,
   type SpaceRow,
 } from "../modules/records/types.js";
+import { SupabaseMaintenanceContacts } from "./maintenance/contacts.js";
 import type { MaintenanceIntake } from "./maintenance/intake.js";
 import type { PropertyContextV1 } from "./property-context.js";
 import type { SafetyContacts, SafetyPolicy } from "./safety/index.js";
@@ -131,7 +132,10 @@ export async function loadAgentProperty(db: AgentClient, propertyId: string): Pr
   const first = (role: string) => sms.find((c) => c.role === role)?.address;
   const owner = first("owner");
   const backup = first("backup");
-  const urgentTradie = first("urgent_tradie");
+  // The urgent safety tradie comes from the one contractor directory
+  // (maintenance contacts: category safety, urgency emergency), not from a
+  // separate channel contact (consolidation, 20261204010000).
+  const urgentTradie = await urgentSafetyTradie(db, propertyId);
   return {
     context,
     dataClassification: raw.data_classification,
@@ -154,4 +158,13 @@ export async function loadLeaseSectionsFromDb(db: AgentClient, propertyId: strin
   const raw = (await call(db, "agent_lease_sections", { p_property_id: propertyId })) as { sections: unknown[] } | null;
   if (!raw) return undefined;
   return raw.sections.map((s) => leaseSection.parse(s));
+}
+
+/** The first maintenance contact for safety emergencies at the property that can be texted now, if any. */
+export async function urgentSafetyTradie(db: AgentClient, propertyId: string): Promise<string | undefined> {
+  const matches = await new SupabaseMaintenanceContacts(db).forRequest({ propertyId, category: "safety", urgency: "emergency" });
+  for (const m of matches) {
+    if (m.contactNow?.method === "sms") return m.contactNow.address;
+  }
+  return undefined;
 }

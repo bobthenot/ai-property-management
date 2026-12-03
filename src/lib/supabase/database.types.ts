@@ -429,14 +429,14 @@ isOneToOne: false
                   ]
                 },"lease_versions": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"effective_from": string | null,"effective_to": string | null,"id": string,"property_id": string,"source_byte_size": number | null,"source_document_id": string | null,"source_media_type": string | null,"source_object_key": string | null,"source_sha256": string,"status": string,"tenancy_id": string,"title": string,"updated_at": string,"updated_by": string | null,"version": number,"version_no": number,"workspace_id": string
+                    "created_at": string,"created_by": string | null,"effective_from": string | null,"effective_to": string | null,"id": string,"property_id": string,"source_byte_size": number | null,"source_document_id": string | null,"source_media_type": string | null,"source_sha256": string,"status": string,"tenancy_id": string,"title": string,"updated_at": string,"updated_by": string | null,"version": number,"version_no": number,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"effective_from"?: string | null,"effective_to"?: string | null,"id"?: string,"property_id": string,"source_byte_size"?: number | null,"source_document_id"?: string | null,"source_media_type"?: string | null,"source_object_key"?: string | null,"source_sha256": string,"status"?: string,"tenancy_id": string,"title": string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"version_no": number,"workspace_id": string
+                    "created_at"?: string,"created_by"?: string | null,"effective_from"?: string | null,"effective_to"?: string | null,"id"?: string,"property_id": string,"source_byte_size"?: number | null,"source_document_id"?: string | null,"source_media_type"?: string | null,"source_sha256": string,"status"?: string,"tenancy_id": string,"title": string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"version_no": number,"workspace_id": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"effective_from"?: string | null,"effective_to"?: string | null,"id"?: string,"property_id"?: string,"source_byte_size"?: number | null,"source_document_id"?: string | null,"source_media_type"?: string | null,"source_object_key"?: string | null,"source_sha256"?: string,"status"?: string,"tenancy_id"?: string,"title"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"version_no"?: number,"workspace_id"?: string
+                    "created_at"?: string,"created_by"?: string | null,"effective_from"?: string | null,"effective_to"?: string | null,"id"?: string,"property_id"?: string,"source_byte_size"?: number | null,"source_document_id"?: string | null,"source_media_type"?: string | null,"source_sha256"?: string,"status"?: string,"tenancy_id"?: string,"title"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"version_no"?: number,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -1241,40 +1241,15 @@ isOneToOne: false
 "agent_property_context":
 { Args: { "p_property_id": string }; Returns: Json
                            },
+"agent_purge_raw_payloads":
+{ Args: { "p_older_than_days"?: number }; Returns: number
+                           },
 "agent_record_delivery":
 { Args: { "p_at": string,"p_endpoint_id": string,"p_error_code": string,"p_provider_message_id": string,"p_status": string }; Returns: boolean
                            },
 "agent_record_inbound":
 { Args: { "p_endpoint_id": string,"p_message": Json,"p_raw"?: Json }; Returns: Json
                            },
-"agent_record_lease_version":
-{ Args: { "p_byte_size"?: number,"p_media_type"?: string,"p_object_key"?: string,"p_property_id": string,"p_sha256": string,"p_tenancy_label": string,"p_title": string }; Returns: {
-              "created_at": string,
-"created_by": string | null,
-"effective_from": string | null,
-"effective_to": string | null,
-"id": string,
-"property_id": string,
-"source_byte_size": number | null,
-"source_document_id": string | null,
-"source_media_type": string | null,
-"source_object_key": string | null,
-"source_sha256": string,
-"status": string,
-"tenancy_id": string,
-"title": string,
-"updated_at": string,
-"updated_by": string | null,
-"version": number,
-"version_no": number,
-"workspace_id": string
-            }
-                          SetofOptions: {
-        from: "*"
-        to: "lease_versions"
-        isOneToOne: true
-        isSetofReturn: false
-      } },
 "agent_record_maintenance_proposal":
 { Args: { "p_property_id": string,"p_proposal": Json,"p_proposal_version": number,"p_request_id": string }; Returns: boolean
                            },

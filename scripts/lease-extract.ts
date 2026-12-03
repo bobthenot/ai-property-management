@@ -1,36 +1,28 @@
 /**
- * Reads the property's lease once and saves its rules, sorted by topic, in
- * Supabase for the lease agent (leaseRulesV1). Run it again whenever the
- * lease changes.
+ * Re-reads the property's live lease and saves its rules, sorted by topic, in
+ * Supabase for the lease agent (leaseRulesV1).
  *
  *   npm run lease:extract
  *
- * With LEASE_FILE set, the file is first uploaded to the private
- * lease-documents bucket and recorded as the property's lease version (a
- * changed file becomes a new version). Without it, the lease already stored
- * for the property is used. After the first upload the local copy is no
- * longer needed. Also reads LEASE_TITLE, LEASE_TENANCY_LABEL and
- * LEASE_EXTRACT_MODEL from .env.sms. Never commit a real lease.
+ * The lease must already be a verified document (uploaded in the web app's
+ * Documents tab and verified by npm run lease:worker, which also extracts
+ * rules, terms and sections). This script only runs the rule passes again,
+ * for example with a different LEASE_EXTRACT_MODEL. It never uploads files:
+ * LEASE_FILE is no longer supported. Synthetic leases only.
  */
 import { TOPIC_GROUPS, extractLeaseRules } from "../src/intelligence/lease-rules.js";
-import { currentLeaseVersion, loadLeaseFromStorage, saveLeaseRules, storeLeaseFile } from "../src/intelligence/lease-storage.js";
+import { currentLeaseVersion, loadLeaseFromStorage, saveLeaseRules } from "../src/intelligence/lease-storage.js";
 import { AnthropicLlm } from "../src/intelligence/llm.js";
 import { startAgentRuntime } from "./lib/agent-runtime.js";
 
 async function main() {
   const { db, propertyId, property } = await startAgentRuntime();
   const model = process.env.LEASE_EXTRACT_MODEL ?? "claude-sonnet-5-5";
-  const leaseFile = process.env.LEASE_FILE;
-  const lease = leaseFile
-    ? await storeLeaseFile(db, {
-        workspaceId: property.context.workspaceId,
-        propertyId,
-        path: leaseFile,
-        ...(process.env.LEASE_TITLE ? { title: process.env.LEASE_TITLE } : {}),
-        ...(process.env.LEASE_TENANCY_LABEL ? { tenancyLabel: process.env.LEASE_TENANCY_LABEL } : {}),
-      })
-    : await currentLeaseVersion(db, propertyId);
-  if (!lease) throw new Error("No lease stored for this property yet. Set LEASE_FILE in .env.sms for the first run.");
+  if (process.env.LEASE_FILE) {
+    throw new Error("LEASE_FILE is no longer supported: upload a synthetic lease in the web app (Documents tab), then run npm run lease:worker.");
+  }
+  const lease = await currentLeaseVersion(db, propertyId);
+  if (!lease) throw new Error("No lease for this property yet. Upload a synthetic lease in the web app (Documents tab), then run npm run lease:worker.");
   const doc = await loadLeaseFromStorage(db, lease);
 
   console.info(`Reading "${lease.title}" (lease version ${lease.version_no}) with ${model} for ${property.context.property.label}, in ${TOPIC_GROUPS.length} passes...`);

@@ -2,7 +2,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { DOCUMENT_BUCKET, processNextLeaseExtraction } from "../../src/intelligence/lease-intake-worker";
 import { LEASE, fakeLlm, sha } from "../support/fake-lease";
-import { admin, createTestUser, createWorkspace, grant, signIn, type UserClient } from "../support/local";
+import pg from "pg";
+
+import { admin, anonClient, createTestUser, createWorkspace, grant, signIn, stack, type UserClient } from "../support/local";
 
 /**
  * M3 lease intake through the real Data API, Storage and the worker, with a
@@ -12,6 +14,7 @@ import { admin, createTestUser, createWorkspace, grant, signIn, type UserClient 
 let owner: UserClient;
 let viewer: UserClient;
 let outsider: UserClient;
+let editor: UserClient;
 let propertyId: string;
 
 async function upload(client: UserClient, body: string, name = "lease.txt") {
@@ -33,13 +36,14 @@ async function upload(client: UserClient, body: string, name = "lease.txt") {
 }
 
 beforeAll(async () => {
-  const [o, v, x] = await Promise.all([createTestUser("lease-owner"), createTestUser("lease-viewer"), createTestUser("lease-outsider")]);
+  const [o, v, x, e] = await Promise.all([createTestUser("lease-owner"), createTestUser("lease-viewer"), createTestUser("lease-outsider"), createTestUser("lease-editor")]);
   const ws = await createWorkspace("Lease intake");
   const other = await createWorkspace("Lease outsider");
   await grant(ws.id, o, "owner", "Owner (test)");
   await grant(ws.id, v, "viewer", "Viewer (test)");
   await grant(other.id, x, "owner", "Outsider (test)");
-  [owner, viewer, outsider] = await Promise.all([signIn(o), signIn(v), signIn(x)]);
+  await grant(ws.id, e, "editor", "Editor (test)");
+  [owner, viewer, outsider, editor] = await Promise.all([signIn(o), signIn(v), signIn(x), signIn(e)]);
   const p = await owner.rpc("create_property", {
     p_workspace_id: ws.id,
     p_label: "Lease intake fixture (fictional)",
@@ -70,8 +74,8 @@ describe("lease upload (M3 document lifecycle)", () => {
     const { data: doc } = await owner.from("documents").select("ingestion_state, object_key").eq("id", documentId).single();
     expect(doc?.ingestion_state).toBe("verifying");
     expect(doc?.object_key).toMatch(new RegExp(`/${documentId}/original$`));
-    const { data: lv } = await owner.from("lease_versions").select("source_document_id, source_object_key").eq("id", leaseVersionId).single();
-    expect(lv).toEqual({ source_document_id: documentId, source_object_key: null });
+    const { data: lv } = await owner.from("lease_versions").select("source_document_id").eq("id", leaseVersionId).single();
+    expect(lv).toEqual({ source_document_id: documentId });
   });
 
   it("cannot overwrite the stored bytes, and an outsider can neither read nor list them", async () => {
@@ -197,5 +201,88 @@ describe("lease upload (M3 document lifecycle)", () => {
     expect(calls).toBe(0);
     const { data } = await owner.from("documents").select("ingestion_state, rejection_code").eq("id", doc.id).single();
     expect(data).toEqual({ ingestion_state: "rejected", rejection_code: "hash_mismatch" });
+  });
+});
+
+/** Runs SQL as the database owner (test-only: backdating timestamps to simulate an expired window). */
+async function asOwner(sql: string, params: unknown[]): Promise<void> {
+  const client = new pg.Client({ connectionString: stack().dbUrl });
+  await client.connect();
+  try {
+    await client.query("begin");
+    await client.query("set local session_replication_role = replica");
+    await client.query(sql, params);
+    await client.query("commit");
+  } finally {
+    await client.end();
+  }
+}
+
+async function reserve(client: UserClient, body: string) {
+  const bytes = Buffer.from(body);
+  const r = await client.rpc("reserve_lease_document", {
+    p_property_id: propertyId, p_original_name: "direct.txt", p_media_type: "text/plain",
+    p_byte_size: bytes.length, p_sha256: sha(bytes), p_tenancy_label: "Direct tenancy",
+  });
+  if (r.error) throw new Error(r.error.message);
+  return { bytes, doc: (r.data as { document: { id: string; object_key: string } }).document };
+}
+
+describe("direct-to-storage upload (signed URL bound to the reservation)", () => {
+  it("the reserving member signs, uploads with only the publishable key, and finalises", async () => {
+    const { bytes, doc } = await reserve(owner, `${LEASE}\nDirect ${Date.now()}`);
+    const signed = await owner.storage.from(DOCUMENT_BUCKET).createSignedUploadUrl(doc.object_key);
+    expect(signed.error).toBeNull();
+    // The browser has no session token here: only the signed URL.
+    const put = await anonClient().storage.from(DOCUMENT_BUCKET).uploadToSignedUrl(doc.object_key, signed.data!.token, bytes, { contentType: "text/plain" });
+    expect(put.error).toBeNull();
+    // The same token cannot overwrite the stored bytes.
+    const again = await anonClient().storage.from(DOCUMENT_BUCKET).uploadToSignedUrl(doc.object_key, signed.data!.token, Buffer.from("tampered"), { contentType: "text/plain" });
+    expect(again.error).toBeTruthy();
+    // Another editor cannot finalise someone else's reservation.
+    expect((await editor.rpc("finalize_lease_document", { p_document_id: doc.id, p_tenancy_label: "Direct tenancy" })).error).toBeTruthy();
+    const fin = await owner.rpc("finalize_lease_document", { p_document_id: doc.id, p_tenancy_label: "Direct tenancy" });
+    expect(fin.error).toBeNull();
+    // Finalising twice is a clean 409 (the app treats verifying/ready as done).
+    const twice = await owner.rpc("finalize_lease_document", { p_document_id: doc.id, p_tenancy_label: "Direct tenancy" });
+    expect(twice.error?.message).toMatch(/document_not_pending/);
+  });
+
+  it("nobody else can obtain an upload URL for the reservation, and no other key can be signed", async () => {
+    const { doc } = await reserve(owner, `${LEASE}\nOthers ${Date.now()}`);
+    for (const client of [viewer, outsider, editor]) {
+      const signed = await client.storage.from(DOCUMENT_BUCKET).createSignedUploadUrl(doc.object_key);
+      expect(signed.error).toBeTruthy();
+    }
+    const forged = doc.object_key.replace(/\/original$/, "/other");
+    expect((await owner.storage.from(DOCUMENT_BUCKET).createSignedUploadUrl(forged)).error).toBeTruthy();
+    expect((await owner.storage.from(DOCUMENT_BUCKET).createSignedUploadUrl(`${doc.object_key.split("/")[0]}/anything.pdf`)).error).toBeTruthy();
+  });
+
+  it("bytes written by anyone but the reserving member are not accepted at finalise", async () => {
+    const { bytes, doc } = await reserve(owner, `${LEASE}\nOwner check ${Date.now()}`);
+    // The service key bypasses storage policies; finalise still refuses bytes the member did not write.
+    expect((await admin().storage.from(DOCUMENT_BUCKET).upload(doc.object_key, bytes, { contentType: "text/plain" })).error).toBeNull();
+    const fin = await owner.rpc("finalize_lease_document", { p_document_id: doc.id, p_tenancy_label: "Direct tenancy" });
+    expect(fin.error?.message).toMatch(/upload_not_owned/);
+  });
+
+  it("an expired reservation cannot be signed or finalised, and the next reservation closes it", async () => {
+    const late = await reserve(owner, `${LEASE}\nLate ${Date.now()}`);
+    const signed = await owner.storage.from(DOCUMENT_BUCKET).createSignedUploadUrl(late.doc.object_key);
+    expect((await anonClient().storage.from(DOCUMENT_BUCKET).uploadToSignedUrl(late.doc.object_key, signed.data!.token, late.bytes, { contentType: "text/plain" })).error).toBeNull();
+    // Simulate a reservation made two hours ago (window: one hour).
+    await asOwner("update public.documents set created_at = now() - interval '2 hours' where id = $1", [late.doc.id]);
+    expect((await owner.rpc("finalize_lease_document", { p_document_id: late.doc.id, p_tenancy_label: "Direct tenancy" })).error?.message).toMatch(/upload_window_expired/);
+
+    const stale = await reserve(owner, `${LEASE}\nStale ${Date.now()}`);
+    await asOwner("update public.documents set created_at = now() - interval '2 hours' where id = $1", [stale.doc.id]);
+    expect((await owner.storage.from(DOCUMENT_BUCKET).createSignedUploadUrl(stale.doc.object_key)).error).toBeTruthy();
+    await reserve(owner, `${LEASE}\nFresh ${Date.now()}`);
+    const { data } = await owner.from("documents").select("ingestion_state, rejection_code").in("id", [late.doc.id, stale.doc.id]);
+    expect(data).toEqual(expect.arrayContaining([
+      { ingestion_state: "rejected", rejection_code: "upload_expired" },
+      { ingestion_state: "rejected", rejection_code: "upload_expired" },
+    ]));
   });
 });

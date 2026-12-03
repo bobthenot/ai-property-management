@@ -1,6 +1,3 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -10,7 +7,10 @@ import { FakeSmsProvider } from "../../src/integrations/sms/fake-provider";
 import { SupabaseSmsStore } from "../../src/integrations/sms/supabase-store";
 import { InMemoryLegalCaseStore, type LegalCaseEvent } from "../../src/intelligence/legal/case-store";
 import { SupabaseLegalCaseStore } from "../../src/intelligence/legal/supabase-case-store";
-import { currentLeaseVersion, loadLeaseFromStorage, saveLeaseRules, storeLeaseFile } from "../../src/intelligence/lease-storage";
+import { createHash } from "node:crypto";
+
+import { LEASE_BUCKET, currentLeaseVersion, loadLeaseFromStorage, saveLeaseRules } from "../../src/intelligence/lease-storage";
+import { SupabaseMaintenanceContacts } from "../../src/intelligence/maintenance/contacts";
 import type { LlmClient } from "../../src/intelligence/llm";
 import { newIntake } from "../../src/intelligence/maintenance/intake";
 import { RecordingAlertSink, SafetyDesk } from "../../src/intelligence/safety/desk";
@@ -20,6 +20,7 @@ import {
   SupabaseMaintenanceRecords,
   loadAgentProperty,
   loadLeaseRulesFromDb,
+  urgentSafetyTradie,
 } from "../../src/intelligence/supabase-stores";
 import { TestLineResponder } from "../../src/intelligence/test-line-responder";
 import { admin, anonClient, createTestUser, createWorkspace, grant, runId, signIn, stack, type UserClient } from "../support/local";
@@ -41,6 +42,7 @@ let workspaceId: string;
 let propertyId: string;
 let endpointId: string;
 let member: UserClient;
+let editor: UserClient;
 let outsider: UserClient;
 
 beforeAll(async () => {
@@ -65,8 +67,10 @@ beforeAll(async () => {
   endpointId = ep.id;
   await call(db, "agent_set_contact", { p_property_id: propertyId, p_channel: "sms", p_address: OWNER, p_role: "owner" });
 
-  const [m, o] = await Promise.all([createTestUser("agent-member"), createTestUser("agent-outsider")]);
+  const [m, o, e] = await Promise.all([createTestUser("agent-member"), createTestUser("agent-outsider"), createTestUser("agent-editor")]);
   await grant(workspaceId, m, "viewer", "Member (test)");
+  await grant(workspaceId, e, "editor", "Editor (test)");
+  editor = await signIn(e);
   const other = await createWorkspace("Agent other");
   await grant(other.id, o, "owner", "Outsider (test)");
   [member, outsider] = await Promise.all([signIn(m), signIn(o)]);
@@ -234,17 +238,32 @@ describe("maintenance requests", () => {
 });
 
 describe("leases", () => {
-  it("stores the file privately, versions it and keeps reviewed rules", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "lease-"));
-    const file = join(dir, "synthetic-lease.txt");
-    writeFileSync(file, `Synthetic lease ${runId}. Clause 7: no pets without written consent.`);
-    const lease = await storeLeaseFile(db, { workspaceId, propertyId, path: file, title: "Synthetic lease" });
-    expect((await storeLeaseFile(db, { workspaceId, propertyId, path: file })).id).toBe(lease.id);
-    expect((await currentLeaseVersion(db, propertyId))?.id).toBe(lease.id);
+  it("reads the lease only from its verified M3 document and keeps reviewed rules", async () => {
+    // One lease path (consolidation): a member uploads the document, the
+    // worker verifies it, and the agent reads only those verified bytes.
+    const bytes = Buffer.from(`Synthetic lease ${runId}. Clause 7: no pets without written consent.`);
+    const reserved = await editor.rpc("reserve_lease_document", {
+      p_property_id: propertyId, p_original_name: "synthetic-lease.txt", p_media_type: "text/plain",
+      p_byte_size: bytes.length, p_sha256: createHash("sha256").update(bytes).digest("hex"), p_tenancy_label: "Synthetic tenancy",
+    });
+    expect(reserved.error).toBeNull();
+    const doc = (reserved.data as { document: { id: string; object_key: string } }).document;
+    expect((await editor.storage.from(LEASE_BUCKET).upload(doc.object_key, bytes, { contentType: "text/plain" })).error).toBeNull();
+    expect((await editor.rpc("finalize_lease_document", { p_document_id: doc.id, p_tenancy_label: "Synthetic tenancy" })).error).toBeNull();
+    const pending = await currentLeaseVersion(db, propertyId);
+    expect(pending?.document.ingestion_state).toBe("verifying");
+    await expect(loadLeaseFromStorage(db, pending!)).rejects.toThrow(/not ready/);
+    await call(db, "agent_verify_document", { p_document_id: doc.id, p_ok: true });
+    const lease = (await currentLeaseVersion(db, propertyId))!;
+    expect(lease.source_document_id).toBe(doc.id);
     expect((await loadLeaseFromStorage(db, lease)).data).toContain("Clause 7");
-    // Members and anon cannot read the bucket.
-    const denied = await member.storage.from("lease-documents").download(lease.source_object_key!);
+    // Another workspace's member cannot read it.
+    const denied = await outsider.storage.from(LEASE_BUCKET).download(doc.object_key);
     expect(denied.data).toBeNull();
+    // The removed CLI path (own bucket, own object key) is gone.
+    const removed = await db.rpc("agent_record_lease_version" as never, { p_property_id: propertyId } as never);
+    expect(removed.error).not.toBeNull();
+    expect((await admin().storage.getBucket("lease-documents")).data).toBeNull();
 
     const setId = await saveLeaseRules(db, lease.id, {
       schemaVersion: 1,
@@ -294,5 +313,28 @@ describe("test line responder on Supabase", () => {
     expect(r2.incident?.id).toBe(r1.incident?.id);
     const conv = await new SupabaseConversationStore(db, endpointId).load(tenant);
     expect(conv.session.turns).toHaveLength(4);
+  });
+});
+
+describe("one contractor directory (consolidation)", () => {
+  it("refuses the withdrawn urgent_tradie channel contact and finds the safety tradie in maintenance contacts", async () => {
+    await expect(call(db, "agent_set_contact", { p_property_id: propertyId, p_channel: "sms", p_address: "+15555550199", p_role: "urgent_tradie" })).rejects.toThrow();
+    expect(await urgentSafetyTradie(db, propertyId)).toBeUndefined();
+    await new SupabaseMaintenanceContacts(db).save(workspaceId, {
+      name: `Fictional Gas Safety ${runId}`,
+      propertyIds: [propertyId],
+      methods: [{ method: "sms", address: "+15555550142", availability: "any_time" }],
+      services: [{ category: "safety", urgencies: ["emergency"] }],
+    });
+    expect(await urgentSafetyTradie(db, propertyId)).toBe("+15555550142");
+    expect((await loadAgentProperty(db, propertyId)).safetyContacts.urgentTradie).toBe("+15555550142");
+  });
+});
+
+describe("raw payload retention (consolidation)", () => {
+  it("only the agent runtime may purge, within a 30-day bound", async () => {
+    expect((await member.rpc("agent_purge_raw_payloads" as never, { p_older_than_days: 30 } as never)).error).not.toBeNull();
+    expect(await call(db, "agent_purge_raw_payloads", { p_older_than_days: 30 })).toBeGreaterThanOrEqual(0);
+    await expect(call(db, "agent_purge_raw_payloads", { p_older_than_days: 365 })).rejects.toThrow();
   });
 });

@@ -1,20 +1,19 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { basename, extname } from "node:path";
 
 import { call, type AgentClient } from "../integrations/supabase/agent-db.js";
 import type { LeaseRulesV1 } from "../integrations/contracts/lease-rules.js";
 import type { LlmDocument } from "./llm.js";
 
 /**
- * Leases in Supabase: the file in the private `lease-documents` bucket, its
- * lease version (M2) in lease_versions, and extracted rules in lease_rules.
- * A real lease may be stored here (Liam, 2026-12-03) but never in git.
+ * Leases in Supabase. One path only (consolidation): the file is an M3
+ * document in the private `property-documents` bucket, uploaded by a
+ * workspace member through the web app, verified by the lease worker; its
+ * lease version (M2) cites it via source_document_id, and extracted rules
+ * live in lease_rules. The agent runtime never uploads lease files. Real
+ * leases are not allowed: every workspace is synthetic or de-identified.
  */
 
-export const LEASE_BUCKET = "lease-documents";
-
-const MEDIA: Record<string, string> = { ".pdf": "application/pdf", ".txt": "text/plain", ".md": "text/markdown" };
+export const LEASE_BUCKET = "property-documents";
 
 export interface LeaseVersionRecord {
   id: string;
@@ -25,48 +24,36 @@ export interface LeaseVersionRecord {
   title: string;
   status: string;
   source_sha256: string;
-  source_object_key: string | null;
   source_media_type: string | null;
+  source_document_id: string;
+  document: {
+    id: string;
+    object_key: string;
+    ingestion_state: string;
+    sha256: string;
+    media_type: string;
+    byte_size: number;
+  };
 }
 
-/** Uploads the lease file (once per content hash) and records its lease version. */
-export async function storeLeaseFile(
-  db: AgentClient,
-  opts: { workspaceId: string; propertyId: string; path: string; title?: string; tenancyLabel?: string },
-): Promise<LeaseVersionRecord> {
-  const ext = extname(opts.path).toLowerCase();
-  const mediaType = MEDIA[ext];
-  if (!mediaType) throw new Error(`Unsupported lease file type ${ext}: use .pdf, .txt or .md`);
-  const bytes = readFileSync(opts.path);
-  if (ext === ".pdf" && bytes.subarray(0, 5).toString("latin1") !== "%PDF-") throw new Error(`${opts.path} is not a PDF`);
-  const sha = createHash("sha256").update(bytes).digest("hex");
-  const key = `${opts.workspaceId}/${opts.propertyId}/${sha}${ext}`;
-  const up = await db.storage.from(LEASE_BUCKET).upload(key, bytes, { contentType: mediaType, upsert: false });
-  if (up.error && !/exists|duplicate/i.test(up.error.message)) throw new Error(`Upload failed: ${up.error.message}`);
-  return (await call(db, "agent_record_lease_version", {
-    p_property_id: opts.propertyId,
-    p_tenancy_label: opts.tenancyLabel ?? "Test tenancy",
-    p_title: opts.title ?? basename(opts.path, ext),
-    p_sha256: sha,
-    p_object_key: key,
-    p_media_type: mediaType,
-    p_byte_size: bytes.length,
-  })) as unknown as LeaseVersionRecord;
-}
-
+/** The property's live lease version and its source document, or undefined. */
 export async function currentLeaseVersion(db: AgentClient, propertyId: string): Promise<LeaseVersionRecord | undefined> {
   return ((await call(db, "agent_current_lease", { p_property_id: propertyId })) as unknown as LeaseVersionRecord | null) ?? undefined;
 }
 
-/** Downloads the live lease from storage, ready for the model. */
+/** Downloads the live lease's verified bytes from storage, ready for the model. */
 export async function loadLeaseFromStorage(db: AgentClient, lease: LeaseVersionRecord): Promise<LlmDocument> {
-  if (!lease.source_object_key) throw new Error("This lease version has no stored file. Run npm run lease:extract with LEASE_FILE once.");
-  const { data, error } = await db.storage.from(LEASE_BUCKET).download(lease.source_object_key);
+  if (lease.document.ingestion_state !== "ready") {
+    throw new Error(`The lease document is ${lease.document.ingestion_state}, not ready. Run npm run lease:worker to verify it first.`);
+  }
+  const { data, error } = await db.storage.from(LEASE_BUCKET).download(lease.document.object_key);
   if (error || !data) throw new Error(`Download failed: ${error?.message ?? "no data"}`);
   const buf = Buffer.from(await data.arrayBuffer());
   const sha = createHash("sha256").update(buf).digest("hex");
-  if (sha !== lease.source_sha256) throw new Error("The stored lease file does not match its recorded hash; refusing to use it.");
-  return lease.source_media_type === "application/pdf"
+  if (sha !== lease.document.sha256 || sha !== lease.source_sha256) {
+    throw new Error("The stored lease file does not match its recorded hash; refusing to use it.");
+  }
+  return lease.document.media_type === "application/pdf"
     ? { title: lease.title, kind: "pdf", data: buf.toString("base64") }
     : { title: lease.title, kind: "text", data: buf.toString("utf8") };
 }

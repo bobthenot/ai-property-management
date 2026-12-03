@@ -26,7 +26,13 @@ import { SupabaseDispatchStore } from "../src/intelligence/maintenance/dispatch-
 import { renderJobPage } from "../src/intelligence/maintenance/job-page.js";
 import { HttpMediaFetcher, SupabasePhotoStore } from "../src/intelligence/maintenance/photos.js";
 import { AnthropicLlm } from "../src/intelligence/llm.js";
+import { assertLiveChannelsAllowed } from "../src/integrations/policy.js";
+import { call } from "../src/integrations/supabase/agent-db.js";
 import { startAgentRuntime } from "./lib/agent-runtime.js";
+
+// Consolidation release gate: no live provider, live send or real inbound
+// webhook until live channels are released (src/integrations/policy.ts).
+assertLiveChannelsAllowed(process.env);
 
 function env(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback;
@@ -132,7 +138,9 @@ const responder: TestLineResponder = new TestLineResponder({
 });
 // Safety escalation timer (owner re-alert, backup contact).
 setInterval(() => void responder.safety.tick(), 60_000).unref();
-const publicKey = env("TELNYX_PUBLIC_KEY");
+// Without a Telnyx public key (the default while live channels are not
+// released) the webhook route is closed.
+const publicKey = process.env.TELNYX_PUBLIC_KEY;
 
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -179,11 +187,12 @@ async function process_(rawBody: string): Promise<void> {
   }
   const result = await responder.respond(message.from, message.body, message.media);
   const d = result.direction;
-  log("answered by", result.responder, d ? `(director: ${d.agent}, hazard ${d.hazard}, ${d.confidence}: ${d.summary})` : `(signals: ${result.safetySignals.join(", ")})`);
-  if (result.needsLandlord) log("FOR LANDLORD", result.landlordNote ?? "");
+  // Ids and labels only: no message text, summaries or proposal content in logs.
+  log("answered by", result.responder, d ? `(director: ${d.agent}, hazard ${d.hazard}, ${d.confidence})` : `(signals: ${result.safetySignals.length})`);
+  if (result.needsLandlord) log("flagged for the landlord");
   if (result.legalCaseId) log("legal case", result.legalCaseId.slice(0, 6).toUpperCase(), `(in Supabase: legal_cases)`);
-  if (result.proposal) log("maintenance proposal", JSON.stringify(result.proposal));
-  if (result.maintenance) log("maintenance request", JSON.stringify(result.maintenance));
+  if (result.proposal) log("maintenance proposal recorded");
+  if (result.maintenance) log("maintenance request recorded");
   const text = process.env.SHOW_ROUTE === "true" ? `${result.text} [${result.responder}]` : result.text;
   const sent = await adapter.send({ to: message.from, from: message.to, body: text, purpose: "reply" });
   log("reply", sent.sent ? `sent in ${sent.parts} part(s)` : `not sent: ${sent.reason}`);
@@ -223,7 +232,7 @@ const server = createServer(async (req, res) => {
         return;
       }
     }
-    if (req.method === "POST" && req.url === "/webhooks/telnyx/sms") {
+    if (req.method === "POST" && req.url === "/webhooks/telnyx/sms" && publicKey) {
       const rawBody = await readBody(req);
       const check = verifyTelnyxSignature({
         rawBody,
@@ -259,9 +268,14 @@ setInterval(() => {
   dispatcher.tick().catch((err) => log("dispatch timer failed:", err));
 }, 60_000).unref();
 
+// Raw provider payloads are kept at most 30 days (agent_purge_raw_payloads).
+const purge = () => call(db, "agent_purge_raw_payloads", { p_older_than_days: 30 }).catch((err: unknown) => log("raw payload purge failed:", err instanceof Error ? err.name : "error"));
+void purge();
+setInterval(() => void purge(), 24 * 60 * 60_000).unref();
+
 server.listen(port, () => {
   log(`SMS test line on :${port} (provider ${provider.name}, live sends ${live ? "on" : "off"})`);
-  if (live) log(`Allowed numbers: ${allowed.join(", ") || "(none)"}`);
+  if (live) log(`Allowed numbers: ${allowed.length}`);
   log(`Maintenance dispatch: job links ${publicBaseUrl ? `at ${publicBaseUrl}/j/...` : "off (set PUBLIC_BASE_URL)"}, email ${email ? "on" : "off"}`);
   log(`Property ${property.property.label} (${runtime.property.dataClassification} workspace); lease rules: ${leaseRules ? `${leaseRules.rules.length} from Supabase` : "none"}`);
 });

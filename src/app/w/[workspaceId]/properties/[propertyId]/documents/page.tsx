@@ -34,11 +34,9 @@ export default async function DocumentsPage({ params }: { params: Promise<{ work
 
   return (
     <div className="stack">
-      {workspace.dataClassification !== "founder_test" && (
-        <Notice tone="warning" title={`This workspace is marked ${workspace.dataClassification}`}>
-          <p>Upload only made-up or de-identified leases here. Real leases belong in a founder test workspace until malware scanning and retention are in place.</p>
-        </Notice>
-      )}
+      <Notice tone="warning" title={`Synthetic documents only (this workspace is marked ${workspace.dataClassification})`}>
+        <p>Upload only made-up or de-identified leases. Real document intake is disabled until privacy, retention and malware-scanning requirements are met. Uploaded files are checked for size, type and SHA-256 only; that is not a malware scan.</p>
+      </Notice>
       {editable && (
         <Card title="Upload a lease">
           <LeaseUpload workspaceId={workspaceId} propertyId={propertyId} maxBytes={MAX_DOCUMENT_BYTES} />

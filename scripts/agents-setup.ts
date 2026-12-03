@@ -11,13 +11,15 @@
  *   SUPABASE_URL, SUPABASE_SECRET_KEY   the project (local or hosted)
  *   SMS_FROM_NUMBER                     the test line's number (E.164)
  *   AGENT_PROPERTY_ID                   use this existing property, or else:
- *   AGENT_WORKSPACE_NAME / _SLUG        default "Founder test" / founder-test
- *   AGENT_WORKSPACE_CLASSIFICATION      default founder_test (real founder data allowed)
+ *   AGENT_WORKSPACE_NAME / _SLUG        default "Agent test (synthetic)" / agent-test
+ *   (the workspace is always 'synthetic': founder_test is not approved)
  *   AGENT_PROPERTY_LABEL                required for a new property
  *   AGENT_PROPERTY_JURISDICTION         ISO 3166-2, e.g. US-CA or AU-NSW (sets the emergency number)
  *   AGENT_PROPERTY_TIMEZONE             IANA, e.g. America/Los_Angeles
  *   AGENT_PROPERTY_CURRENCY             e.g. USD
- *   OWNER_PHONE, OWNER_BACKUP_PHONE, URGENT_TRADIE_PHONE   alert contacts
+ *   OWNER_PHONE, OWNER_BACKUP_PHONE     alert contacts (fictional numbers only)
+ *   The urgent safety tradie is a maintenance contact for category 'safety'
+ *   and urgency 'emergency' (npm run contacts:maintenance), not an env var.
  *   SAFETY_POLICY_JSON                  optional per-property safety policy
  *
  * Prints AGENT_PROPERTY_ID for .env.sms when it creates a property.
@@ -52,11 +54,11 @@ async function main() {
     if (!label || !jurisdiction || !timezone || !currency) {
       throw new Error("For a new property set AGENT_PROPERTY_LABEL, AGENT_PROPERTY_JURISDICTION, AGENT_PROPERTY_TIMEZONE and AGENT_PROPERTY_CURRENCY (or AGENT_PROPERTY_ID).");
     }
-    const slug = process.env.AGENT_WORKSPACE_SLUG ?? "founder-test";
+    const slug = process.env.AGENT_WORKSPACE_SLUG ?? "agent-test";
     const ws = await db.rpc("admin_create_workspace", {
-      p_name: process.env.AGENT_WORKSPACE_NAME ?? "Founder test",
+      p_name: process.env.AGENT_WORKSPACE_NAME ?? "Agent test (synthetic)",
       p_slug: slug,
-      p_data_classification: process.env.AGENT_WORKSPACE_CLASSIFICATION ?? "founder_test",
+      p_data_classification: "synthetic",
     });
     let workspaceId = ws.data?.id;
     if (ws.error) {
@@ -82,7 +84,6 @@ async function main() {
   const contacts: [string, string | undefined][] = [
     ["owner", process.env.OWNER_PHONE],
     ["backup", process.env.OWNER_BACKUP_PHONE],
-    ["urgent_tradie", process.env.URGENT_TRADIE_PHONE],
   ];
   const existing = (await loadAgentProperty(db, propertyId)).contacts;
   for (const [role, phone] of contacts) {
@@ -93,14 +94,15 @@ async function main() {
     // One active number per role: retire the old one when it changed.
     if (current.length) await call(db, "agent_retire_contact", { p_property_id: propertyId, p_channel: "sms", p_role: role });
     await call(db, "agent_set_contact", { p_property_id: propertyId, p_channel: "sms", p_address: phone, p_role: role });
-    console.info(`Alert contact ${role}: ${phone}`);
+    console.info(`Alert contact ${role}: saved`);
   }
 
   if (process.env.SAFETY_POLICY_JSON) {
     await call(db, "agent_set_safety_policy", { p_property_id: propertyId, p_policy: JSON.parse(process.env.SAFETY_POLICY_JSON) });
     console.info("Saved the safety policy.");
   }
-  console.info("Done. Next: npm run lease:extract (with LEASE_FILE the first time), then npm run sms:test-line.");
+  if (process.env.URGENT_TRADIE_PHONE) console.warn("URGENT_TRADIE_PHONE is no longer used: add the tradie as a maintenance contact (category safety, urgency emergency).");
+  console.info("Done. Upload a synthetic lease in the web app (Documents tab) and run npm run lease:worker; then npm run agents:try.");
 }
 
 main().catch((err) => {
