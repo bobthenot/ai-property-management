@@ -107,19 +107,50 @@ export interface DeskResult {
 const CLOSE_WORDS =
   /\b(false alarm|all (good|ok|okay|fine|clear) now|(it'?s|its) (fixed|sorted|resolved|stopped|ok now|fine now)|never ?mind|we'?re (ok|okay|safe|fine) now|resolved|no longer)\b/;
 
+/**
+ * Where incidents are kept. SupabaseSafetyIncidentStore in the test line;
+ * InMemorySafetyIncidentStore in unit tests.
+ */
+export interface SafetyIncidentStore {
+  /** The tenant's incident that is not closed, if any. */
+  current(tenant: string): Promise<Incident | undefined>;
+  get(incidentId: string): Promise<Incident | undefined>;
+  /** Incidents with status "open" (not acknowledged, not closed). */
+  listOpen(): Promise<Incident[]>;
+  save(incident: Incident): Promise<void>;
+}
+
+export class InMemorySafetyIncidentStore implements SafetyIncidentStore {
+  private readonly byId = new Map<string, Incident>();
+  async current(tenant: string) {
+    return [...this.byId.values()].reverse().find((i) => i.tenant === tenant && i.status !== "closed");
+  }
+  async get(incidentId: string) {
+    return this.byId.get(incidentId);
+  }
+  async listOpen() {
+    return [...this.byId.values()].filter((i) => i.status === "open");
+  }
+  async save(incident: Incident) {
+    this.byId.set(incident.id, incident);
+  }
+}
+
 export interface SafetyDeskOptions {
   numbers: SafetyNumbers;
   propertyLabel: string;
   contacts?: SafetyContacts;
   policy?: Partial<SafetyPolicy>;
   sink?: SafetyAlertSink;
+  /** Defaults to memory only (tests). */
+  store?: SafetyIncidentStore;
   now?: () => Date;
 }
 
 export class SafetyDesk {
   readonly policy: SafetyPolicy;
   readonly sink: SafetyAlertSink;
-  private readonly incidents = new Map<string, Incident>();
+  readonly store: SafetyIncidentStore;
   private readonly now: () => Date;
 
   constructor(private readonly opts: SafetyDeskOptions) {
@@ -130,12 +161,13 @@ export class SafetyDesk {
       throw new Error("Auto-dispatch needs a nominated urgent tradesperson");
     }
     this.sink = opts.sink ?? new RecordingAlertSink();
+    this.store = opts.store ?? new InMemorySafetyIncidentStore();
     this.now = opts.now ?? (() => new Date());
   }
 
   /** The tenant's incident, if it is still taking follow-up texts. */
-  openIncident(tenant: string): Incident | undefined {
-    const inc = this.incidents.get(tenant);
+  async openIncident(tenant: string): Promise<Incident | undefined> {
+    const inc = await this.store.current(tenant);
     if (!inc || inc.status === "closed") return undefined;
     const idleMs = this.now().getTime() - inc.lastTenantTextAt.getTime();
     return idleMs <= this.policy.followUpWindowMinutes * 60_000 ? inc : undefined;
@@ -148,8 +180,7 @@ export class SafetyDesk {
    */
   async handle(tenant: string, text: string, signals: string[]): Promise<DeskResult> {
     const now = this.now();
-    const existing = this.incidents.get(tenant);
-    const live = existing && existing.status !== "closed" ? existing : undefined;
+    const live = await this.store.current(tenant);
     const kinds = kindsOfSignals(signals);
 
     if (!live) {
@@ -169,9 +200,9 @@ export class SafetyDesk {
         dispatched: false,
         log: [],
       };
-      this.incidents.set(tenant, inc);
       const reply = safetyReply(kind, this.opts.numbers);
       await this.alert(inc, "owner", "opened", kind);
+      await this.store.save(inc);
       return { text: reply, incident: inc, kind };
     }
 
@@ -185,6 +216,7 @@ export class SafetyDesk {
       const kind = primaryKind(live.kinds);
       await this.alert(live, "owner", "closed", kind);
       if (live.backupAlerted) await this.alert(live, "backup", "closed", kind);
+      await this.store.save(live);
       return { text: SAFETY_CLOSED, incident: live, kind };
     }
 
@@ -194,57 +226,66 @@ export class SafetyDesk {
       const kind = primaryKind(newKinds);
       await this.alert(live, "owner", "update", kind);
       if (live.backupAlerted) await this.alert(live, "backup", "update", kind);
+      await this.store.save(live);
       return { text: safetyReply(kind, this.opts.numbers), incident: live, kind };
     }
 
     const kind = primaryKind(live.kinds);
     await this.alert(live, "owner", "update", kind);
+    await this.store.save(live);
     return { text: safetyFollowUp(this.opts.numbers), incident: live, kind };
   }
 
   /** The owner or backup confirmed they are handling it. Stops escalation and dispatch. */
-  acknowledge(incidentId: string): boolean {
-    const inc = [...this.incidents.values()].find((i) => i.id === incidentId);
+  async acknowledge(incidentId: string): Promise<boolean> {
+    const inc = await this.store.get(incidentId);
     if (!inc || inc.status !== "open") return false;
     inc.status = "acknowledged";
     inc.acknowledgedAt = this.now();
+    await this.store.save(inc);
     return true;
   }
 
   /** Run escalation for every unacknowledged incident. Call about once a minute. */
   async tick(): Promise<void> {
     const now = this.now();
-    for (const inc of this.incidents.values()) {
+    for (const inc of await this.store.listOpen()) {
       if (inc.status !== "open") continue;
-      const mins = (now.getTime() - inc.openedAt.getTime()) / 60_000;
-      const kind = primaryKind(inc.kinds);
-      const p = this.policy;
+      const before = JSON.stringify(inc);
+      await this.escalate(inc, now);
+      if (JSON.stringify(inc) !== before) await this.store.save(inc);
+    }
+  }
 
-      const dispatch = p.autoDispatch;
-      if (dispatch && !inc.dispatched && mins >= dispatch.afterMinutes && inc.kinds.some((k) => dispatch.kinds.includes(k))) {
-        inc.dispatched = true;
-        await this.alert(inc, "tradie", "dispatch", kind);
-        await this.alert(inc, "owner", "reminder", kind);
-      }
-      if (!inc.ownerRealerted && mins >= p.ownerRealertMinutes) {
-        inc.ownerRealerted = true;
-        await this.alert(inc, "owner", "reminder", kind);
-      }
-      if (!inc.backupAlerted && mins >= p.backupAfterMinutes) {
-        inc.backupAlerted = true;
+  private async escalate(inc: Incident, now: Date): Promise<void> {
+    const mins = (now.getTime() - inc.openedAt.getTime()) / 60_000;
+    const kind = primaryKind(inc.kinds);
+    const p = this.policy;
+
+    const dispatch = p.autoDispatch;
+    if (dispatch && !inc.dispatched && mins >= dispatch.afterMinutes && inc.kinds.some((k) => dispatch.kinds.includes(k))) {
+      inc.dispatched = true;
+      await this.alert(inc, "tradie", "dispatch", kind);
+      await this.alert(inc, "owner", "reminder", kind);
+    }
+    if (!inc.ownerRealerted && mins >= p.ownerRealertMinutes) {
+      inc.ownerRealerted = true;
+      await this.alert(inc, "owner", "reminder", kind);
+    }
+    if (!inc.backupAlerted && mins >= p.backupAfterMinutes) {
+      inc.backupAlerted = true;
+      inc.lastRoundAt = now;
+      inc.rounds = 1;
+      await this.alert(inc, "backup", "opened", kind);
+      return;
+    }
+    if (inc.backupAlerted && inc.rounds < p.maxRounds && inc.lastRoundAt) {
+      const since = (now.getTime() - inc.lastRoundAt.getTime()) / 60_000;
+      if (since >= p.repeatEveryMinutes) {
+        inc.rounds += 1;
         inc.lastRoundAt = now;
-        inc.rounds = 1;
-        await this.alert(inc, "backup", "opened", kind);
-        continue;
-      }
-      if (inc.backupAlerted && inc.rounds < p.maxRounds && inc.lastRoundAt) {
-        const since = (now.getTime() - inc.lastRoundAt.getTime()) / 60_000;
-        if (since >= p.repeatEveryMinutes) {
-          inc.rounds += 1;
-          inc.lastRoundAt = now;
-          await this.alert(inc, "owner", "reminder", kind);
-          await this.alert(inc, "backup", "reminder", kind);
-        }
+        await this.alert(inc, "owner", "reminder", kind);
+        await this.alert(inc, "backup", "reminder", kind);
       }
     }
   }

@@ -10,14 +10,15 @@ import { createServer, type IncomingMessage } from "node:http";
 import { SmsAdapter } from "../src/integrations/sms/adapter.js";
 import { FakeSmsProvider } from "../src/integrations/sms/fake-provider.js";
 import type { SmsProvider } from "../src/integrations/sms/provider.js";
-import { InMemorySmsStore } from "../src/integrations/sms/store.js";
+import { SupabaseSmsStore } from "../src/integrations/sms/supabase-store.js";
 import { TelnyxSmsProvider } from "../src/integrations/sms/telnyx/client.js";
 import { parseTelnyxEvent, verifyTelnyxSignature } from "../src/integrations/sms/telnyx/webhook.js";
-import { FileLegalCaseStore } from "../src/intelligence/legal/case-store.js";
-import { loadCheckedLeaseRules } from "../src/intelligence/lease-rules.js";
+import { SupabaseLegalCaseStore } from "../src/intelligence/legal/supabase-case-store.js";
 import { SmsOwnerNotifier } from "../src/intelligence/owner-notifier.js";
-import { loadPropertyContext } from "../src/intelligence/property-context.js";
+import { SupabaseSafetyIncidentStore } from "../src/intelligence/safety/supabase-incident-store.js";
+import { SupabaseConversationStore, SupabaseMaintenanceRecords, loadLeaseRulesFromDb } from "../src/intelligence/supabase-stores.js";
 import { TestLineResponder } from "../src/intelligence/test-line-responder.js";
+import { startAgentRuntime } from "./lib/agent-runtime.js";
 
 function env(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback;
@@ -40,24 +41,27 @@ const provider: SmsProvider = live
     })
   : new FakeSmsProvider();
 
-const store = new InMemorySmsStore();
+// Everything the line stores or reads lives in Supabase (npm run agents:setup
+// registers the number, the property and the alert contacts).
+const runtime = await startAgentRuntime({ needEndpoint: true });
+const { db, propertyId } = runtime;
+const endpointId = runtime.endpointId!;
+const { context: property, safetyContacts, safetyPolicy } = runtime.property;
+const store = new SupabaseSmsStore(db, endpointId);
 const adapter = new SmsAdapter(provider, store, {
   senderName: env("SMS_SENDER_NAME", "Test landlord"),
   helpContact: env("SMS_HELP_CONTACT", "reply here and the landlord will see it"),
   liveSendsEnabled: live,
   allowedRecipients: allowed,
 });
-const property = loadPropertyContext(
-  env("PROPERTY_CONTEXT_FILE", "tests/fixtures/integrations/property-context.co-living.v1.json"),
-);
-const leaseRulesFile = process.env.LEASE_RULES_FILE;
+const leaseRules = await loadLeaseRulesFromDb(db, propertyId);
 
 // Owner alerts for legal and accommodation cases. Same gates as every text:
 // live sends on, and the owner's (and backup's) number on SMS_ALLOWED_NUMBERS.
 const fromNumber = process.env.SMS_FROM_NUMBER;
 const ownerNotifier = new SmsOwnerNotifier({
-  ...(process.env.OWNER_PHONE ? { ownerPhone: process.env.OWNER_PHONE } : {}),
-  ...(process.env.OWNER_BACKUP_PHONE ? { backupPhone: process.env.OWNER_BACKUP_PHONE } : {}),
+  ...(safetyContacts.owner ? { ownerPhone: safetyContacts.owner } : {}),
+  ...(safetyContacts.backup ? { backupPhone: safetyContacts.backup } : {}),
   allowedNumbers: allowed,
   liveSends: live,
   send: async (to, body) => {
@@ -66,20 +70,16 @@ const ownerNotifier = new SmsOwnerNotifier({
     return r.sent ? { sent: true } : { sent: false, reason: r.reason };
   },
 });
-const legalCasesFile = env("LEGAL_CASES_FILE", "local-data/legal-cases.jsonl");
 const responder = new TestLineResponder({
   model: env("CLAUDE_MODEL", "claude-opus-5-5"),
   directorModel: env("DIRECTOR_MODEL", "claude-haiku-5-5"),
   property,
-  ...(leaseRulesFile ? { leaseRules: loadCheckedLeaseRules(leaseRulesFile, { propertyId: property.property.id, leaseFile: process.env.LEASE_FILE }) } : {}),
+  ...(leaseRules ? { leaseRules } : {}),
   // Safety alerts go through ownerNotifier (gated by SMS_LIVE_SENDS and the allowlist).
-  safety: {
-    contacts: {
-      ...(process.env.OWNER_PHONE ? { owner: process.env.OWNER_PHONE } : {}),
-      ...(process.env.OWNER_BACKUP_PHONE ? { backup: process.env.OWNER_BACKUP_PHONE } : {}),
-    },
-  },
-  legalCases: new FileLegalCaseStore(legalCasesFile),
+  safety: { contacts: safetyContacts, policy: safetyPolicy, store: new SupabaseSafetyIncidentStore(db, propertyId) },
+  legalCases: new SupabaseLegalCaseStore(db, propertyId),
+  conversations: new SupabaseConversationStore(db, endpointId),
+  maintenanceRecords: new SupabaseMaintenanceRecords(db, propertyId),
   ownerNotifier,
 });
 // Safety escalation timer (owner re-alert, backup contact).
@@ -123,7 +123,7 @@ async function process_(rawBody: string): Promise<void> {
   const d = result.direction;
   log("answered by", result.responder, d ? `(director: ${d.agent}, hazard ${d.hazard}, ${d.confidence}: ${d.summary})` : `(signals: ${result.safetySignals.join(", ")})`);
   if (result.needsLandlord) log("FOR LANDLORD", result.landlordNote ?? "");
-  if (result.legalCaseId) log("legal case", result.legalCaseId.slice(0, 6).toUpperCase(), `(record: ${legalCasesFile})`);
+  if (result.legalCaseId) log("legal case", result.legalCaseId.slice(0, 6).toUpperCase(), `(in Supabase: legal_cases)`);
   if (result.proposal) log("maintenance proposal", JSON.stringify(result.proposal));
   if (result.maintenance) log("maintenance request", JSON.stringify(result.maintenance));
   const text = process.env.SHOW_ROUTE === "true" ? `${result.text} [${result.responder}]` : result.text;
@@ -176,4 +176,5 @@ setInterval(() => {
 server.listen(port, () => {
   log(`SMS test line on :${port} (provider ${provider.name}, live sends ${live ? "on" : "off"})`);
   if (live) log(`Allowed numbers: ${allowed.join(", ") || "(none)"}`);
+  log(`Property ${property.property.label} (${runtime.property.dataClassification} workspace); lease rules: ${leaseRules ? `${leaseRules.rules.length} from Supabase` : "none"}`);
 });

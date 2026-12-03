@@ -1,6 +1,7 @@
 /**
- * Review the lease rules that npm run lease:extract wrote, by topic, with the
- * page each came from, and record the owner's verdict on them.
+ * Review the property's lease rules (the newest set npm run lease:extract
+ * saved in Supabase), by topic, with the page each came from, and record the
+ * owner's verdict on them.
  *
  *   npm run lease:rules                     list every rule by topic
  *   npm run lease:rules -- pets             list one topic
@@ -8,26 +9,35 @@
  *   npm run lease:rules -- reject R7        the lease agent will never use R7
  *   npm run lease:rules -- reset R7         back to proposed
  *
- * Reads LEASE_RULES_FILE (default local-data/lease-rules.json). The file holds
- * real lease terms: it stays in local-data/ and is never committed.
+ * Verdicts are saved in Supabase (lease_rules), with who reviewed and when.
  */
-import { writeFileSync } from "node:fs";
 import { LEASE_TOPICS, type LeaseRule, type LeaseTopic } from "../src/integrations/contracts/lease-rules.js";
-import { loadLeaseRules, setRuleStatus } from "../src/intelligence/lease-rules.js";
+import { call } from "../src/integrations/supabase/agent-db.js";
+import { loadLeaseRulesFromDb } from "../src/intelligence/supabase-stores.js";
+import { startAgentRuntime } from "./lib/agent-runtime.js";
 
-const file = process.env.LEASE_RULES_FILE ?? "local-data/lease-rules.json";
-const [cmd, ...args] = process.argv.slice(2);
 const VERDICTS: Record<string, LeaseRule["verificationStatus"]> = { verify: "verified", reject: "rejected", reset: "proposed" };
 
-const rules = loadLeaseRules(file);
+async function main() {
+  const [cmd, ...args] = process.argv.slice(2);
+  const { db, propertyId } = await startAgentRuntime();
+  const rules = await loadLeaseRulesFromDb(db, propertyId);
+  if (!rules) throw new Error("No lease rules for this property yet. Run npm run lease:extract first.");
 
-if (cmd && VERDICTS[cmd]) {
-  if (!args.length) throw new Error(`Name the rule ids, for example: npm run lease:rules -- ${cmd} R1 R2`);
-  const { rules: next, unknown } = setRuleStatus(rules, args, VERDICTS[cmd]);
-  if (unknown.length) throw new Error(`No such rule: ${unknown.join(", ")}. Nothing was changed.`);
-  writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-  console.info(`Marked ${args.join(", ")} as ${VERDICTS[cmd]}.`);
-} else {
+  if (cmd && VERDICTS[cmd]) {
+    if (!args.length) throw new Error(`Name the rule ids, for example: npm run lease:rules -- ${cmd} R1 R2`);
+    const known = new Set(rules.rules.map((r) => r.id));
+    const unknown = args.filter((id) => !known.has(id));
+    if (unknown.length) throw new Error(`No such rule: ${unknown.join(", ")}. Nothing was changed.`);
+    await call(db, "agent_review_lease_rules", {
+      p_rule_set_id: rules.ruleSetId,
+      p_rule_keys: args,
+      p_status: VERDICTS[cmd],
+      p_reviewer_label: process.env.USER ?? "owner",
+    });
+    console.info(`Marked ${args.join(", ")} as ${VERDICTS[cmd]}.`);
+    return;
+  }
   if (cmd && !LEASE_TOPICS.includes(cmd as LeaseTopic)) {
     throw new Error(`Unknown topic or command "${cmd}". Topics: ${LEASE_TOPICS.join(", ")}. Commands: verify, reject, reset.`);
   }
@@ -49,3 +59,8 @@ if (cmd && VERDICTS[cmd]) {
   for (const r of rules.rules) counts[r.verificationStatus]++;
   console.info(`${counts.verified} verified, ${counts.proposed} proposed, ${counts.rejected} rejected.`);
 }
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});
