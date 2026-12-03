@@ -1,6 +1,6 @@
 # Database: schema, authorization and migrations
 
-Source of truth: `supabase/migrations/` (7 migrations, `20261203044849`–`20261203044859`; schema contract version `2026-12-03.m1`). This page describes them. If it disagrees with the SQL, the SQL is right and this page is a bug.
+Source of truth: `supabase/migrations/` (13 migrations, `20261203044849`–`20261204010000`; schema contract version `2026-12-04.consolidated`; the first seven are released to hosted staging and immutable, see [consolidation.md](consolidation.md)). `20261203220000`/`20261203220100` add the agent records and agent commands, described in [../channels/agent-data.md](../channels/agent-data.md); `20261203233000` adds the maintenance contacts directory, described in [../channels/maintenance-contacts.md](../channels/maintenance-contacts.md); the newest adds maintenance photos and dispatch, described in [../channels/maintenance-dispatch.md](../channels/maintenance-dispatch.md). This page describes them. If it disagrees with the SQL, the SQL is right and this page is a bug.
 
 ## Schemas
 
@@ -72,7 +72,7 @@ There is no bypass switch for the owner invariant. To replace an owner who has l
 
 ## Readiness probe
 
-`public.platform_readiness()` is SECURITY INVOKER, reads no table and returns `{"status":"ok","schema_version":"2026-12-03.m1"}`. It is defined in the **newest** migration (`20261203044859`), so an incomplete or failed migration sequence has no probe, and readiness reports `schema: mismatch` instead of a false "ready". `npm run db:check-marker`, which runs in CI, enforces both halves: statically, only the newest migration creates it, with the version the app expects; at runtime, after a reset to the second-to-last migration the probe is absent (404) through the Data API, and after a full reset it answers. Every future contract-changing migration must re-create it (`create or replace`) with a new version. It is the only function `anon` may execute. `/api/v1/ready` calls it with the publishable key to prove the database is reachable and the expected migrations are deployed. When a migration changes the application's database contract, bump the version string in the function and `EXPECTED_SCHEMA_VERSION` in `src/lib/readiness.ts` together.
+`public.platform_readiness()` is SECURITY INVOKER, reads no table and returns `{"status":"ok","schema_version":"…"}`. It is the only function `anon` may execute; `/api/v1/ready` calls it with the publishable key. Released migrations are never edited (`supabase/released-migrations.json` holds their SHA-256), so historical versions stay in historical migrations (`20261203044859` reports `2026-12-03.m1`). Each new migration re-creates the probe (`create or replace`) with a new, unique version, and the newest must report `EXPECTED_SCHEMA_VERSION` in `src/lib/readiness.ts`; a database that stopped part-way reports an older version and readiness says `schema: mismatch`. `npm run db:check-migrations` enforces this statically and `npm run db:check-upgrade` proves fresh install, an incomplete sequence and the upgrade from the released M1 state (CI runs both).
 
 ## Commands
 
@@ -107,7 +107,7 @@ These check constraints hold even for the database owner. Lifting any of them re
 
 | Constraint | Meaning |
 |---|---|
-| `workspaces_data_classification_gate` | a workspace can only be *declared* `synthetic` or `deidentified`. The database does not and cannot inspect entered text for personal data; keeping real tenant information out is an operating rule (see [security-gates.md](security-gates.md)) |
+| `workspaces_data_classification_gate` | a workspace can only be *declared* `synthetic`, `deidentified` or `founder_test` (founders' own test messages and the founder-provided test lease; Liam, 2026-12-03, pending Sol for staging). The database does not and cannot inspect entered text for personal data; keeping real tenant information out is an operating rule (see [security-gates.md](security-gates.md)) |
 | `properties_release_gate_usage` | every property is `learning_only` |
 | `properties_release_gate_external_actions` | `external_actions_enabled` is always false |
 | `authority_versions_release_gate` | no permitted actions in any authority version |

@@ -2,11 +2,10 @@ import { z } from "zod";
 
 /**
  * Lease rules, version 1. The rules pulled out of one lease version, sorted by
- * topic, each with the clause and page it came from. Shaped to load into M2
- * (tenancy, lease version) and M3 (document, evidence, extracted fact) once
- * those tables exist: every rule is an extracted fact with evidence, and stays
- * "proposed" until the owner verifies it. Until then the file lives in
- * local-data/ on the builder's machine, because it holds real lease terms.
+ * topic, each with the clause and page it came from. Stored in Supabase
+ * against the M2 lease version (lease_rule_sets, lease_rules): every rule is
+ * an extracted fact with evidence, and stays "proposed" until the owner
+ * verifies it. Real lease terms may live in Supabase, never in git.
  */
 
 export const LEASE_TOPICS = [

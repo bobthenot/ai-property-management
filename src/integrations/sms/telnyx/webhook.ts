@@ -93,7 +93,9 @@ export function parseTelnyxEvent(rawBody: string): ProviderEvent {
     const { text, redacted } = redactSensitive(p.text ?? "");
     return {
       type: "inbound",
-      raw: env,
+      // The stored raw envelope carries the REDACTED text only, so a card or
+      // bank number removed from the message is not kept in the raw payload.
+      raw: { ...env, data: { ...env.data, payload: { ...p, text } } },
       message: {
         channel: "sms",
         providerMessageId: p.id,

@@ -4,3 +4,4 @@ export * from "./identity-resolution";
 export * from "./maintenance-proposal";
 export * from "./delivery-event";
 export * from "./lease-rules";
+export * from "./maintenance-contacts";

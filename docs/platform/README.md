@@ -11,6 +11,8 @@
 | [security-gates.md](security-gates.md) | Known limitations and the gates before any real data |
 | [reconciliation.md](reconciliation.md) | How the brief, the contract and earlier documents were reconciled, and the deviations |
 | [implementation-report.md](implementation-report.md) | Founder handoff report: what was built, the commands run and the results |
+| [lease-intake.md](lease-intake.md) | M3 first slice: lease upload, checks, extraction of terms, rules and sections, owner review |
+| [consolidation.md](consolidation.md) | **Start here (December 2026):** the consolidated branch, migration list and rules, canonical tables, security review, release restrictions, how feature branches integrate, local launch |
 
 ## What exists
 

@@ -6,10 +6,13 @@ import { InMemoryLegalCaseStore, type LegalCaseStore } from "./legal/case-store.
 import { LegalAgent } from "./legal/legal-agent.js";
 import { NO_OWNER_NOTIFIER, type OwnerNotifier } from "./owner-notifier.js";
 import type { LeaseRulesV1 } from "../integrations/contracts/lease-rules.js";
+import type { LeaseSection } from "../integrations/contracts/lease-sections.js";
 import { AnthropicLlm, type Evidence, type LlmClient } from "./llm.js";
 import { buildProposal, raise, type MaintenanceIntake } from "./maintenance/intake.js";
+import { downloadPhotos, visionImages, type DownloadedPhoto, type MediaFetcher, type PhotoStore } from "./maintenance/photos.js";
+import type { VisitBooked } from "./maintenance/dispatch.js";
 import type { PropertyContextV1 } from "./property-context.js";
-import { SafetyDesk, crisisLineFor, ownerNotifierSink, emergencyNumberFor, hazardSignals, type Incident, type SafetyAlertSink, type SafetyContacts, type SafetyPolicy } from "./safety/index.js";
+import { SafetyDesk, crisisLineFor, ownerNotifierSink, emergencyNumberFor, hazardSignals, type Incident, type SafetyAlertSink, type SafetyContacts, type SafetyIncidentStore, type SafetyPolicy } from "./safety/index.js";
 
 /**
  * Replies for the SMS test line:
@@ -34,13 +37,27 @@ export interface TestLineResponderOptions {
   property: PropertyContextV1;
   /** Lease rules (leaseRulesV1) for this property; must carry the property's id. */
   leaseRules?: LeaseRulesV1;
+  /** The live lease's topic-tagged sections (from the web upload's extraction). */
+  leaseSections?: LeaseSection[];
   llm?: LlmClient;
   /** Safety desk settings for this property. Without contacts, alerts are only recorded. */
-  safety?: { contacts?: SafetyContacts; policy?: Partial<SafetyPolicy>; sink?: SafetyAlertSink; now?: () => Date };
+  safety?: { contacts?: SafetyContacts; policy?: Partial<SafetyPolicy>; sink?: SafetyAlertSink; store?: SafetyIncidentStore; now?: () => Date };
   /** Where legal and accommodation cases are recorded. Defaults to memory only. */
   legalCases?: LegalCaseStore;
   /** How the owner is alerted. Defaults to none (tenants are then told only that a person will contact them). */
   ownerNotifier?: OwnerNotifier;
+  /** Where each conversation's working state is kept. Defaults to memory only (tests). */
+  conversations?: ConversationStore;
+  /** Where maintenance requests and their proposals are recorded. Defaults to none (tests). */
+  maintenanceRecords?: MaintenanceRecordStore;
+  /** Downloads photos tenants text in, so the maintenance agent can see them. */
+  mediaFetcher?: MediaFetcher;
+  /** Where those photos are kept, once the request is recorded. */
+  photoStore?: PhotoStore;
+  /** Sends a newly logged request to a maintenance person (maintenance/dispatch.ts). */
+  dispatcher?: { onLogged(intake: MaintenanceIntake, tenantAddress: string): Promise<void> };
+  /** Problems that must not stop a reply (photo download, dispatch). */
+  log?: (...parts: unknown[]) => void;
   now?: () => Date;
 }
 
@@ -64,7 +81,7 @@ export interface ResponderResult {
   legalCaseId?: string;
 }
 
-interface Session {
+export interface Session {
   turns: Turn[];
   lastResponder?: Responder;
   /** A maintenance request still collecting details. */
@@ -74,6 +91,43 @@ interface Session {
   /** An open legal or accommodation case: later texts go to it until the owner closes it. */
   legalCaseId?: string;
 }
+
+/**
+ * Keeps each conversation's Session between texts. The Supabase store saves
+ * it with the version it was loaded at, so two texts can't overwrite each
+ * other; the responder also handles one text per sender at a time.
+ */
+export interface ConversationStore {
+  load(contact: string): Promise<{ session: Session; ref: ConversationRef }>;
+  /** Returns the ref to use for the next save. */
+  save(contact: string, session: Session, ref: ConversationRef): Promise<ConversationRef>;
+}
+
+export interface ConversationRef {
+  conversationId?: string;
+  version?: number;
+}
+
+export class InMemoryConversationStore implements ConversationStore {
+  readonly sessions = new Map<string, Session>();
+  async load(contact: string) {
+    const session = this.sessions.get(contact) ?? { turns: [] };
+    return { session, ref: {} };
+  }
+  async save(contact: string, session: Session, ref: ConversationRef) {
+    this.sessions.set(contact, session);
+    return ref;
+  }
+}
+
+/** The queryable record of maintenance requests (the session holds the working copy). */
+export interface MaintenanceRecordStore {
+  save(contact: string, intake: MaintenanceIntake, conversationId?: string): Promise<void>;
+  recordProposal(intake: MaintenanceIntake, proposal: MaintenanceProposalV1): Promise<void>;
+}
+
+/** The tenant says the booked visit time doesn't work. */
+const CANT_DO_VISIT = /\b(can'?t|cannot|won'?t be|not be (home|in|there)|doesn'?t work|does not work|reschedule|another (time|day)|different (time|day)|no puedo|no estar[ée]|cambiar (la )?(hora|cita|fecha)|otro d[ií]a|otra hora)\b/i;
 
 /** Hazard signals about a person, not the property: never copied onto a repair. */
 const PERSONAL_SIGNALS = /self_harm|violence/;
@@ -85,7 +139,9 @@ const LOGGED_FOLLOW_UP_MS = 14 * 24 * 60 * 60 * 1000;
 
 export class TestLineResponder {
   private readonly llm: LlmClient;
-  private readonly sessions = new Map<string, Session>();
+  private readonly conversations: ConversationStore;
+  /** One text per sender at a time, so a conversation's state is never saved out of order. */
+  private readonly queues = new Map<string, Promise<unknown>>();
   readonly safety: SafetyDesk;
   private readonly emergencyNumber: string;
   /** The legal sub-agent; call legal.tick() on a timer for owner reminders. */
@@ -93,6 +149,7 @@ export class TestLineResponder {
 
   constructor(private readonly opts: TestLineResponderOptions) {
     this.llm = opts.llm ?? new AnthropicLlm();
+    this.conversations = opts.conversations ?? new InMemoryConversationStore();
     const n = emergencyNumberFor(opts.property.property.jurisdictionCode);
     if (!n) {
       throw new Error(`No emergency number for jurisdiction ${opts.property.property.jurisdictionCode}; refusing to start`);
@@ -120,8 +177,68 @@ export class TestLineResponder {
   }
 
   async respond(from: string, text: string, media: MediaRef[] = []): Promise<ResponderResult> {
-    const session = this.sessions.get(from) ?? { turns: [] };
-    this.sessions.set(from, session);
+    const prior = this.queues.get(from) ?? Promise.resolve();
+    const run = prior.catch(() => undefined).then(() => this.respondNow(from, text, media));
+    this.queues.set(from, run);
+    try {
+      return await run;
+    } finally {
+      if (this.queues.get(from) === run) this.queues.delete(from);
+    }
+  }
+
+  private async respondNow(from: string, text: string, media: MediaRef[]): Promise<ResponderResult> {
+    const log = this.opts.log ?? (() => undefined);
+    // Photos are downloaded as soon as the text arrives (provider links expire).
+    let photos: DownloadedPhoto[] = [];
+    if (this.opts.mediaFetcher && media.some((m) => m.contentType.startsWith("image/"))) {
+      const got = await downloadPhotos(media, this.opts.mediaFetcher);
+      photos = got.photos;
+      if (got.failures.length) log("photo download:", got.failures.join("; "));
+    }
+    const { session, ref } = await this.conversations.load(from);
+    const before = JSON.stringify(session.maintenance ?? null);
+    const loggedBefore = session.maintenance?.status === "logged" ? session.maintenance.requestId : null;
+    const result = await this.respondWith(session, from, text, media, photos);
+    await this.conversations.save(from, session, ref);
+    const records = this.opts.maintenanceRecords;
+    const m = session.maintenance;
+    if (records && m) {
+      if (JSON.stringify(m) !== before) await records.save(from, m, ref.conversationId);
+      if (result.proposal) await records.recordProposal(m, result.proposal);
+      // The request row exists now, so its photos can be stored against it.
+      for (const p of photos.filter((x) => m.photoRefs.includes(x.evidenceRef))) {
+        await this.opts.photoStore?.save(m.requestId, p).catch((err: unknown) => log("photo not stored:", err));
+      }
+    }
+    if (m?.status === "logged" && m.requestId !== loggedBefore && this.opts.dispatcher) {
+      await this.opts.dispatcher.onLogged(m, from).catch((err: unknown) => log("dispatch failed:", err));
+    }
+    return result;
+  }
+
+  /**
+   * The maintenance person and the agent agreed a time: the tenant's
+   * conversation keeps it, so "when are they coming?" gets the answer.
+   */
+  async noteVisit(contact: string, requestId: string, visit: VisitBooked): Promise<void> {
+    const prior = this.queues.get(contact) ?? Promise.resolve();
+    const run = prior.catch(() => undefined).then(async () => {
+      const { session, ref } = await this.conversations.load(contact);
+      if (session.maintenance?.requestId !== requestId) return;
+      session.maintenance = { ...session.maintenance, visit, updatedAt: new Date().toISOString() };
+      await this.conversations.save(contact, session, ref);
+      await this.opts.maintenanceRecords?.save(contact, session.maintenance, ref.conversationId);
+    });
+    this.queues.set(contact, run);
+    try {
+      await run;
+    } finally {
+      if (this.queues.get(contact) === run) this.queues.delete(contact);
+    }
+  }
+
+  private async respondWith(session: Session, from: string, text: string, media: MediaRef[], downloaded: DownloadedPhoto[] = []): Promise<ResponderResult> {
     this.expireMaintenance(session);
     // A photo is part of the message the agents see.
     const photos = media.filter((m) => m.contentType.startsWith("image/")).length;
@@ -130,7 +247,7 @@ export class TestLineResponder {
     // 1. Code hazard screen first, and an open incident keeps follow-ups with
     //    the safety desk. Neither reaches a model.
     const signals = hazardSignals(text);
-    if (signals.length > 0 || this.safety.openIncident(from)) {
+    if (signals.length > 0 || (await this.safety.openIncident(from))) {
       const flagged = signals.length ? this.flagHazardOnRepair(session, signals) : {};
       return this.safetyReply(session, from, text, content, signals, flagged);
     }
@@ -162,13 +279,22 @@ export class TestLineResponder {
       model: this.opts.model,
       property: this.opts.property,
       ...(this.opts.leaseRules ? { leaseRules: this.opts.leaseRules } : {}),
+      ...(this.opts.leaseSections ? { leaseSections: this.opts.leaseSections } : {}),
     };
     const turns: Turn[] = [...session.turns, { role: "user", content }];
+    const visit = session.maintenance?.visit;
+    if (agent === "maintenance" && visit && Date.parse(visit.end) > Date.now() && CANT_DO_VISIT.test(text)) {
+      return { ...this.finish(session, content, { text: await this.visitClash(session.maintenance!, text) }, "maintenance", []), direction };
+    }
     let reply: AgentReply;
     try {
       reply =
         agent === "maintenance"
-          ? await maintenanceAgent(deps, turns, { ...(session.maintenance ? { intake: session.maintenance } : {}), media })
+          ? await maintenanceAgent(deps, turns, {
+              ...(session.maintenance ? { intake: session.maintenance } : {}),
+              media,
+              ...(downloaded.length ? { images: visionImages(downloaded) } : {}),
+            })
           : agent === "lease"
             ? await leaseAgent(deps, turns, direction.leaseTopic)
             : await generalAgent(deps, turns, this.emergencyNumber);
@@ -177,6 +303,23 @@ export class TestLineResponder {
     }
     if (reply.maintenance) session.maintenance = reply.maintenance;
     return { ...this.finish(session, content, reply, agent, []), direction };
+  }
+
+  /** The tenant can't do the booked visit: the owner sorts out a new time (the agent doesn't re-book on its own). */
+  private async visitClash(m: MaintenanceIntake, text: string): Promise<string> {
+    const ref = m.requestId.replace(/-/g, "").slice(0, 6).toUpperCase();
+    const r = await (this.opts.ownerNotifier ?? NO_OWNER_NOTIFIER)
+      .notify({ kind: "maintenance_visit_clash", caseId: m.requestId, text: `Tenant can't do the booked visit for job ${ref} (${m.visit?.when ?? ""}): "${text.slice(0, 300)}". Please agree a new time with them and the maintenance person.` })
+      .catch(() => ({ sent: false as const, reason: "notify failed" }));
+    const es = m.language === "es";
+    if (!r.sent) {
+      return es
+        ? `Gracias. El propietario se pondrá en contacto contigo para cambiar la hora (ref ${ref}).`
+        : `Thanks. The landlord will be in touch to change the time (ref ${ref}).`;
+    }
+    return es
+      ? `Gracias, he avisado al propietario de que esa hora no te viene bien (ref ${ref}). Acordará una nueva contigo.`
+      : `Thanks, I've told the landlord that time doesn't work for you (ref ${ref}). They'll arrange a new one with you.`;
   }
 
   /** Drop a stale request that never finished collecting, or a logged one long past follow-ups. */

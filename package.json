@@ -27,13 +27,17 @@
     "check": "npm run lint && npm run typecheck && npm test && npm run test:prototype",
     "build:preview": "APP_ENV=preview NEXT_DIST_DIR=.next-preview NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= next build",
     "test:preview": "playwright test --config playwright.preview.config.ts --trace off",
-    "db:check-marker": "tsx scripts/check-schema-marker.ts",
     "sms:test-line": "tsx --env-file=.env.sms scripts/sms-test-line.ts",
     "agents:try": "tsx --env-file-if-exists=.env.sms scripts/agent-playground.ts",
+    "agents:setup": "tsx --env-file-if-exists=.env.sms scripts/agents-setup.ts",
     "lease:extract": "tsx --env-file-if-exists=.env.sms scripts/lease-extract.ts",
     "lease:rules": "tsx --env-file-if-exists=.env.sms scripts/lease-rules.ts",
+    "lease:worker": "tsx --env-file-if-exists=.env.sms scripts/lease-worker.ts",
     "legal:cases": "tsx --env-file-if-exists=.env.sms scripts/legal-cases.ts",
-    "agents:eval:maintenance": "tsx --env-file-if-exists=.env.sms scripts/maintenance-eval.ts"
+    "agents:eval:maintenance": "tsx --env-file-if-exists=.env.sms scripts/maintenance-eval.ts",
+    "contacts:maintenance": "tsx --env-file-if-exists=.env.sms scripts/maintenance-contacts.ts",
+    "db:check-migrations": "tsx scripts/check-migrations.ts",
+    "db:check-upgrade": "tsx scripts/check-migrations.ts --runtime"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",

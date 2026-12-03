@@ -13,6 +13,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { AnthropicLlm } from "../src/intelligence/llm.js";
 import { loadPropertyContext } from "../src/intelligence/property-context.js";
+import { emergencyNumberFor } from "../src/intelligence/safety-screen.js";
 import { TestLineResponder } from "../src/intelligence/test-line-responder.js";
 import { SCENARIOS, grade, runScenario, type CheckResult } from "./lib/maintenance-eval.js";
 
@@ -33,7 +34,7 @@ async function main() {
     scenarios.map(async (sc) => {
       const responder = new TestLineResponder({ model, directorModel, property, llm });
       try {
-        const s = await runScenario(sc, responder, { llm, model: tenantModel });
+        const s = await runScenario(sc, responder, { llm, model: tenantModel }, 8, emergencyNumberFor(property.property.jurisdictionCode) ?? undefined);
         return { sc, s, checks: grade(sc, s) };
       } catch (err) {
         return { sc, s: undefined, checks: [{ scenario: sc.id, check: `ran without error (${err instanceof Error ? err.message : err})`, pass: false }] };

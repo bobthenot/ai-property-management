@@ -19,6 +19,14 @@ export interface LlmRequest {
    * Not combinable with jsonSchema (the API rejects citations with a format).
    */
   documents?: LlmDocument[];
+  /** Images (base64) shown with the newest user turn, e.g. a photo the tenant texted. */
+  images?: LlmImage[];
+}
+
+export interface LlmImage {
+  mediaType: "image/jpeg" | "image/png" | "image/gif" | "image/webp";
+  /** Base64. */
+  data: string;
 }
 
 export interface LlmDocument {
@@ -65,6 +73,19 @@ export class AnthropicLlm implements LlmClient {
 
     if (req.documents?.length && req.jsonSchema) throw new Error("documents and jsonSchema cannot be combined");
     const messages: Anthropic.Messages.MessageParam[] = req.messages.map((m) => ({ role: m.role, content: m.content }));
+    if (req.images?.length) {
+      const last = messages.map((m) => m.role).lastIndexOf("user");
+      const turn = messages[last];
+      if (turn && typeof turn.content === "string") {
+        turn.content = [
+          ...req.images.map((img): Anthropic.Messages.ImageBlockParam => ({
+            type: "image",
+            source: { type: "base64", media_type: img.mediaType, data: img.data },
+          })),
+          { type: "text", text: turn.content || "(photo only)" },
+        ];
+      }
+    }
     if (req.documents?.length) {
       const firstUser = messages.findIndex((m) => m.role === "user");
       const docs: Anthropic.Messages.DocumentBlockParam[] = req.documents.map((d, i, all) => ({

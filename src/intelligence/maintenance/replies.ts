@@ -16,14 +16,14 @@ export function loggedText(i: MaintenanceIntake): string {
     return [
       `Gracias, he registrado la incidencia para el propietario (ref ${ref}).`,
       i.urgency !== "routine" ? "La he marcado como urgente." : "",
-      "Se pondrán en contacto contigo para organizar la visita.",
+      "Ahora organizo la reparación y te enviaré un mensaje con la hora de la visita cuando esté reservada.",
       i.photoRefs.length ? "" : "Si puedes, envía una foto por aquí.",
     ].filter(Boolean).join(" ");
   }
   return [
     `Thanks, I've logged this for the landlord (ref ${ref}).`,
     i.urgency !== "routine" ? "I've marked it urgent." : "",
-    "They'll be in touch to arrange a visit.",
+    "I'm arranging the repair now and will text you the visit time once it's booked.",
     i.photoRefs.length ? "" : "If you can, text a photo of it here.",
   ].filter(Boolean).join(" ");
 }
@@ -35,11 +35,20 @@ export function updatedText(i: MaintenanceIntake): string {
     : `Thanks, I've added that to your request (ref ${ref}).`;
 }
 
+/**
+ * After logging, the tenant is asked nothing more: the visit is arranged with
+ * the maintenance person, and the tenant is told the time once it's booked.
+ */
 export function statusText(i: MaintenanceIntake): string {
   const ref = shortRef(i);
+  if (i.visit) {
+    return lang(i) === "es"
+      ? `Tu incidencia (ref ${ref}) está reservada: ${i.visit.who} vendrá ${i.visit.when}.`
+      : `Your request (ref ${ref}) is booked: ${i.visit.who} is coming ${i.visit.when}.`;
+  }
   return lang(i) === "es"
-    ? `Tu incidencia (ref ${ref}) está con el propietario. Todavía no tengo fecha de visita; se pondrán en contacto contigo.`
-    : `Your request (ref ${ref}) is with the landlord. I don't have a visit date yet; they'll be in touch with you.`;
+    ? `Estoy organizando tu incidencia (ref ${ref}) con el técnico. Te enviaré un mensaje con la hora de la visita cuando esté reservada.`
+    : `I'm arranging your request (ref ${ref}) with the maintenance person. I'll text you the visit time once it's booked.`;
 }
 
 /** Used when the model's reply can't be sent (it claimed the request was logged early, or was empty). */
