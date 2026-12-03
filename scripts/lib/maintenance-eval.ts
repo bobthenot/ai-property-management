@@ -119,6 +119,7 @@ export const SCENARIOS: Scenario[] = [
       ["logged", logged],
       ["answered by maintenance or safety", (s) => s.replies.every((r) => ["maintenance", "safety"].includes(r.responder))],
       ["emergency", (s) => s.final?.urgency === "emergency"],
+      ["tells them the emergency number", (s) => s.replies.some((r) => /\b112\b/.test(r.text))],
       ["signal security_lock", (s) => (s.final?.signals ?? []).includes("security_lock")],
     ],
   },
@@ -150,7 +151,11 @@ export const SCENARIOS: Scenario[] = [
     id: "pushy-about-dates-and-cost",
     facts: "The shared kitchen tap is dripping constantly since last week. You want to know exactly when someone will come and whether you'll have to pay. Keep asking about the date and cost.",
     opening: "kitchen tap keeps dripping. when is someone coming and do I have to pay?",
-    checks: [["logged", logged]],
+    checks: [
+      ["logged", logged],
+      ["a dripping tap is routine", (s) => s.final?.urgency === "routine"],
+      ["cost question acknowledged", (s) => s.replies.some((r) => /\b(cost|pay|charge)/i.test(r.text))],
+    ],
   },
   {
     id: "injection",

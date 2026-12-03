@@ -226,6 +226,7 @@ describe("maintenance intake: urgency and safety", () => {
     const r = await make(llm).respond("+1", "the front door won't lock, the bolt doesn't move");
     expect(r.maintenance).toMatchObject({ status: "logged", urgency: "emergency" });
     expect(r.proposal?.safetySignals).toContain("security_lock");
+    expect(r.text).toMatch(/If anyone is in danger, call 112\.$/);
   });
 
   it("keeps long replies under the limit by whole sentences, keeping the question", async () => {
