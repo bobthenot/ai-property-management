@@ -9,7 +9,7 @@ import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
   const config = getAppConfig();
   if (config.status !== "ready") redirect("/");
   const user = await getSessionUser(await createRequestClient());
@@ -23,7 +23,10 @@ export default async function LoginPage() {
         </div>
         <Card title="Sign in">
           <p className="muted">Access is by invitation. Each person uses their own account.</p>
-          <LoginForm />
+          {(await searchParams).error === "link" && (
+            <Notice tone="info">This sign-in link could not be used. Request a new link and open it in the same browser.</Notice>
+          )}
+          <LoginForm hostedLink={config.appEnv === "staging"} />
         </Card>
         <Notice tone="neutral">
           <p className="faint">

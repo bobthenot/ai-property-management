@@ -32,8 +32,8 @@ Do these in the dashboard before applying migrations. None of them changes the p
   - Keep the Email provider on with 6-digit OTP and a 600-second expiry.
   - Disable anonymous sign-ins.
   - Leave phone and social providers off.
-- **Auth → Email templates → Magic link**: subject "Your Property OS sign-in code". Paste the body of `supabase/templates/magic_link.html`. It contains the code (`{{ .Token }}`) and no link, so mail scanners cannot consume it.
-- **Auth → URL configuration**: set the Site URL to the stable Vercel staging URL once it exists. Allow only that URL and `http://localhost:3000` in the redirect allowlist. Do not add wildcard preview URLs.
+- **Auth → Email templates → Magic link**: hosted staging temporarily uses the default PKCE magic-link template while custom SMTP is deferred (proposed ADR-0013 amendment). Keep local/CI OTP templates unchanged. Use the stable staging origin to request a link and open it in the same browser; a different browser lacks the PKCE verifier. A mail scanner may consume a link; request a new one if necessary.
+- **Auth → URL configuration**: set the Site URL to the stable Vercel staging URL once it exists. Allow the stable staging URL, its exact `/auth/callback` URL and `http://localhost:3000` in the redirect allowlist. Do not add wildcard preview URLs.
 - **Auth → Rate limits**: keep the defaults or lower them.
 - **Auth → SMTP**: the built-in sender only delivers to members of the Supabase organisation and is heavily rate-limited. That is enough for two founders. Configure custom SMTP before inviting anyone else.
 - **API settings → Data API**: set the exposed schemas to `public` only (remove `graphql_public`). If the dashboard offers automatic exposure or grants for new tables, turn it off. The migrations also revoke default privileges explicitly.
@@ -172,7 +172,7 @@ These settings follow the contract. This environment could not reach vercel.com 
 1. **Liveness:** `GET /api/v1/health` returns `{"status":"ok","appEnv":"staging","dataMode":"synthetic",…}` with the expected revision. This checks configuration only.
    **Readiness:** `GET /api/v1/ready` returns 200 with `auth`, `database` and `schema` all `ok`. It contacts Supabase Auth and calls the public `platform_readiness()` probe with the publishable key only, so it proves connectivity and that the expected migrations (`2026-12-03.m1`) are deployed, without touching records. `schema: mismatch` means migrations are missing or out of date; `database: unreachable` means PostgREST or Postgres is not answering.
 2. Signed out: `/workspaces` redirects to `/login`, and `GET /api/v1/workspaces` returns 401.
-3. Both founders sign in from different computers and open the same T35 record. A change by one appears for the other within about 10 seconds (polling). A stale edit shows the conflict panel.
+3. Both founders request fresh sign-in links from the stable staging URL and open each in the requesting browser. Both founders sign in from different computers and open the same T35 record. A change by one appears for the other within about 10 seconds (polling). A stale edit shows the conflict panel.
 4. A third, uninvited account (if you create one for testing) sees no workspaces, and property URLs return the not-found page.
 5. Check Vercel and Supabase logs for errors. Logs carry correlation IDs and codes only, never tokens, emails or record text.
 6. Record the commit SHA, migration versions and check results in the release notes.
