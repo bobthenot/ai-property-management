@@ -65,7 +65,7 @@ create table public.documents (
   constraint documents_object_key_key unique (object_key),
   constraint documents_original_name_check check (private.is_clean_text(original_name, 1, 255)),
   constraint documents_media_type_check check (media_type in ('application/pdf', 'text/plain', 'text/markdown')),
-  constraint documents_byte_size_check check (byte_size between 1 and 20971520),
+  constraint documents_byte_size_check check (byte_size between 1 and 10485760),
   constraint documents_sha_check check (sha256 ~ '^[0-9a-f]{64}$'),
   constraint documents_object_key_check check (object_key = workspace_id::text || '/' || property_id::text || '/' || id::text || '/original'),
   constraint documents_source_kind_check check (source_kind in ('upload')),
@@ -598,7 +598,7 @@ create policy property_documents_command_owner_select on storage.objects
 -- document of their workspace (the app hands out short-lived signed URLs).
 ------------------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('property-documents', 'property-documents', false, 20971520,
+values ('property-documents', 'property-documents', false, 10485760,
   array['application/pdf', 'text/plain', 'text/markdown'])
 on conflict (id) do nothing;
 
