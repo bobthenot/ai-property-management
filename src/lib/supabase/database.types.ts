@@ -499,6 +499,66 @@ isOneToOne: false
       referencedColumns: ["workspace_id","id"]
     }
                   ]
+                },"maintenance_contact_methods": {
+                  Row: {
+                    "address": string,"availability": string,"contact_id": string,"created_at": string,"created_by": string | null,"id": string,"label": string | null,"method": string,"rank": number,"status": string,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "address": string,"availability"?: string,"contact_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"label"?: string | null,"method": string,"rank": number,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "address"?: string,"availability"?: string,"contact_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"label"?: string | null,"method"?: string,"rank"?: number,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "maintenance_contact_methods_contact_fkey"
+      columns: ["workspace_id","contact_id"]
+isOneToOne: false
+      referencedRelation: "maintenance_contacts"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"maintenance_contact_services": {
+                  Row: {
+                    "category": string,"contact_id": string,"created_at": string,"created_by": string | null,"id": string,"notes": string | null,"priority": number,"status": string,"updated_at": string,"updated_by": string | null,"urgencies": (string)[],"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category": string,"contact_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"notes"?: string | null,"priority"?: number,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"urgencies"?: (string)[],"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "category"?: string,"contact_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"notes"?: string | null,"priority"?: number,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"urgencies"?: (string)[],"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "maintenance_contact_services_contact_fkey"
+      columns: ["workspace_id","contact_id"]
+isOneToOne: false
+      referencedRelation: "maintenance_contacts"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"maintenance_contacts": {
+                  Row: {
+                    "all_properties": boolean,"created_at": string,"created_by": string | null,"id": string,"notes": string | null,"party_id": string,"status": string,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "all_properties"?: boolean,"created_at"?: string,"created_by"?: string | null,"id"?: string,"notes"?: string | null,"party_id": string,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "all_properties"?: boolean,"created_at"?: string,"created_by"?: string | null,"id"?: string,"notes"?: string | null,"party_id"?: string,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "maintenance_contacts_party_fkey"
+      columns: ["workspace_id","party_id"]
+isOneToOne: false
+      referencedRelation: "parties"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
                 },"maintenance_proposals": {
                   Row: {
                     "created_at": string,"id": string,"property_id": string,"proposal": NonNullable<Json>,"proposal_version": number,"request_id": string,"workspace_id": string
