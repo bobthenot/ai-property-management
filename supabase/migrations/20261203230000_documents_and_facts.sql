@@ -579,8 +579,10 @@ begin
   end loop;
 end
 $$;
-grant execute on function private.fact_value_type(text, text) to property_os_command_owner, authenticated;
-grant execute on function private.fact_value_ok(text, text, jsonb) to property_os_command_owner, authenticated;
+revoke all on function private.fact_value_type(text, text) from public, anon, authenticated, service_role;
+revoke all on function private.fact_value_ok(text, text, jsonb) from public, anon, authenticated, service_role;
+grant execute on function private.fact_value_type(text, text) to property_os_command_owner;
+grant execute on function private.fact_value_ok(text, text, jsonb) to property_os_command_owner;
 grant execute on function private.documents_identity_immutable() to property_os_command_owner;
 grant execute on function private.fact_proposals_status_only() to property_os_command_owner;
 grant execute on function private.verified_facts_status_only() to property_os_command_owner;
@@ -631,6 +633,10 @@ as $$
        and d.ingestion_state = 'ready'
        and d.workspace_id = any (private.my_workspace_ids()))
 $$;
+grant create on schema private to property_os_command_owner;
+alter function private.can_upload_document_object(text) owner to property_os_command_owner;
+alter function private.can_read_document_object(text) owner to property_os_command_owner;
+revoke create on schema private from property_os_command_owner;
 revoke all on function private.can_upload_document_object(text) from public, anon, authenticated, service_role;
 revoke all on function private.can_read_document_object(text) from public, anon, authenticated, service_role;
 grant execute on function private.can_upload_document_object(text) to authenticated;
