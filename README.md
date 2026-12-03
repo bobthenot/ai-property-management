@@ -1,5 +1,7 @@
 # Property OS
 
+> **Proposed next milestone (2 December 2026):** [Digital Property MVP](docs/digital-property-mvp.md) — first build the owner workspace, documents, evidence and verified facts. [Local synthetic prototype](prototype/digital-property/README.md) and [channel PR reconciliation](docs/channels/reconciliation.md). Production gates and founder approval remain unchanged.
+
 Software that helps individual landlords in NSW, Australia run their rental properties with less work and fewer missed obligations. Owners stay responsible and in control. Property OS is software, not a property manager. (Working name.)
 
 > **Status (1 December 2026):** design and customer discovery. There is no production code, no pilot and no customers. Next: build the MVP and run the first pilot with NSW owners in Sydney (see [docs/plan.md](docs/plan.md)).

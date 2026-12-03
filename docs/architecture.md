@@ -1,5 +1,7 @@
 # Architecture
 
+> Proposed next milestone: [Digital Property MVP](digital-property-mvp.md) and [ADR-0009](decisions/ADR-0009-digital-property-foundation.md). Channels depend on shared identity, property authority, durable evidence and a common executor; [ADR-0010](decisions/ADR-0010-open-source-voice-adaptive-deployment.md) proposes open-source voice and bounded deployment intelligence. No change to production gates pending approval.
+
 ## 1. Core invariant
 
 **The model interprets; software validates; the owner or a reviewed mandate permits; a narrow executor acts; the record proves what happened.** A model output is never an approval, a legal determination or a financial figure. A human approval cannot authorise something the policy prohibits.
