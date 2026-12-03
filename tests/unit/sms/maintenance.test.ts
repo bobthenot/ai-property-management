@@ -1,0 +1,249 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { maintenanceProposalV1 } from "../../../src/integrations/contracts/maintenance-proposal.js";
+import { DIRECTOR_PROMPT } from "../../../src/intelligence/director.js";
+import type { LlmClient, LlmRequest, LlmResult } from "../../../src/intelligence/llm.js";
+import {
+  MAINTENANCE_PROMPT,
+  indexPlaces,
+  mergeIntake,
+  missingRequired,
+  newIntake,
+  urgencyFromText,
+} from "../../../src/intelligence/maintenance/index.js";
+import type { PropertyContextV1 } from "../../../src/intelligence/property-context.js";
+import { TestLineResponder } from "../../../src/intelligence/test-line-responder.js";
+
+const property = JSON.parse(
+  readFileSync(new URL("../../fixtures/integrations/property-context.co-living.v1.json", import.meta.url), "utf8"),
+) as PropertyContextV1;
+const BATHROOM_A = "00000000-0000-4000-8000-0000000000a3";
+const KITCHEN = "00000000-0000-4000-8000-0000000000a4";
+const FRIDGE = "00000000-0000-4000-8000-0000000000d1";
+
+const BLANK = {
+  reply: "",
+  turn_kind: "details",
+  language: "en",
+  summary: "",
+  category: "other",
+  space_ids: [] as string[],
+  asset_ids: [] as string[],
+  location_text: "",
+  since: "",
+  worsening: "unknown",
+  entry_permission: "unknown",
+  pets: "",
+  preferred_times: "",
+  suggested_urgency: "routine",
+};
+type Out = Partial<typeof BLANK>;
+
+/** Director sends everything to maintenance; the maintenance model answers from a script, one entry per call. */
+class ScriptedLlm implements LlmClient {
+  calls: LlmRequest[] = [];
+  constructor(private readonly script: (Out | "refuse")[]) {}
+  async complete(req: LlmRequest): Promise<LlmResult> {
+    this.calls.push(req);
+    if (req.system === DIRECTOR_PROMPT) {
+      return { refused: false, text: JSON.stringify({ agent: "maintenance", hazard: "none", lease_topic: "other", confidence: 0.9, summary: "s" }) };
+    }
+    if (req.system.startsWith(MAINTENANCE_PROMPT.slice(0, 60))) {
+      const next = this.script.shift() ?? {};
+      if (next === "refuse") return { refused: true };
+      return { refused: false, text: JSON.stringify({ ...BLANK, ...next }) };
+    }
+    throw new Error("unexpected prompt");
+  }
+  maintenanceSystems() {
+    return this.calls.filter((c) => c.system.startsWith(MAINTENANCE_PROMPT.slice(0, 60))).map((c) => c.system);
+  }
+}
+
+const make = (llm: LlmClient) => new TestLineResponder({ model: "m", directorModel: "d", property, llm });
+const LEAK = { summary: "Slow leak under the basin in the private bathroom", category: "plumbing", space_ids: [BATHROOM_A] };
+
+describe("maintenance intake: code decides when a request is complete", () => {
+  it("asks for entry permission in a private room before logging", async () => {
+    const llm = new ScriptedLlm([
+      { ...LEAK, reply: "Sorry to hear that. Can someone go in while you're out? Any pets?" },
+      { ...LEAK, entry_permission: "yes", pets: "a cat" },
+    ]);
+    const bot = make(llm);
+    const first = await bot.respond("+1", "the sink in my bathroom is leaking");
+    expect(first.proposal).toBeUndefined();
+    expect(first.maintenance?.status).toBe("collecting");
+    expect(first.text).toContain("go in");
+
+    const second = await bot.respond("+1", "yes that's fine, we have a cat");
+    expect(second.responder).toBe("maintenance");
+    expect(second.maintenance?.status).toBe("logged");
+    expect(second.text).toMatch(/^Thanks, I've logged this for the landlord \(ref [0-9A-F]{6}\)\./);
+    expect(maintenanceProposalV1.safeParse(second.proposal).success).toBe(true);
+    expect(second.proposal).toMatchObject({ category: "plumbing", reportedSpaceIds: [BATHROOM_A], responsibility: "not_assessed" });
+    expect(second.proposal?.safetySignals).toContain("water_leak");
+    expect(second.maintenance).toMatchObject({ entryPermission: "yes", pets: "a cat", urgency: "urgent" });
+  });
+
+  it("logs a shared-kitchen problem without asking to enter", async () => {
+    const llm = new ScriptedLlm([{ summary: "Fridge in the shared kitchen not cooling", category: "appliance", space_ids: [KITCHEN], asset_ids: [FRIDGE] }]);
+    const r = await make(llm).respond("+1", "the fridge in the kitchen isn't cold");
+    expect(r.maintenance?.status).toBe("logged");
+    expect(r.proposal).toMatchObject({ reportedSpaceIds: [KITCHEN], reportedAssetIds: [FRIDGE] });
+    expect(r.maintenance?.signals).toContain("fridge_not_cooling");
+  });
+
+  it("needs visit times when entry is refused", () => {
+    const places = indexPlaces(property);
+    const { intake } = mergeIntake(newIntake(), { summary: "leak", space_ids: [BATHROOM_A], entry_permission: "no" }, places);
+    expect(missingRequired(intake, places)).toEqual(["times"]);
+    const done = mergeIntake(intake, { preferred_times: "weekday mornings" }, places).intake;
+    expect(missingRequired(done, places)).toEqual([]);
+  });
+
+  it("never sends a reply that claims the request is logged before it is", async () => {
+    const llm = new ScriptedLlm([{ ...LEAK, reply: "All logged! Someone will come tomorrow." }]);
+    const r = await make(llm).respond("+1", "bathroom sink leaking");
+    expect(r.maintenance?.status).toBe("collecting");
+    expect(r.text).toBe("Can someone go in if you're not home? Any pets?");
+  });
+
+  it("keeps only real ids, in the right list", () => {
+    const places = indexPlaces(property);
+    const { intake } = mergeIntake(newIntake(), { summary: "x", space_ids: [FRIDGE, "made-up", KITCHEN], asset_ids: [KITCHEN, FRIDGE] }, places);
+    expect(intake.spaceIds).toEqual([KITCHEN]);
+    expect(intake.assetIds).toEqual([FRIDGE]);
+  });
+
+  it("never lets an unknown erase something already known", () => {
+    const places = indexPlaces(property);
+    const a = mergeIntake(newIntake(), { summary: "leak", since: "Monday", entry_permission: "yes", category: "plumbing" }, places).intake;
+    const b = mergeIntake(a, { summary: "", since: "", entry_permission: "unknown", category: "other" }, places).intake;
+    expect(b).toMatchObject({ summary: "leak", since: "Monday", entryPermission: "yes", category: "plumbing" });
+  });
+
+  it("shows the model what is known and what is still needed", async () => {
+    const llm = new ScriptedLlm([{ ...LEAK, since: "Monday" }, {}]);
+    const bot = make(llm);
+    await bot.respond("+1", "bathroom sink leaking since monday");
+    await bot.respond("+1", "hmm");
+    const sys = llm.maintenanceSystems()[1] ?? "";
+    expect(sys).toContain("since: Monday");
+    expect(sys).toContain("STILL NEEDED: whether someone may go in");
+    expect(sys).toContain("Is it plugged in");
+  });
+});
+
+describe("maintenance intake: photos", () => {
+  it("attaches a texted photo as evidence without leaking its URL", async () => {
+    const llm = new ScriptedLlm([{ ...LEAK }, { ...LEAK, entry_permission: "yes" }]);
+    const bot = make(llm);
+    await bot.respond("+1", "bathroom sink leaking");
+    const r = await bot.respond("+1", "yes you can go in", [{ url: "https://media.example/secret-123.jpg", contentType: "image/jpeg" }]);
+    expect(r.proposal?.evidenceRefs).toHaveLength(1);
+    expect(r.proposal?.evidenceRefs[0]).toMatch(/^evidence:sms_media\/[0-9a-f]{32}$/);
+    expect(JSON.stringify(r.proposal)).not.toContain("media.example");
+    expect(r.text).not.toContain("text a photo");
+    expect(llm.calls.at(-1)?.messages.at(-1)?.content).toContain("[Tenant sent 1 photo]");
+  });
+});
+
+describe("maintenance intake: after the request is logged", () => {
+  const logged = () => new ScriptedLlm([{ summary: "Fridge not cooling", category: "appliance", space_ids: [KITCHEN], asset_ids: [FRIDGE] }]);
+
+  it("answers 'any update?' from code, with no new proposal", async () => {
+    const llm = logged();
+    const bot = make(llm);
+    const first = await bot.respond("+1", "fridge in the kitchen is broken");
+    (llm as unknown as { script: Out[] }).script.push({ turn_kind: "status_question", reply: "It's booked for Friday!" });
+    const r = await bot.respond("+1", "any update?");
+    expect(r.proposal).toBeUndefined();
+    expect(r.text).toContain(`ref ${first.maintenance!.requestId.replace(/-/g, "").slice(0, 6).toUpperCase()}`);
+    expect(r.text).not.toContain("Friday");
+  });
+
+  it("revises the same request when the tenant adds details", async () => {
+    const llm = logged();
+    const bot = make(llm);
+    const first = await bot.respond("+1", "fridge in the kitchen is broken");
+    (llm as unknown as { script: Out[] }).script.push({ summary: "Fridge not cooling", category: "appliance", space_ids: [KITCHEN], asset_ids: [FRIDGE], since: "Sunday night" });
+    const r = await bot.respond("+1", "it started sunday night");
+    expect(r.text).toMatch(/^Thanks, I've added that to your request/);
+    expect(r.proposal?.correlationId).toBe(first.proposal?.correlationId);
+    expect(r.proposal?.idempotencyKey).not.toBe(first.proposal?.idempotencyKey);
+    expect(r.maintenance?.version).toBe(2);
+  });
+
+  it("starts a new request for a different problem", async () => {
+    const llm = logged();
+    const bot = make(llm);
+    const first = await bot.respond("+1", "fridge in the kitchen is broken");
+    (llm as unknown as { script: Out[] }).script.push({ turn_kind: "new_problem", ...LEAK, reply: "Can someone go in? Any pets?" });
+    const r = await bot.respond("+1", "also my bathroom sink is leaking");
+    expect(r.maintenance?.requestId).not.toBe(first.maintenance?.requestId);
+    expect(r.maintenance?.status).toBe("collecting");
+    expect(r.maintenance?.signals).not.toContain("fridge_not_cooling");
+  });
+});
+
+describe("maintenance intake: urgency and safety", () => {
+  it("marks an open repair emergency when the hazard screen fires, and keeps the safety reply", async () => {
+    const llm = new ScriptedLlm([{ ...LEAK }]);
+    const bot = make(llm);
+    await bot.respond("+1", "bathroom sink leaking");
+    const r = await bot.respond("+1", "now there's water everywhere");
+    expect(r.responder).toBe("safety");
+    // The safety desk's per-hazard reply goes out, and follow-ups stay with it while the incident is open.
+    expect(r.text).toMatch(/call 112/);
+    expect(r.maintenance).toMatchObject({ urgency: "emergency" });
+    expect(r.maintenance?.signals).toContain("flooding");
+  });
+
+  it("never copies a personal-crisis signal onto a repair", async () => {
+    const llm = new ScriptedLlm([{ ...LEAK }, {}]);
+    const bot = make(llm);
+    await bot.respond("+1", "bathroom sink leaking");
+    const next = await bot.respond("+1", "i want to kill myself");
+    expect(next.responder).toBe("safety");
+    expect(next.maintenance?.signals.join(",")).not.toMatch(/self_harm|violence/);
+    expect(next.maintenance?.urgency).not.toBe("emergency");
+  });
+
+  it("lets the model raise urgency but never lower the rules table", async () => {
+    const llm = new ScriptedLlm([{ summary: "No hot water", category: "plumbing", space_ids: [KITCHEN], suggested_urgency: "routine" }]);
+    const r = await make(llm).respond("+1", "there's no hot water in the kitchen");
+    expect(r.maintenance?.urgency).toBe("urgent");
+    expect(r.text).toContain("marked it urgent");
+  });
+
+  it.each([
+    ["there's no hot water", "urgent", "no_hot_water"],
+    ["the front door won't lock", "emergency", "security_lock"],
+    ["I'm locked out", "emergency", "security_lock"],
+    ["no power in the whole flat", "emergency", "no_power"],
+    ["the toilet is blocked", "urgent", "toilet_unusable"],
+    ["sin agua caliente desde ayer", "urgent", "no_hot_water"],
+    ["la nevera no enfría", "urgent", "fridge_not_cooling"],
+    ["the tap is dripping a bit", "routine", undefined],
+    ["a cupboard door is loose", "routine", undefined],
+  ])("rules table: %s", (text, urgency, signal) => {
+    const r = urgencyFromText([text]);
+    expect(r.urgency).toBe(urgency);
+    if (signal) expect(r.signals).toContain(signal);
+    else expect(r.signals).toEqual([]);
+  });
+});
+
+describe("maintenance intake: language and failures", () => {
+  it("confirms in Spanish when the tenant writes in Spanish", async () => {
+    const llm = new ScriptedLlm([{ language: "es", summary: "Fridge not cooling", category: "appliance", space_ids: [KITCHEN], asset_ids: [FRIDGE] }]);
+    const r = await make(llm).respond("+1", "la nevera de la cocina no funciona");
+    expect(r.text).toMatch(/^Gracias, he registrado la incidencia/);
+  });
+
+  it("falls back safely when the model refuses", async () => {
+    const r = await make(new ScriptedLlm(["refuse"])).respond("+1", "bathroom sink leaking");
+    expect(r.text).toBe("Sorry, I can't help with that by text. The landlord will follow up.");
+    expect(r.proposal).toBeUndefined();
+  });
+});
