@@ -16,7 +16,7 @@ import { parseTelnyxEvent, verifyTelnyxSignature } from "../src/integrations/sms
 import { SupabaseLegalCaseStore } from "../src/intelligence/legal/supabase-case-store.js";
 import { SmsOwnerNotifier } from "../src/intelligence/owner-notifier.js";
 import { SupabaseSafetyIncidentStore } from "../src/intelligence/safety/supabase-incident-store.js";
-import { SupabaseConversationStore, SupabaseMaintenanceRecords, loadLeaseRulesFromDb } from "../src/intelligence/supabase-stores.js";
+import { SupabaseConversationStore, SupabaseMaintenanceRecords, loadLeaseRulesFromDb, loadLeaseSectionsFromDb } from "../src/intelligence/supabase-stores.js";
 import { TestLineResponder } from "../src/intelligence/test-line-responder.js";
 import { startAgentRuntime } from "./lib/agent-runtime.js";
 
@@ -55,6 +55,7 @@ const adapter = new SmsAdapter(provider, store, {
   allowedRecipients: allowed,
 });
 const leaseRules = await loadLeaseRulesFromDb(db, propertyId);
+const leaseSections = await loadLeaseSectionsFromDb(db, propertyId);
 
 // Owner alerts for legal and accommodation cases. Same gates as every text:
 // live sends on, and the owner's (and backup's) number on SMS_ALLOWED_NUMBERS.
@@ -75,6 +76,7 @@ const responder = new TestLineResponder({
   directorModel: env("DIRECTOR_MODEL", "claude-haiku-5-5"),
   property,
   ...(leaseRules ? { leaseRules } : {}),
+  ...(leaseSections ? { leaseSections } : {}),
   // Safety alerts go through ownerNotifier (gated by SMS_LIVE_SENDS and the allowlist).
   safety: { contacts: safetyContacts, policy: safetyPolicy, store: new SupabaseSafetyIncidentStore(db, propertyId) },
   legalCases: new SupabaseLegalCaseStore(db, propertyId),

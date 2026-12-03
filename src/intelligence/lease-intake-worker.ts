@@ -2,14 +2,16 @@ import { createHash } from "node:crypto";
 
 import { call, type AgentClient } from "../integrations/supabase/agent-db.js";
 import { extractLeaseRules } from "./lease-rules.js";
+import { extractLeaseSections } from "./lease-sections.js";
 import { extractLeaseTerms } from "./lease-terms.js";
 import type { LlmClient, LlmDocument } from "./llm.js";
 
 /**
  * The lease intake worker: takes the oldest queued extraction (an owner
  * uploaded a lease in the web app), reads the file from the private
- * lease-documents bucket, checks it is the file that was uploaded, extracts
- * its key terms and its rules, and saves both through agent commands.
+ * property-documents bucket, checks it is the file that was uploaded (M3
+ * finalise), extracts its key terms, its sections and its rules, and saves
+ * them through agent commands.
  *
  * It runs in the agent runtime (npm run lease:worker), never in the web app:
  * it needs the model key and the Supabase secret key.
@@ -26,7 +28,7 @@ interface Claimed {
 
 export type WorkerOutcome =
   | { status: "idle" }
-  | { status: "succeeded"; runId: string; terms: number; found: number; rules: number; warnings: string[] }
+  | { status: "succeeded"; runId: string; terms: number; found: number; rules: number; sections: number; warnings: string[] }
   | { status: "failed"; runId: string; errorCode: string; message: string };
 
 class RunError extends Error {
@@ -70,9 +72,10 @@ export async function processNextLeaseExtraction(opts: {
         ? { title: lease.title, kind: "pdf", data: bytes.toString("base64") }
         : { title: lease.title, kind: "text", data: bytes.toString("utf8") };
 
-    let terms, rules;
+    let terms, rules, sections;
     try {
       terms = await extractLeaseTerms(llm, model, doc, { currency: claimed.property.currency, now: opts.now?.() });
+      sections = await extractLeaseSections(llm, model, doc);
       rules = await extractLeaseRules(llm, model, doc, { propertyId: claimed.property.id, sourceSha256: sha, now: opts.now?.() });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -82,7 +85,8 @@ export async function processNextLeaseExtraction(opts: {
     const warnings: string[] = [];
     if (terms.truncated) warnings.push("The key terms answer was cut off; some terms may be missing.");
     for (const g of rules.truncatedGroups) warnings.push(`The rules pass for ${g.join(", ")} ran out of room; some of those rules may be missing.`);
-    const skipped = terms.skipped.length + rules.skipped.length;
+    if (sections.truncated) warnings.push("The sections answer was cut off; later sections of the lease may be missing.");
+    const skipped = terms.skipped.length + rules.skipped.length + sections.skipped.length;
     if (skipped) warnings.push(`${skipped} line(s) of the model's answer had no citation or a bad format and were left out.`);
 
     const ruleSetId = await call(db, "agent_save_lease_rules", {
@@ -96,6 +100,7 @@ export async function processNextLeaseExtraction(opts: {
       p_rule_set_id: ruleSetId as string,
       p_extracted_by: terms.result.extractedBy,
       p_terms: terms.result.terms,
+      p_sections: sections.sections,
       p_warnings: warnings,
     });
     return {
@@ -104,6 +109,7 @@ export async function processNextLeaseExtraction(opts: {
       terms: terms.result.terms.length,
       found: terms.result.terms.filter((t) => t.status === "found").length,
       rules: rules.result.rules.length,
+      sections: sections.sections.length,
       warnings,
     };
   } catch (err) {

@@ -15,13 +15,14 @@
  */
 import { createInterface } from "node:readline/promises";
 import type { OwnerNotifier } from "../src/intelligence/owner-notifier.js";
-import { loadLeaseRulesFromDb } from "../src/intelligence/supabase-stores.js";
+import { loadLeaseRulesFromDb, loadLeaseSectionsFromDb } from "../src/intelligence/supabase-stores.js";
 import { startAgentRuntime } from "./lib/agent-runtime.js";
 import { TestLineResponder, type ResponderResult } from "../src/intelligence/test-line-responder.js";
 
 const runtime = await startAgentRuntime();
 const property = runtime.property.context;
 const leaseRules = await loadLeaseRulesFromDb(runtime.db, runtime.propertyId);
+const leaseSections = await loadLeaseSectionsFromDb(runtime.db, runtime.propertyId);
 // Owner alerts are printed, never sent.
 const ownerNotifier: OwnerNotifier = {
   notify: async (a) => {
@@ -34,6 +35,7 @@ const responder = new TestLineResponder({
   directorModel: process.env.DIRECTOR_MODEL ?? "claude-haiku-5-5",
   property,
   ...(leaseRules ? { leaseRules } : {}),
+  ...(leaseSections ? { leaseSections } : {}),
   ownerNotifier,
 });
 const FROM = "+10000000000"; // one fake tenant; the conversation carries over between messages

@@ -395,6 +395,38 @@ isOneToOne: false
       referencedColumns: ["workspace_id","property_id","id"]
     }
                   ]
+                },"lease_sections": {
+                  Row: {
+                    "body": string,"clause": string | null,"created_at": string,"document_id": string,"extraction_run_id": string,"heading": string,"id": string,"lease_version_id": string,"locators": (string)[],"property_id": string,"section_key": string,"source_hash": string,"topics": (string)[],"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"clause"?: string | null,"created_at"?: string,"document_id": string,"extraction_run_id": string,"heading": string,"id"?: string,"lease_version_id": string,"locators": (string)[],"property_id": string,"section_key": string,"source_hash": string,"topics": (string)[],"workspace_id": string
+                  }
+                  Update: {
+                    "body"?: string,"clause"?: string | null,"created_at"?: string,"document_id"?: string,"extraction_run_id"?: string,"heading"?: string,"id"?: string,"lease_version_id"?: string,"locators"?: (string)[],"property_id"?: string,"section_key"?: string,"source_hash"?: string,"topics"?: (string)[],"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "lease_sections_document_fkey"
+      columns: ["workspace_id","property_id","document_id"]
+isOneToOne: false
+      referencedRelation: "documents"
+      referencedColumns: ["workspace_id","property_id","id"]
+    },{
+      foreignKeyName: "lease_sections_lease_fkey"
+      columns: ["workspace_id","property_id","lease_version_id"]
+isOneToOne: false
+      referencedRelation: "lease_versions"
+      referencedColumns: ["workspace_id","property_id","id"]
+    },{
+      foreignKeyName: "lease_sections_run_fkey"
+      columns: ["workspace_id","property_id","extraction_run_id"]
+isOneToOne: false
+      referencedRelation: "extraction_runs"
+      referencedColumns: ["workspace_id","property_id","id"]
+    }
+                  ]
                 },"lease_versions": {
                   Row: {
                     "created_at": string,"created_by": string | null,"effective_from": string | null,"effective_to": string | null,"id": string,"property_id": string,"source_byte_size": number | null,"source_document_id": string | null,"source_media_type": string | null,"source_object_key": string | null,"source_sha256": string,"status": string,"tenancy_id": string,"title": string,"updated_at": string,"updated_by": string | null,"version": number,"version_no": number,"workspace_id": string
@@ -1010,7 +1042,7 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "agent_finish_lease_extraction":
-{ Args: { "p_extracted_by": Json,"p_rule_set_id": string,"p_run_id": string,"p_terms": Json,"p_warnings"?: Json }; Returns: {
+{ Args: { "p_extracted_by": Json,"p_rule_set_id": string,"p_run_id": string,"p_sections"?: Json,"p_terms": Json,"p_warnings"?: Json }; Returns: {
               "attempts": number,
 "created_at": string,
 "document_id": string,
@@ -1046,6 +1078,9 @@ isOneToOne: false
                            },
 "agent_lease_rules":
 { Args: { "p_property_id": string }; Returns: Json
+                           },
+"agent_lease_sections":
+{ Args: { "p_property_id": string,"p_topic"?: string }; Returns: Json
                            },
 "agent_lease_terms":
 { Args: { "p_property_id": string }; Returns: Json

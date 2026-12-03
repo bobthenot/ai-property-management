@@ -52,6 +52,18 @@ function fakeLlm(rent = "2400.00"): LlmClient {
           ],
         };
       }
+      if (req.system.startsWith("You split a residential lease into its sections")) {
+        return {
+          refused: false,
+          text: "",
+          segments: [
+            { text: "SECTION | none | Rent | rent_and_payments, deposit | ", evidence: [] },
+            { text: "Rent and late fees.", evidence: cite("Rent: $2,400 per month, due on the first day of each month.") },
+            { text: " ", evidence: cite("If rent is not received by the 5th day, a late charge of $75 applies.") },
+            { text: "\n", evidence: [] },
+          ],
+        };
+      }
       const segments: Segment[] = req.system.includes("rent_and_payments")
         ? [{ text: "RULE | rent_and_payments | none | info | ", evidence: [] }, { text: "Rent is $2,400 a month.", evidence: cite("Rent: $2,400 per month") }]
         : [];
@@ -137,7 +149,13 @@ describe("lease upload (M3 document lifecycle)", () => {
 
   it("the worker verifies the bytes, extracts, and saves proposals with evidence; nothing is verified automatically", async () => {
     const out = await processNextLeaseExtraction({ db: admin(), llm: fakeLlm(), model: "fake" });
-    expect(out).toMatchObject({ status: "succeeded", found: 10, rules: 1 });
+    expect(out).toMatchObject({ status: "succeeded", found: 10, rules: 1, sections: 1 });
+    const sections = await admin().rpc("agent_lease_sections", { p_property_id: propertyId, p_topic: "deposit" });
+    expect(sections.data).toMatchObject({ sections: [{ key: "S1", topics: ["rent_and_payments", "deposit"] }] });
+    expect((sections.data as { sections: { text: string }[] }).sections[0]?.text).toContain("a late charge of $75 applies");
+    const none = await admin().rpc("agent_lease_sections", { p_property_id: propertyId, p_topic: "pets" });
+    expect(none.data).toMatchObject({ sections: [] });
+    expect((await owner.rpc("agent_lease_sections" as never, { p_property_id: propertyId } as never)).error).toBeTruthy();
     const { data: doc } = await owner.from("documents").select("ingestion_state").eq("id", documentId).single();
     expect(doc?.ingestion_state).toBe("ready");
     const { data: proposals } = await owner

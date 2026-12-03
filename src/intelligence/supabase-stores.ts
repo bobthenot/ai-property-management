@@ -1,6 +1,7 @@
 import { call, type AgentClient } from "../integrations/supabase/agent-db.js";
 import type { MaintenanceProposalV1 } from "../integrations/contracts/maintenance-proposal.js";
 import { leaseRulesV1, type LeaseRulesV1 } from "../integrations/contracts/lease-rules.js";
+import { leaseSection, type LeaseSection } from "../integrations/contracts/lease-sections.js";
 import { buildSpaceTree } from "../modules/records/tree.js";
 import {
   toAsset,
@@ -146,4 +147,11 @@ export async function loadLeaseRulesFromDb(db: AgentClient, propertyId: string):
   if (!raw) return undefined;
   const { ruleSetId, ...rest } = raw;
   return { ...leaseRulesV1.parse(rest), ruleSetId };
+}
+
+/** The live lease's sections (all topics), or undefined when none have been extracted. */
+export async function loadLeaseSectionsFromDb(db: AgentClient, propertyId: string): Promise<LeaseSection[] | undefined> {
+  const raw = (await call(db, "agent_lease_sections", { p_property_id: propertyId })) as { sections: unknown[] } | null;
+  if (!raw) return undefined;
+  return raw.sections.map((s) => leaseSection.parse(s));
 }

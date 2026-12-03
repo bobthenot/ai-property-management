@@ -22,7 +22,7 @@ async function main() {
   for (;;) {
     const out = await processNextLeaseExtraction({ db, llm, model, worker: `lease-worker@${process.pid}` });
     if (out.status === "succeeded") {
-      console.info(`Run ${out.runId}: ${out.found} of ${out.terms} key terms found, ${out.rules} rules. Waiting for the owner's review.`);
+      console.info(`Run ${out.runId}: ${out.found} of ${out.terms} key terms found, ${out.rules} rules, ${out.sections} sections. Waiting for the owner's review.`);
       for (const w of out.warnings) console.warn(`  WARNING: ${w}`);
       continue;
     }

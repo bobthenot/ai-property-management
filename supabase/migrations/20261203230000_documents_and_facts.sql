@@ -241,6 +241,53 @@ create trigger evidence_append_only
   for each row execute function private.reject_mutation();
 
 ------------------------------------------------------------------------------
+-- lease_sections: the lease split into its own sections, each tagged with
+-- topics and holding verbatim cited text, so the SMS lease agent reads only
+-- the sections for the topic of a question. Immutable; a new extraction run
+-- writes a new set.
+------------------------------------------------------------------------------
+create table public.lease_sections (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null,
+  property_id uuid not null,
+  lease_version_id uuid not null,
+  document_id uuid not null,
+  extraction_run_id uuid not null,
+  section_key text not null,
+  clause text,
+  heading text not null,
+  topics text[] not null,
+  body text not null,
+  locators text[] not null,
+  source_hash text not null,
+  created_at timestamptz not null default now(),
+  constraint lease_sections_workspace_id_id_key unique (workspace_id, id),
+  constraint lease_sections_lease_fkey foreign key (workspace_id, property_id, lease_version_id)
+    references public.lease_versions (workspace_id, property_id, id),
+  constraint lease_sections_document_fkey foreign key (workspace_id, property_id, document_id)
+    references public.documents (workspace_id, property_id, id),
+  constraint lease_sections_run_fkey foreign key (workspace_id, property_id, extraction_run_id)
+    references public.extraction_runs (workspace_id, property_id, id),
+  constraint lease_sections_key unique (extraction_run_id, section_key),
+  constraint lease_sections_key_check check (section_key ~ '^S[0-9]{1,4}$'),
+  constraint lease_sections_clause_check check (clause is null or char_length(clause) between 1 and 60),
+  constraint lease_sections_heading_check check (char_length(heading) between 1 and 120),
+  constraint lease_sections_topics_check check (cardinality(topics) between 1 and 4 and topics <@ array[
+    'pets', 'guests_and_occupants', 'subletting_and_assignment', 'alterations_and_decor', 'parking_and_storage',
+    'noise_and_conduct', 'smoking', 'rent_and_payments', 'deposit', 'utilities_and_services',
+    'repairs_and_maintenance', 'entry_and_access', 'move_out_and_notice', 'insurance_and_liability',
+    'shared_spaces', 'other']::text[]),
+  constraint lease_sections_body_check check (char_length(body) between 1 and 20000),
+  constraint lease_sections_locators_check check (cardinality(locators) between 1 and 20),
+  constraint lease_sections_source_hash_check check (source_hash ~ '^[0-9a-f]{64}$')
+);
+create index lease_sections_topics_idx on public.lease_sections using gin (topics);
+create index lease_sections_run_idx on public.lease_sections (extraction_run_id);
+create trigger lease_sections_append_only
+  before update or delete on public.lease_sections
+  for each row execute function private.reject_mutation();
+
+------------------------------------------------------------------------------
 -- Field registry (database side). Keys and value shapes match
 -- LEASE_TERMS in src/integrations/contracts/lease-terms.ts.
 ------------------------------------------------------------------------------
@@ -517,7 +564,7 @@ declare
 begin
   foreach t in array array[
     'documents', 'document_links', 'extraction_runs', 'evidence', 'fact_proposals',
-    'fact_proposal_evidence', 'verified_facts', 'fact_review_events'
+    'fact_proposal_evidence', 'verified_facts', 'fact_review_events', 'lease_sections'
   ] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on table public.%I from public, anon, authenticated, service_role', t);
@@ -1108,7 +1155,7 @@ $$;
 -- differing one stays 'pending' naming the current fact; older pending
 -- proposals for the same field are superseded.
 create function private.agent_finish_lease_extraction(
-  p_run_id uuid, p_rule_set_id uuid, p_extracted_by jsonb, p_terms jsonb, p_warnings jsonb)
+  p_run_id uuid, p_rule_set_id uuid, p_extracted_by jsonb, p_terms jsonb, p_sections jsonb, p_warnings jsonb)
 returns public.extraction_runs
 language plpgsql
 security definer
@@ -1142,8 +1189,18 @@ begin
   if jsonb_typeof(p_terms) <> 'array' or jsonb_array_length(p_terms) > 50 then
     perform private.raise_error(422, 'invalid_field', jsonb_build_object('field', 'terms'));
   end if;
+  if jsonb_typeof(coalesce(p_sections, '[]'::jsonb)) <> 'array' or jsonb_array_length(coalesce(p_sections, '[]'::jsonb)) > 400 then
+    perform private.raise_error(422, 'invalid_field', jsonb_build_object('field', 'sections'));
+  end if;
 
   begin
+    insert into public.lease_sections (workspace_id, property_id, lease_version_id, document_id, extraction_run_id,
+      section_key, clause, heading, topics, body, locators, source_hash)
+    select v_run.workspace_id, v_run.property_id, v_run.lease_version_id, v_doc.id, v_run.id,
+      x ->> 'key', x ->> 'clause', x ->> 'heading',
+      array(select jsonb_array_elements_text(x -> 'topics')), x ->> 'text',
+      array(select jsonb_array_elements_text(x -> 'locators')), v_doc.sha256
+      from jsonb_array_elements(coalesce(p_sections, '[]'::jsonb)) x;
     for v_term in select * from jsonb_array_elements(p_terms) loop
       v_value := case when v_term -> 'value' = 'null'::jsonb then null else v_term -> 'value' end;
       select * into v_fact from public.verified_facts
@@ -1187,7 +1244,7 @@ begin
   perform private.record_change(v_run.workspace_id, v_run.property_id, 'system', null,
     'extraction.succeeded', 'extraction_run', v_run.id, v_run.version, null,
     jsonb_build_object('document_id', v_doc.id, 'lease_version_id', v_run.lease_version_id, 'rule_set_id', p_rule_set_id,
-      'terms', jsonb_array_length(p_terms), 'warnings', jsonb_array_length(v_run.warnings)));
+      'terms', jsonb_array_length(p_terms), 'sections', jsonb_array_length(coalesce(p_sections, '[]'::jsonb)), 'warnings', jsonb_array_length(v_run.warnings)));
   return v_run;
 end;
 $$;
@@ -1241,6 +1298,38 @@ begin
 end;
 $$;
 
+-- The live lease's sections from its newest successful run, optionally only
+-- those tagged with one topic, in lease order. Null if there are none.
+create function private.agent_lease_sections(p_property_id uuid, p_topic text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_lease public.lease_versions;
+  v_run public.extraction_runs;
+begin
+  perform private.agent_property(p_property_id);
+  select * into v_lease from public.lease_versions
+   where property_id = p_property_id and status <> 'superseded' order by created_at desc limit 1;
+  if v_lease.id is null then return null; end if;
+  select * into v_run from public.extraction_runs
+   where lease_version_id = v_lease.id and status = 'succeeded'
+     and exists (select 1 from public.lease_sections s where s.extraction_run_id = extraction_runs.id)
+   order by finished_at desc limit 1;
+  if v_run.id is null then return null; end if;
+  return jsonb_build_object(
+    'leaseVersionId', v_lease.id,
+    'title', v_lease.title,
+    'sections', coalesce((select jsonb_agg(jsonb_build_object('key', s.section_key, 'clause', s.clause, 'heading', s.heading,
+        'topics', to_jsonb(s.topics), 'text', s.body, 'locators', to_jsonb(s.locators))
+        order by (substring(s.section_key from 2))::integer)
+      from public.lease_sections s
+     where s.extraction_run_id = v_run.id and (p_topic is null or p_topic = any (s.topics))), '[]'::jsonb));
+end;
+$$;
+
 ------------------------------------------------------------------------------
 -- Ownership and grants
 ------------------------------------------------------------------------------
@@ -1260,9 +1349,10 @@ begin
     'private.cmd_review_lease_rules(uuid, text[], text, uuid)',
     'private.agent_claim_extraction(text)',
     'private.agent_verify_document(uuid, boolean, text)',
-    'private.agent_finish_lease_extraction(uuid, uuid, jsonb, jsonb, jsonb)',
+    'private.agent_finish_lease_extraction(uuid, uuid, jsonb, jsonb, jsonb, jsonb)',
     'private.agent_fail_extraction(uuid, text)',
-    'private.agent_lease_terms(uuid)'
+    'private.agent_lease_terms(uuid)',
+    'private.agent_lease_sections(uuid, text)'
   ] loop
     execute format('alter function %s owner to property_os_command_owner', f);
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
@@ -1287,9 +1377,10 @@ begin
   foreach f in array array[
     'private.agent_claim_extraction(text)',
     'private.agent_verify_document(uuid, boolean, text)',
-    'private.agent_finish_lease_extraction(uuid, uuid, jsonb, jsonb, jsonb)',
+    'private.agent_finish_lease_extraction(uuid, uuid, jsonb, jsonb, jsonb, jsonb)',
     'private.agent_fail_extraction(uuid, text)',
-    'private.agent_lease_terms(uuid)'
+    'private.agent_lease_terms(uuid)',
+    'private.agent_lease_sections(uuid, text)'
   ] loop
     execute format('grant execute on function %s to service_role', f);
   end loop;
@@ -1322,9 +1413,13 @@ as $$ select private.agent_claim_extraction(p_worker) $$;
 create function public.agent_verify_document(p_document_id uuid, p_ok boolean, p_rejection_code text default null)
 returns public.documents language sql security invoker set search_path = ''
 as $$ select * from private.agent_verify_document(p_document_id, p_ok, p_rejection_code) $$;
-create function public.agent_finish_lease_extraction(p_run_id uuid, p_rule_set_id uuid, p_extracted_by jsonb, p_terms jsonb, p_warnings jsonb default '[]'::jsonb)
+create function public.agent_finish_lease_extraction(p_run_id uuid, p_rule_set_id uuid, p_extracted_by jsonb, p_terms jsonb,
+  p_sections jsonb default '[]'::jsonb, p_warnings jsonb default '[]'::jsonb)
 returns public.extraction_runs language sql security invoker set search_path = ''
-as $$ select * from private.agent_finish_lease_extraction(p_run_id, p_rule_set_id, p_extracted_by, p_terms, p_warnings) $$;
+as $$ select * from private.agent_finish_lease_extraction(p_run_id, p_rule_set_id, p_extracted_by, p_terms, p_sections, p_warnings) $$;
+create function public.agent_lease_sections(p_property_id uuid, p_topic text default null)
+returns jsonb language sql security invoker set search_path = ''
+as $$ select private.agent_lease_sections(p_property_id, p_topic) $$;
 create function public.agent_fail_extraction(p_run_id uuid, p_error_code text)
 returns public.extraction_runs language sql security invoker set search_path = ''
 as $$ select * from private.agent_fail_extraction(p_run_id, p_error_code) $$;
@@ -1349,9 +1444,10 @@ begin
   foreach f in array array[
     'public.agent_claim_extraction(text)',
     'public.agent_verify_document(uuid, boolean, text)',
-    'public.agent_finish_lease_extraction(uuid, uuid, jsonb, jsonb, jsonb)',
+    'public.agent_finish_lease_extraction(uuid, uuid, jsonb, jsonb, jsonb, jsonb)',
     'public.agent_fail_extraction(uuid, text)',
-    'public.agent_lease_terms(uuid)'
+    'public.agent_lease_terms(uuid)',
+    'public.agent_lease_sections(uuid, text)'
   ] loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
     execute format('grant execute on function %s to service_role', f);
