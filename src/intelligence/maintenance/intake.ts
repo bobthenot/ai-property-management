@@ -174,7 +174,8 @@ export function missingRequired(intake: MaintenanceIntake, places: PlaceIndex): 
   if (!intake.summary) out.push("problem");
   // A place outside the recorded list counts once the tenant has described it.
   if (!intake.spaceIds.length && !intake.assetIds.length && !intake.locationText) out.push("location");
-  if (needsEntryPermission(intake, places)) {
+  // An emergency is logged as soon as we know what and where: access is sorted out by phone.
+  if (intake.urgency !== "emergency" && needsEntryPermission(intake, places)) {
     if (intake.entryPermission === "unknown") out.push("entry");
     else if (intake.entryPermission === "no" && !intake.preferredTimes) out.push("times");
   }

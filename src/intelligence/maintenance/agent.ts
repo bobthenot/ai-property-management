@@ -45,7 +45,7 @@ Rules:
 Write replies the way a helpful property manager would text:
 - Plain text only. No markdown, no bullet symbols, no emoji.
 - Short: aim for under 300 characters. One question or two at most.
-- If asked, say plainly that you are an AI assistant.
+- If asked whether you are a person or an AI, say plainly that you are an AI assistant. Don't mention it otherwise.
 
 STATUS: {status}
 
@@ -201,11 +201,29 @@ function withProposal(intake: MaintenanceIntake, deps: AgentDeps): Pick<AgentRep
   return p ? { proposal: p } : {};
 }
 
-/** Plain text only: drop markdown emphasis and bullet symbols the model may add anyway. */
+const MAX_REPLY = 320;
+
+/**
+ * Plain text only: drop markdown emphasis and bullet symbols the model may add
+ * anyway. Over the length limit, keep whole sentences that fit, plus the
+ * closing question (it's what the tenant needs to answer).
+ */
 function clean(s: string | undefined): string {
-  return (s ?? "")
+  const t = (s ?? "")
     .replace(/[*_`#]+/g, "")
     .replace(/^\s*[-•]\s+/gm, "")
-    .trim()
-    .slice(0, 600);
+    .replace(/\s+/g, " ")
+    .trim();
+  if (t.length <= MAX_REPLY) return t;
+  const sentences = (t.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [t]).map((x) => x.trim()).filter(Boolean);
+  const question = [...sentences].reverse().find((x) => x.endsWith("?"));
+  const budget = MAX_REPLY - (question ? question.length + 1 : 0);
+  const kept: string[] = [];
+  for (const x of sentences) {
+    if (x === question) break;
+    if ([...kept, x].join(" ").length > budget) break;
+    kept.push(x);
+  }
+  const out = [...kept, ...(question ? [question] : [])].join(" ");
+  return out.length <= MAX_REPLY && out ? out : t.slice(0, MAX_REPLY);
 }

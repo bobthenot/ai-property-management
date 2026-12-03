@@ -8,7 +8,7 @@ The director hands repair texts to this agent. It collects what the landlord nee
 | --- | --- |
 | Which question to ask next, wording, language | Model |
 | Field values (summary, category, room and asset ids, since, entry, pets, times) | Model suggests, code merges. An "unknown" never erases a known value. Ids must exist at the property. |
-| When the request is complete | Code: problem known, a place (recorded id, or the tenant's words if it isn't recorded), and entry permission for private rooms. If entry is refused, visit times are needed too. Shared spaces don't need entry permission. |
+| When the request is complete | Code: problem known, a place (recorded id, or the tenant's words if it isn't recorded), and entry permission for private rooms. If entry is refused, visit times are needed too. Shared spaces don't need entry permission, and an emergency is logged as soon as the problem and place are known. |
 | Urgency (routine, urgent, emergency) | Code rules table (no water, no power, door won't lock, sewage, ceiling coming down = emergency; no hot water, no heating, leak, toilet, fridge not cooling = urgent). The model can raise it, never lower it. A hazard-screen hit during an open repair makes it emergency. |
 | "Logged", "added to your request", status answers | Fixed texts in code (English and Spanish), with a short ref. The model can't claim a request is logged, and never states a visit date. |
 | Troubleshooting | The model may suggest one check from the fixed `SAFE_CHECKS` list only. |

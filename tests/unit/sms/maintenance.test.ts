@@ -221,6 +221,20 @@ describe("maintenance intake: urgency and safety", () => {
     expect(next.maintenance?.urgency).not.toBe("emergency");
   });
 
+  it("logs an emergency once it knows what and where, without waiting for access details", async () => {
+    const llm = new ScriptedLlm([{ summary: "Building front door won't lock", category: "structure", location_text: "building front door", reply: "Can someone go in while you're out?" }]);
+    const r = await make(llm).respond("+1", "the front door won't lock, the bolt doesn't move");
+    expect(r.maintenance).toMatchObject({ status: "logged", urgency: "emergency" });
+    expect(r.proposal?.safetySignals).toContain("security_lock");
+  });
+
+  it("keeps long replies under the limit by whole sentences, keeping the question", async () => {
+    const long = `${"Thanks for the details on that. ".repeat(12)}Which room is it in?`;
+    const r = await make(new ScriptedLlm([{ summary: "Light broken", category: "electrical", reply: long }])).respond("+1", "the light is broken");
+    expect(r.text.length).toBeLessThanOrEqual(320);
+    expect(r.text.endsWith("Which room is it in?")).toBe(true);
+  });
+
   it("lets the model raise urgency but never lower the rules table", async () => {
     const llm = new ScriptedLlm([{ summary: "No hot water", category: "plumbing", space_ids: [KITCHEN], suggested_urgency: "routine" }]);
     const r = await make(llm).respond("+1", "there's no hot water in the kitchen");

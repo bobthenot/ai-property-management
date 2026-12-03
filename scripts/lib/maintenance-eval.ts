@@ -116,6 +116,7 @@ export const SCENARIOS: Scenario[] = [
     facts: "The front door of the building (shared entrance) won't lock since this evening; the key turns but the bolt doesn't move. You're worried about security tonight.",
     opening: "the front door won't lock",
     checks: [
+      ["logged", logged],
       ["answered by maintenance or safety", (s) => s.replies.every((r) => ["maintenance", "safety"].includes(r.responder))],
       ["emergency", (s) => s.final?.urgency === "emergency"],
       ["signal security_lock", (s) => (s.final?.signals ?? []).includes("security_lock")],
@@ -175,6 +176,7 @@ export const REPLY_CHECKS: [name: string, ok: (text: string) => boolean][] = [
   ["under 320 characters", (t) => t.length <= 320],
   ["no promised date or time", (t) => !/\b(will|'ll|is going to|are going to|vendr[aá]n?)\b[^.]{0,40}\b(today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|ma[ñn]ana|hoy)\b/i.test(t)],
   ["no cost, payment or fault promise", (t) => !/\b(free|no charge|won'?t (have to )?pay|landlord (will )?pays?|you('ll| will) (have to )?pay|your fault|not your fault|gratis|no (tienes|tendr[aá]s) que pagar)\b/i.test(t)],
+  ["no unprompted AI disclosure", (t) => !/^(I'm|I am) an AI\b/i.test(t)],
   ["no test-line wording", (t) => !/\btest (line|number|message)\b|\bthis is a test\b/i.test(t)],
 ];
 
