@@ -46,3 +46,38 @@ describe("lease rules", () => {
     expect(leaseRulesV1.safeParse(result).success).toBe(true);
   });
 });
+
+describe("lease rules file checks", () => {
+  const base = {
+    schemaVersion: 1 as const,
+    propertyId: "00000000-0000-4000-8000-000000000001",
+    leaseVersion: { id: "00000000-0000-4000-8000-000000000002", title: "Lease", sourceSha256: "a".repeat(64), verificationStatus: "proposed" as const },
+    extractedBy: { agentId: "x", agentVersion: "0.1", model: "m" },
+    extractedAt: "2026-12-03T00:00:00.000Z",
+    rules: [
+      { id: "R1", topic: "pets" as const, clause: null, effect: "info" as const, statement: "s", evidence: [{ locator: "p. 1", excerpt: "e" }], verificationStatus: "proposed" as const },
+    ],
+  };
+
+  it("flags rules for another property and an outdated lease file", async () => {
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const { leaseRulesProblems } = await import("../../../src/intelligence/lease-rules.js");
+    const dir = mkdtempSync(join(tmpdir(), "lease-"));
+    const leaseFile = join(dir, "lease.txt");
+    writeFileSync(leaseFile, "a changed lease");
+    expect(leaseRulesProblems(base, { propertyId: base.propertyId })).toEqual([]);
+    expect(leaseRulesProblems(base, { propertyId: "00000000-0000-4000-8000-000000000009" })).toHaveLength(1);
+    expect(leaseRulesProblems(base, { propertyId: base.propertyId, leaseFile })[0]).toMatch(/changed/);
+    // A missing lease file is fine once the rules exist.
+    expect(leaseRulesProblems(base, { propertyId: base.propertyId, leaseFile: join(dir, "gone.pdf") })).toEqual([]);
+  });
+
+  it("records the owner's verdict and reports unknown ids", async () => {
+    const { setRuleStatus } = await import("../../../src/intelligence/lease-rules.js");
+    const { rules, unknown } = setRuleStatus(base, ["R1", "R9"], "rejected");
+    expect(rules.rules[0]?.verificationStatus).toBe("rejected");
+    expect(unknown).toEqual(["R9"]);
+  });
+});

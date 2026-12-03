@@ -39,6 +39,8 @@ The lease is read once, not on every question. `npm run lease:extract` reads `LE
 
 The file follows `leaseRulesV1` ([lease-rules.ts](../../src/integrations/contracts/lease-rules.ts)), shaped to load into Sol's M2 lease versions and M3 evidence when those tables exist; the lease agent's topic lookup stands in for `get_lease_clause(topic)` from [intelligence.md](../intelligence.md). The rules carry the property's id from Property context v1 (M1), and the server refuses rules from another property.
 
+Check the rules before trusting them: `npm run lease:rules` lists them by topic with their page, `npm run lease:rules -- pets` shows one topic, and `npm run lease:rules -- verify R1 R4` or `-- reject R7` records your verdict (rejected rules are never used). The agents refuse to start if the rules belong to another property, or if `LEASE_FILE` has changed since the rules were extracted. The extraction warns if the model ran out of room before the end of the lease.
+
 Both files hold real lease terms. Keep them in `local-data/`, which git ignores, and never commit them. The lease goes to the Claude API from your machine only. Run the extraction again whenever the lease changes.
 
 ## Checks

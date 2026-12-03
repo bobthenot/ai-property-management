@@ -42,7 +42,9 @@ export interface Segment {
   evidence: Evidence[];
 }
 
-export type LlmResult = { refused: false; text: string; evidence?: Evidence[]; segments?: Segment[] } | { refused: true };
+export type LlmResult =
+  | { refused: false; text: string; evidence?: Evidence[]; segments?: Segment[]; /** The reply hit maxTokens and is cut off. */ truncated?: boolean }
+  | { refused: true };
 
 export interface LlmClient {
   complete(req: LlmRequest): Promise<LlmResult>;
@@ -120,6 +122,11 @@ export class AnthropicLlm implements LlmClient {
       b.type === "text" && b.text ? [{ text: b.text, evidence: (b.citations ?? []).map(toEvidence) }] : [],
     );
     const evidence = segments.flatMap((s) => s.evidence);
-    return { refused: false, text, ...(evidence.length ? { evidence, segments } : {}) };
+    return {
+      refused: false,
+      text,
+      ...(evidence.length ? { evidence, segments } : {}),
+      ...(response.stop_reason === "max_tokens" ? { truncated: true } : {}),
+    };
   }
 }

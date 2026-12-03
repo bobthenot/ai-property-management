@@ -88,7 +88,7 @@ export async function extractLeaseRules(
   model: string,
   lease: LlmDocument,
   opts: { propertyId: string; sourceSha256: string; now?: Date },
-): Promise<{ result: LeaseRulesV1; skipped: string[] }> {
+): Promise<{ result: LeaseRulesV1; skipped: string[]; truncated: boolean }> {
   const res = await llm.complete({
     model,
     system: EXTRACT_PROMPT,
@@ -107,7 +107,7 @@ export async function extractLeaseRules(
     extractedAt: (opts.now ?? new Date()).toISOString(),
     rules: rules.map((r, i) => ({ id: `R${i + 1}`, ...r })),
   });
-  return { result, skipped };
+  return { result, skipped, truncated: res.truncated === true };
 }
 
 export function sha256File(path: string): string {
@@ -116,6 +116,50 @@ export function sha256File(path: string): string {
 
 export function loadLeaseRules(path: string): LeaseRulesV1 {
   return leaseRulesV1.parse(JSON.parse(readFileSync(path, "utf8")));
+}
+
+/**
+ * Problems that make a rules file unsafe to answer from: it belongs to
+ * another property, or the lease file changed since it was extracted.
+ */
+export function leaseRulesProblems(rules: LeaseRulesV1, opts: { propertyId: string; leaseFile?: string }): string[] {
+  const out: string[] = [];
+  if (rules.propertyId !== opts.propertyId) out.push("The lease rules belong to a different property.");
+  if (opts.leaseFile) {
+    let sha: string | undefined;
+    try {
+      sha = sha256File(opts.leaseFile);
+    } catch {
+      // The lease itself is optional once the rules exist.
+    }
+    if (sha && sha !== rules.leaseVersion.sourceSha256) {
+      out.push(`${opts.leaseFile} changed since the rules were extracted. Run npm run lease:extract again.`);
+    }
+  }
+  return out;
+}
+
+/** Loads the rules and refuses a file for another property or an outdated lease. */
+export function loadCheckedLeaseRules(path: string, opts: { propertyId: string; leaseFile?: string }): LeaseRulesV1 {
+  const rules = loadLeaseRules(path);
+  const problems = leaseRulesProblems(rules, opts);
+  if (problems.length) throw new Error(`${path}: ${problems.join(" ")}`);
+  return rules;
+}
+
+/** Sets the owner's verdict on some rules. Unknown ids are returned, not ignored. */
+export function setRuleStatus(
+  rules: LeaseRulesV1,
+  ids: string[],
+  status: LeaseRule["verificationStatus"],
+): { rules: LeaseRulesV1; unknown: string[] } {
+  const known = new Set(rules.rules.map((r) => r.id));
+  const wanted = new Set(ids);
+  const next = leaseRulesV1.parse({
+    ...rules,
+    rules: rules.rules.map((r) => (wanted.has(r.id) ? { ...r, verificationStatus: status } : r)),
+  });
+  return { rules: next, unknown: ids.filter((id) => !known.has(id)) };
 }
 
 /**

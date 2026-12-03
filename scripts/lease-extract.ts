@@ -26,7 +26,7 @@ async function main() {
   );
 
   console.info(`Reading ${leaseFile} with ${model} for ${property.property.label}...`);
-  const { result, skipped } = await extractLeaseRules(new AnthropicLlm(), model, loadLeaseDocument(leaseFile, process.env.LEASE_TITLE), {
+  const { result, skipped, truncated } = await extractLeaseRules(new AnthropicLlm(), model, loadLeaseDocument(leaseFile, process.env.LEASE_TITLE), {
     propertyId: property.property.id,
     sourceSha256: sha256File(leaseFile),
   });
@@ -37,8 +37,9 @@ async function main() {
   for (const r of result.rules) counts.set(r.topic, (counts.get(r.topic) ?? 0) + 1);
   console.info(`Wrote ${result.rules.length} rules to ${out}:`);
   for (const [topic, n] of [...counts].sort()) console.info(`  ${topic.padEnd(26)} ${n}`);
+  if (truncated) console.warn("WARNING: the model ran out of room before the end of the lease, so later rules are missing. Do not rely on this file yet.");
   if (skipped.length) console.info(`Skipped ${skipped.length} line(s) with no citation or a bad format.`);
-  console.info("Every rule is 'proposed' until the owner checks it. Set LEASE_RULES_FILE in .env.sms to use them.");
+  console.info("Every rule is 'proposed' until the owner checks it: npm run lease:rules. Set LEASE_RULES_FILE in .env.sms to use them.");
 }
 
 main().catch((err) => {
