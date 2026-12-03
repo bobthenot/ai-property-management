@@ -30,6 +30,10 @@ ADR-0011 proposed a shared remote platform. Since then the founders provisioned 
 - The admin CLI (`scripts/admin.ts`) is the only path that creates workspaces or adds members. It needs the Supabase secret key, which never goes into the web runtime or Vercel.
 - Liam's adapters will call versioned API routes or domain services, never tables.
 
+## Proposed amendment to C (hosted staging only)
+
+The built-in hosted sender currently delivers a PKCE magic link rather than the local numeric-code template; custom SMTP is deferred. Permit invite-only PKCE email links for the two founders in synthetic staging, with explicit canonical callback, fixed post-login destination, same-browser verifier and no caching. Local and CI retain numeric OTP. This is not permission to use real data or onboard customers. The founders must review and accept this amendment; all other authentication, MFA and membership gates remain in force.
+
 ## Accepted by
 
 - Founder: _name, date_

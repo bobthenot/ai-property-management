@@ -9,11 +9,22 @@ import { requestCode, verifyCode, type LoginState } from "./actions";
 
 const initial: LoginState = { step: "email", email: "", message: null, error: null };
 
-export function LoginForm() {
+export function LoginForm({ hostedLink = false }: { hostedLink?: boolean }) {
   const [requestState, request, requesting] = useActionState(requestCode, initial);
   const [verifyState, verify, verifying] = useActionState(verifyCode, initial);
   const onCodeStep = requestState.step === "code";
   const error = (onCodeStep ? verifyState.error : null) ?? requestState.error;
+
+  if (requestState.step === "link") {
+    return (
+      <div className="form">
+        {requestState.message && <Notice tone="info">{requestState.message}</Notice>}
+        <button type="button" className="btn" onClick={() => window.location.reload()}>
+          Request a new link
+        </button>
+      </div>
+    );
+  }
 
   if (!onCodeStep) {
     return (
@@ -23,7 +34,7 @@ export function LoginForm() {
         </Field>
         <div className="form-actions">
           <button className="btn btn-primary" type="submit" disabled={requesting}>
-            {requesting ? "Sending…" : "Email me a sign-in code"}
+            {requesting ? "Sending…" : hostedLink ? "Email me a sign-in link" : "Email me a sign-in code"}
           </button>
         </div>
       </form>
