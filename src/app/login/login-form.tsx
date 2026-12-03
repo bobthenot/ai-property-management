@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState } from "react";
-import { useRouter } from "next/navigation";
 
 import { Field } from "@/ui/field";
 import { Notice } from "@/ui/primitives";
@@ -11,7 +10,6 @@ import { requestCode, verifyCode, type LoginState } from "./actions";
 const initial: LoginState = { step: "email", email: "", message: null, error: null };
 
 export function LoginForm({ hostedLink = false }: { hostedLink?: boolean }) {
-  const router = useRouter();
   const [requestState, request, requesting] = useActionState(requestCode, initial);
   const [verifyState, verify, verifying] = useActionState(verifyCode, initial);
   const onCodeStep = requestState.step === "code";
@@ -21,7 +19,7 @@ export function LoginForm({ hostedLink = false }: { hostedLink?: boolean }) {
     return (
       <div className="form">
         {requestState.message && <Notice tone="info">{requestState.message}</Notice>}
-        <button type="button" className="btn" onClick={() => router.push("/login")}>
+        <button type="button" className="btn" onClick={() => window.location.reload()}>
           Request a new link
         </button>
       </div>
