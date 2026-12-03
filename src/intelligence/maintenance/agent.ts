@@ -157,7 +157,8 @@ export async function maintenanceAgent(deps: AgentDeps, turns: Turn[], meta: Mai
   }
 
   // A request is already logged: answer status questions from code, or update it.
-  if (intake.status === "logged" && out.turn_kind === "status_question") {
+  // A new photo is always new detail, whatever the model calls the turn.
+  if (intake.status === "logged" && out.turn_kind === "status_question" && !photoAdded) {
     return { text: statusText(intake), maintenance: intake, complete: true };
   }
   if (intake.status === "logged" && out.turn_kind === "new_problem") {

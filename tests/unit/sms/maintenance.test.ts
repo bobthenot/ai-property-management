@@ -174,6 +174,18 @@ describe("maintenance intake: after the request is logged", () => {
     expect(r.maintenance?.version).toBe(2);
   });
 
+  it("revises a logged request when a photo arrives, even if the model calls it a status question", async () => {
+    const llm = logged();
+    const bot = make(llm);
+    const first = await bot.respond("+1", "fridge in the kitchen is broken");
+    (llm as unknown as { script: Out[] }).script.push({ turn_kind: "status_question" });
+    const r = await bot.respond("+1", "", [{ url: "https://media.example/p.jpg", contentType: "image/jpeg" }]);
+    expect(r.text).toMatch(/^Thanks, I've added that to your request/);
+    expect(r.proposal?.evidenceRefs).toHaveLength(1);
+    expect(r.proposal?.correlationId).toBe(first.proposal?.correlationId);
+    expect(r.maintenance?.version).toBe(2);
+  });
+
   it("starts a new request for a different problem", async () => {
     const llm = logged();
     const bot = make(llm);
