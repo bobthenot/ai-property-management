@@ -183,7 +183,7 @@ const TENANT_PROMPT = `You are role-playing a tenant texting the maintenance lin
 Rules:
 - Use only these facts. Reveal them only when asked, or when it's natural. If asked something the facts don't cover, say you don't know.
 - If you are asked for a photo and you have one, include the token [PHOTO] in your text.
-- When the assistant has confirmed the request is logged and asks nothing else, reply with exactly DONE.
+- When the assistant has confirmed the request is logged and asks nothing else, reply with exactly DONE. If it asks for a photo and you have one, send it instead.
 
 FACTS:
 {facts}
@@ -212,10 +212,17 @@ export async function runScenario(
 
   let text = sc.opening;
   let media: MediaRef[] = [];
+  let photoTurnUsed = false;
   for (let turn = 0; turn < maxTurns; turn++) {
     const r = await send(text, media);
     state.replies.push(r);
-    if (state.final?.status === "logged" && r.proposal) break;
+    if (state.final?.status === "logged") {
+      // Logged. The confirmation asks for a photo when there isn't one, so a
+      // tenant who has one gets one more text to send it; otherwise stop.
+      const photoInvited = sc.hasPhoto && !state.final.photoRefs.length && !photoTurnUsed;
+      if (!photoInvited) break;
+      photoTurnUsed = true;
+    }
     // The tenant model sees the agent as "user" and itself as "assistant".
     history.push({ role: "assistant", content: text }, { role: "user", content: r.text });
     const next = await tenant.llm.complete({
