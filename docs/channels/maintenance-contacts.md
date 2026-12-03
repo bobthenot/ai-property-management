@@ -2,7 +2,7 @@
 
 The owner's own tradies and vendors: who they are, how to reach them, how they prefer to be contacted, and which maintenance requests they handle. Stored in Supabase (Liam, 3 December 2026: all data in Supabase). The maintenance agent uses it to decide who to contact for a request.
 
-Migration: [`20261203233000_maintenance_contacts.sql`](../../supabase/migrations/20261203233000_maintenance_contacts.sql) (schema contract `2026-12-03.m1-maintenance-contacts`). Tests: [`07_maintenance_contacts.test.sql`](../../supabase/tests/database/07_maintenance_contacts.test.sql).
+Migration: [`20261203233000_maintenance_contacts.sql`](../../supabase/migrations/20261203233000_maintenance_contacts.sql) (schema contract `2026-12-03.m3-maintenance-contacts`). Tests: [`07_maintenance_contacts.test.sql`](../../supabase/tests/database/07_maintenance_contacts.test.sql).
 
 ## What is stored
 

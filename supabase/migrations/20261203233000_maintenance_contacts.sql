@@ -599,7 +599,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('status', 'ok', 'schema_version', '2026-12-03.m1-maintenance-contacts')
+  select jsonb_build_object('status', 'ok', 'schema_version', '2026-12-03.m3-maintenance-contacts')
 $$;
 revoke all on function public.platform_readiness() from public, anon, authenticated, service_role;
 grant execute on function public.platform_readiness() to anon, authenticated;

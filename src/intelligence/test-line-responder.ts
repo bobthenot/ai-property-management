@@ -6,6 +6,7 @@ import { InMemoryLegalCaseStore, type LegalCaseStore } from "./legal/case-store.
 import { LegalAgent } from "./legal/legal-agent.js";
 import { NO_OWNER_NOTIFIER, type OwnerNotifier } from "./owner-notifier.js";
 import type { LeaseRulesV1 } from "../integrations/contracts/lease-rules.js";
+import type { LeaseSection } from "../integrations/contracts/lease-sections.js";
 import { AnthropicLlm, type Evidence, type LlmClient } from "./llm.js";
 import { buildProposal, raise, type MaintenanceIntake } from "./maintenance/intake.js";
 import type { PropertyContextV1 } from "./property-context.js";
@@ -34,6 +35,8 @@ export interface TestLineResponderOptions {
   property: PropertyContextV1;
   /** Lease rules (leaseRulesV1) for this property; must carry the property's id. */
   leaseRules?: LeaseRulesV1;
+  /** The live lease's topic-tagged sections (from the web upload's extraction). */
+  leaseSections?: LeaseSection[];
   llm?: LlmClient;
   /** Safety desk settings for this property. Without contacts, alerts are only recorded. */
   safety?: { contacts?: SafetyContacts; policy?: Partial<SafetyPolicy>; sink?: SafetyAlertSink; store?: SafetyIncidentStore; now?: () => Date };
@@ -225,6 +228,7 @@ export class TestLineResponder {
       model: this.opts.model,
       property: this.opts.property,
       ...(this.opts.leaseRules ? { leaseRules: this.opts.leaseRules } : {}),
+      ...(this.opts.leaseSections ? { leaseSections: this.opts.leaseSections } : {}),
     };
     const turns: Turn[] = [...session.turns, { role: "user", content }];
     let reply: AgentReply;

@@ -34,6 +34,7 @@
     "agents:import-local": "tsx --env-file-if-exists=.env.sms scripts/agents-import-local.ts",
     "lease:extract": "tsx --env-file-if-exists=.env.sms scripts/lease-extract.ts",
     "lease:rules": "tsx --env-file-if-exists=.env.sms scripts/lease-rules.ts",
+    "lease:worker": "tsx --env-file-if-exists=.env.sms scripts/lease-worker.ts",
     "legal:cases": "tsx --env-file-if-exists=.env.sms scripts/legal-cases.ts",
     "agents:eval:maintenance": "tsx --env-file-if-exists=.env.sms scripts/maintenance-eval.ts",
     "contacts:maintenance": "tsx --env-file-if-exists=.env.sms scripts/maintenance-contacts.ts"
