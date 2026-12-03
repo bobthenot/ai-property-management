@@ -58,7 +58,7 @@ const responder = new TestLineResponder({
   safety: {
     contacts: {
       ...(process.env.OWNER_PHONE ? { owner: process.env.OWNER_PHONE } : {}),
-      ...(process.env.BACKUP_PHONE ? { backup: process.env.BACKUP_PHONE } : {}),
+      ...(process.env.OWNER_BACKUP_PHONE ? { backup: process.env.OWNER_BACKUP_PHONE } : {}),
     },
   },
 });
