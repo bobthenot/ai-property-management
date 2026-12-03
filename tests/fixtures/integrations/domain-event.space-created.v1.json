@@ -1,0 +1,17 @@
+{
+  "id": "00000000-0000-4000-8000-0000000000e9",
+  "type": "space.created",
+  "schemaVersion": 1,
+  "workspaceId": "00000000-0000-4000-8000-0000000000f1",
+  "propertyId": "00000000-0000-4000-8000-0000000000f2",
+  "aggregateType": "space",
+  "aggregateId": "00000000-0000-4000-8000-0000000000a4",
+  "aggregateVersion": 1,
+  "occurredAt": "2026-12-03T05:00:00Z",
+  "actorKind": "user",
+  "actorId": "00000000-0000-4000-8000-0000000000aa",
+  "correlationId": "00000000-0000-4000-8000-00000000c005",
+  "causationId": null,
+  "idempotencyKey": "ui-fixture-create-kitchen",
+  "payload": { "kind": "kitchen", "access_class": "shared", "parent_space_id": null }
+}

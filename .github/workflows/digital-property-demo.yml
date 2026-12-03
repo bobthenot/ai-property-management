@@ -1,0 +1,15 @@
+name: Digital property demo
+on:
+  pull_request:
+    paths: ['prototype/digital-property/**', '.github/workflows/digital-property-demo.yml']
+  push:
+    paths: ['prototype/digital-property/**', '.github/workflows/digital-property-demo.yml']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test prototype/digital-property/test/*.test.mjs

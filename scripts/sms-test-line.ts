@@ -2,18 +2,20 @@
  * SMS test line (milestone 1): a Telnyx number that the builder texts from
  * their own phone, and the agent replies. No real tenants.
  *
- * Run: npm run sms:dev   (reads settings from the environment; see .env.example)
+ * Run: npm run sms:test-line   (reads settings from the environment; see .env.example)
  * Expose the port with a tunnel (for example `cloudflared tunnel --url http://localhost:8787`)
  * and set the Telnyx messaging profile's webhook URL to <tunnel>/webhooks/telnyx/sms.
  */
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
-import { SmsAdapter } from "../integrations/sms/adapter.js";
-import { FakeSmsProvider } from "../integrations/sms/fake-provider.js";
-import type { SmsProvider } from "../integrations/sms/provider.js";
-import { InMemorySmsStore } from "../integrations/sms/store.js";
-import { TelnyxSmsProvider } from "../integrations/sms/telnyx/client.js";
-import { parseTelnyxEvent, verifyTelnyxSignature } from "../integrations/sms/telnyx/webhook.js";
-import { TestLineResponder } from "../intelligence/test-line-responder.js";
+import { SmsAdapter } from "../src/integrations/sms/adapter.js";
+import { FakeSmsProvider } from "../src/integrations/sms/fake-provider.js";
+import type { SmsProvider } from "../src/integrations/sms/provider.js";
+import { InMemorySmsStore } from "../src/integrations/sms/store.js";
+import { TelnyxSmsProvider } from "../src/integrations/sms/telnyx/client.js";
+import { parseTelnyxEvent, verifyTelnyxSignature } from "../src/integrations/sms/telnyx/webhook.js";
+import { loadPropertyContext } from "../src/intelligence/property-context.js";
+import { TestLineResponder } from "../src/intelligence/test-line-responder.js";
 
 function env(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback;
@@ -43,11 +45,15 @@ const adapter = new SmsAdapter(provider, store, {
   liveSendsEnabled: live,
   allowedRecipients: allowed,
 });
+const property = loadPropertyContext(
+  env("PROPERTY_CONTEXT_FILE", "tests/fixtures/integrations/property-context.co-living.v1.json"),
+);
+const leaseFile = process.env.LEASE_TEXT_FILE;
 const responder = new TestLineResponder({
   model: env("CLAUDE_MODEL", "claude-opus-5-5"),
-  routerModel: env("ROUTER_MODEL", "claude-haiku-5-5"),
-  emergencyNumber: env("EMERGENCY_NUMBER", "911"),
-  showRoute: process.env.SHOW_ROUTE === "true",
+  directorModel: env("DIRECTOR_MODEL", "claude-haiku-5-5"),
+  property,
+  ...(leaseFile ? { leaseText: readFileSync(leaseFile, "utf8") } : {}),
 });
 const publicKey = env("TELNYX_PUBLIC_KEY");
 
@@ -85,15 +91,16 @@ async function process_(rawBody: string): Promise<void> {
     return;
   }
   const result = await responder.respond(message.from, message.body);
-  log("routed", result.agent, result.route ? `${result.route.category} (${result.route.confidence}): ${result.route.summary}` : "");
-  if (result.record) log("record", JSON.stringify(result.record));
-  const text = process.env.SHOW_ROUTE === "true" ? `${result.text} [${result.agent}]` : result.text;
+  const d = result.direction;
+  log("answered by", result.responder, d ? `(director: ${d.agent}, hazard ${d.hazard}, ${d.confidence}: ${d.summary})` : `(signals: ${result.safetySignals.join(", ")})`);
+  if (result.proposal) log("maintenance proposal", JSON.stringify(result.proposal));
+  const text = process.env.SHOW_ROUTE === "true" ? `${result.text} [${result.responder}]` : result.text;
   const sent = await adapter.send({ to: message.from, from: message.to, body: text, purpose: "reply" });
   log("reply", sent.sent ? `sent in ${sent.parts} part(s)` : `not sent: ${sent.reason}`);
 }
 
 function log(...parts: unknown[]) {
-  console.log(new Date().toISOString(), ...parts);
+  console.info(new Date().toISOString(), ...parts);
 }
 
 const server = createServer(async (req, res) => {

@@ -1,101 +1,163 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { LEGAL_ACK, MAINTENANCE_PROMPT } from "../../../src/intelligence/agents.js";
+import { maintenanceProposalV1 } from "../../../src/integrations/contracts/maintenance-proposal.js";
+import { GENERAL_PROMPT, LEGAL_ACK, MAINTENANCE_PROMPT } from "../../../src/intelligence/agents.js";
+import { DIRECTOR_PROMPT, direct, hasLegalTrigger } from "../../../src/intelligence/director.js";
 import type { LlmClient, LlmRequest, LlmResult } from "../../../src/intelligence/llm.js";
-import { ROUTER_PROMPT, hasLegalTrigger, routeMessage } from "../../../src/intelligence/router.js";
+import type { PropertyContextV1 } from "../../../src/intelligence/property-context.js";
+import { emergencyNumberFor, hazardSignals, safetyScript } from "../../../src/intelligence/safety-screen.js";
 import { TestLineResponder } from "../../../src/intelligence/test-line-responder.js";
+
+const property = JSON.parse(
+  readFileSync(new URL("../../fixtures/integrations/property-context.co-living.v1.json", import.meta.url), "utf8"),
+) as PropertyContextV1;
+const KITCHEN = "00000000-0000-4000-8000-0000000000a4";
+const FRIDGE = "00000000-0000-4000-8000-0000000000d1";
+
+type Dir = { hazard?: string; legal?: boolean; agent: string; confidence?: number };
 
 /** Fake Claude: answers by which prompt it was given. */
 class FakeLlm implements LlmClient {
   calls: LlmRequest[] = [];
   constructor(
-    private readonly route: (text: string) => { category: string; confidence: number },
+    private readonly director: (text: string) => Dir,
     private readonly maintenanceComplete = false,
   ) {}
   async complete(req: LlmRequest): Promise<LlmResult> {
     this.calls.push(req);
     const last = req.messages.at(-1)?.content ?? "";
-    if (req.system === ROUTER_PROMPT) {
-      const r = this.route(last.split("New message from the tenant:\n").at(-1) ?? "");
-      return { refused: false, text: JSON.stringify({ ...r, summary: "s" }) };
+    if (req.system === DIRECTOR_PROMPT) {
+      const d = this.director(last.split("New message from the tenant:\n").at(-1) ?? "");
+      return {
+        refused: false,
+        text: JSON.stringify({ hazard: d.hazard ?? "none", legal_or_accommodation: d.legal ?? false, agent: d.agent, confidence: d.confidence ?? 0.9, summary: "s" }),
+      };
     }
-    if (req.system === MAINTENANCE_PROMPT) {
+    if (req.system.startsWith(MAINTENANCE_PROMPT.slice(0, 60))) {
       return {
         refused: false,
         text: JSON.stringify({
-          reply: "Where is it?",
-          work_order: { problem: "sink", location: "", since: "", entry_permission: "unknown", pets: "", preferred_times: "", urgency: "routine", complete: this.maintenanceComplete },
+          reply: "Got it.",
+          summary: "Fridge in shared kitchen not cooling",
+          category: "appliance",
+          space_ids: [KITCHEN, "not-a-real-id"],
+          asset_ids: [FRIDGE],
+          since: "yesterday",
+          entry_permission: "yes",
+          pets: "none",
+          preferred_times: "",
+          complete: this.maintenanceComplete,
         }),
       };
     }
+    if (req.system.startsWith("You answer tenants")) return { refused: false, text: `lease reply: ${req.system.includes("Clause 4") ? "has lease" : "no lease"}` };
     return { refused: false, text: "general reply" };
   }
 }
 
-const keyword = (text: string) =>
-  /sink|leak|broken/.test(text) ? { category: "maintenance", confidence: 0.95 }
-  : /rent/.test(text) ? { category: "payment", confidence: 0.9 }
-  : { category: "general", confidence: 0.5 };
+const byWords = (text: string): Dir =>
+  /fridge|sink|broken|kitchen/.test(text) ? { agent: "maintenance" }
+  : /allowed|pets?|guests?/.test(text) ? { agent: "lease" }
+  : /heater.*(off|out).*freezing/.test(text) ? { agent: "maintenance", hazard: "no_heat_in_cold" }
+  : { agent: "general", confidence: 0.5 };
 
-const make = (llm: LlmClient) => new TestLineResponder({ model: "agent-model", routerModel: "router-model", emergencyNumber: "911", llm });
+const make = (llm: LlmClient, leaseText?: string) =>
+  new TestLineResponder({ model: "agent-model", directorModel: "director-model", property, llm, ...(leaseText ? { leaseText } : {}) });
 
-describe("router", () => {
-  it("uses the router model and a JSON schema", async () => {
-    const llm = new FakeLlm(keyword);
-    expect((await routeMessage(llm, "router-model", "my sink is broken")).category).toBe("maintenance");
-    expect(llm.calls[0]).toMatchObject({ model: "router-model", system: ROUTER_PROMPT });
+describe("safety screen", () => {
+  it("names hazard signals", () => {
+    expect(hazardSignals("also the stove smells like gas")).toEqual(["gas_smell"]);
+    expect(hazardSignals("question about my gas bill")).toEqual([]);
+  });
+  it("takes the emergency number from the jurisdiction and fails closed", () => {
+    expect(emergencyNumberFor("ES-MD")).toBe("112");
+    expect(emergencyNumberFor("AU-NSW")).toBe("000");
+    expect(emergencyNumberFor("XX")).toBeNull();
+    expect(safetyScript("112")).toMatch(/call 112/);
+  });
+  it("refuses to start without an emergency number", () => {
+    const bad = { ...property, property: { ...property.property, jurisdictionCode: "XX" } } as PropertyContextV1;
+    expect(() => new TestLineResponder({ model: "m", directorModel: "d", property: bad, llm: new FakeLlm(byWords) })).toThrow(/refusing to start/);
+  });
+});
+
+describe("director", () => {
+  it("uses the director model and a JSON schema", async () => {
+    const llm = new FakeLlm(byWords);
+    expect((await direct(llm, "director-model", "the fridge is broken")).agent).toBe("maintenance");
+    expect(llm.calls[0]).toMatchObject({ model: "director-model", system: DIRECTOR_PROMPT });
     expect(llm.calls[0]?.jsonSchema).toBeDefined();
   });
-  it("sends legal and accommodation words to a person without asking the model", async () => {
-    const llm = new FakeLlm(keyword);
-    for (const t of ["I'm calling my lawyer", "this feels like discrimination", "I need a support animal for my anxiety", "I'm withholding rent"]) {
+  it("flags legal words in code even if the model misses them", async () => {
+    for (const t of ["I'm calling my lawyer", "this is discrimination", "I need a support animal", "I'm withholding rent"]) {
       expect(hasLegalTrigger(t)).toBe(true);
-      expect((await routeMessage(llm, "m", t)).category).toBe("legal_or_accommodation");
+      expect((await direct(new FakeLlm(() => ({ agent: "general" })), "m", t)).legalOrAccommodation).toBe(true);
     }
-    expect(llm.calls).toHaveLength(0);
   });
-  it("falls back to general when the router returns junk", async () => {
+  it("falls back to the general agent when the director returns junk", async () => {
     const llm: LlmClient = { complete: async () => ({ refused: false, text: "not json" }) };
-    expect((await routeMessage(llm, "m", "hi")).category).toBe("general");
+    expect(await direct(llm, "m", "hi")).toMatchObject({ agent: "general", hazard: "none" });
   });
 });
 
 describe("TestLineResponder", () => {
-  it("routes maintenance to the maintenance agent on the agent model", async () => {
-    const llm = new FakeLlm(keyword);
-    const r = await make(llm).respond("+1", "my sink is leaking");
-    expect(r.agent).toBe("maintenance");
-    expect(r.record).toMatchObject({ type: "work_order_draft", problem: "sink" });
-    expect(llm.calls.find((c) => c.system === MAINTENANCE_PROMPT)?.model).toBe("agent-model");
-  });
-  it("keeps an open maintenance request when the follow-up looks like small talk", async () => {
-    const llm = new FakeLlm(keyword);
-    const bot = make(llm);
-    await bot.respond("+1", "my sink is leaking");
-    expect((await bot.respond("+1", "the kitchen")).agent).toBe("maintenance");
-  });
-  it("lets go once the work order is complete", async () => {
-    const llm = new FakeLlm(keyword, true);
-    const bot = make(llm);
-    await bot.respond("+1", "my sink is leaking");
-    expect((await bot.respond("+1", "thanks!")).agent).toBe("general");
-  });
-  it("answers legal messages with the fixed acknowledgement", async () => {
-    const r = await make(new FakeLlm(keyword)).respond("+1", "I'm going to sue you");
-    expect(r).toMatchObject({ agent: "legal_ack", text: LEGAL_ACK });
-  });
-  it("runs the hazard check before any model call", async () => {
-    const llm = new FakeLlm(keyword);
+  it("answers code-screen hazards with the jurisdiction's number before any model call", async () => {
+    const llm = new FakeLlm(byWords);
     const r = await make(llm).respond("+1", "I smell gas");
-    expect(r.agent).toBe("safety");
+    expect(r).toMatchObject({ responder: "safety", safetySignals: ["gas_smell"] });
+    expect(r.text).toMatch(/call 112/);
     expect(llm.calls).toHaveLength(0);
   });
-  it("sends categories without a specialist to the general agent", async () => {
-    expect((await make(new FakeLlm(keyword)).respond("+1", "when is rent due")).agent).toBe("general");
+  it("answers director-detected hazards with the safety script too", async () => {
+    const r = await make(new FakeLlm(byWords)).respond("+1", "heater is out and it's freezing");
+    expect(r.responder).toBe("safety");
+    expect(r.safetySignals).toEqual(["director_no_heat_in_cold"]);
+  });
+  it("answers legal messages with the fixed acknowledgement", async () => {
+    expect(await make(new FakeLlm(byWords)).respond("+1", "I'm going to sue you")).toMatchObject({ responder: "legal_ack", text: LEGAL_ACK });
+  });
+  it("sends lease questions to the lease agent with the lease text", async () => {
+    const llm = new FakeLlm(byWords);
+    const r = await make(llm, "Clause 4. Guests may stay up to 3 nights.").respond("+1", "are guests allowed?");
+    expect(r).toMatchObject({ responder: "lease", text: "lease reply: has lease" });
+    const none = await make(new FakeLlm(byWords)).respond("+1", "are pets allowed?");
+    expect(none.text).toBe("lease reply: no lease");
+  });
+  it("gives the maintenance agent the property's rooms and assets", async () => {
+    const llm = new FakeLlm(byWords);
+    await make(llm).respond("+1", "the fridge is broken");
+    const sys = llm.calls.find((c) => c.system.startsWith(MAINTENANCE_PROMPT.slice(0, 60)))?.system ?? "";
+    expect(sys).toContain(`asset ${FRIDGE}: Refrigerator`);
+    expect(sys).toContain("Bathroom A (in Bedroom A)");
+  });
+  it("produces a valid maintenanceProposalV1 with only real ids once complete", async () => {
+    const r = await make(new FakeLlm(byWords, true)).respond("+1", "the fridge is broken");
+    expect(r.proposal).toBeDefined();
+    expect(maintenanceProposalV1.safeParse(r.proposal).success).toBe(true);
+    expect(r.proposal).toMatchObject({
+      propertyId: property.property.id,
+      category: "appliance",
+      reportedSpaceIds: [KITCHEN],
+      reportedAssetIds: [FRIDGE],
+      responsibility: "not_assessed",
+    });
+  });
+  it("keeps an open repair with maintenance, and lets go once complete", async () => {
+    const open = make(new FakeLlm(byWords));
+    await open.respond("+1", "the fridge is broken");
+    expect((await open.respond("+1", "yesterday")).responder).toBe("maintenance");
+
+    const done = make(new FakeLlm(byWords, true));
+    await done.respond("+1", "the fridge is broken");
+    expect((await done.respond("+1", "thanks!")).responder).toBe("general");
   });
   it("keeps conversations separate per phone number", async () => {
-    const llm = new FakeLlm(keyword);
-    const bot = make(llm);
-    await bot.respond("+1", "my sink is leaking");
-    expect((await bot.respond("+2", "the kitchen")).agent).toBe("general");
+    const bot = make(new FakeLlm(byWords));
+    await bot.respond("+1", "the fridge is broken");
+    expect((await bot.respond("+2", "yesterday")).responder).toBe("general");
+  });
+  it("keeps the general prompt Liam approved", () => {
+    expect(GENERAL_PROMPT).toContain("Plain text only. No markdown, no bullet symbols, no emoji.");
+    expect(GENERAL_PROMPT).toContain("If asked, say plainly that you are an AI assistant.");
   });
 });

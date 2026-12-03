@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "workspaceId": "00000000-0000-4000-8000-0000000000f1",
+  "property": {
+    "id": "00000000-0000-4000-8000-0000000000f2",
+    "workspaceId": "00000000-0000-4000-8000-0000000000f1",
+    "label": "Fixture co-living property (fictional)",
+    "addressLine1": null,
+    "addressLine2": null,
+    "locality": null,
+    "region": null,
+    "postalCode": null,
+    "countryCode": null,
+    "jurisdictionCode": "ES-MD",
+    "timezone": "Europe/Madrid",
+    "currency": "EUR",
+    "managementMode": "not_recorded",
+    "usageMode": "learning_only",
+    "externalActionsEnabled": false,
+    "status": "active",
+    "createdAt": "2026-12-03T05:00:00Z",
+    "updatedAt": "2026-12-03T05:00:00Z",
+    "version": 1
+  },
+  "authority": {
+    "id": "00000000-0000-4000-8000-0000000000b1",
+    "propertyId": "00000000-0000-4000-8000-0000000000f2",
+    "versionNo": 1,
+    "mode": "learning_only",
+    "permittedActions": [],
+    "effectiveFrom": "2026-12-03",
+    "effectiveTo": null,
+    "verificationStatus": "unverified",
+    "note": null,
+    "createdAt": "2026-12-03T05:00:00Z"
+  },
+  "spaces": [
+    {
+      "id": "00000000-0000-4000-8000-0000000000a1", "workspaceId": "00000000-0000-4000-8000-0000000000f1", "propertyId": "00000000-0000-4000-8000-0000000000f2",
+      "parentSpaceId": null, "label": "Bedroom A", "kind": "bedroom", "accessClass": "private", "description": null, "status": "active", "sortOrder": 0,
+      "createdAt": "2026-12-03T05:00:00Z", "updatedAt": "2026-12-03T05:00:00Z", "version": 1, "depth": 0, "assetCount": 0,
+      "children": [
+        {
+          "id": "00000000-0000-4000-8000-0000000000a3", "workspaceId": "00000000-0000-4000-8000-0000000000f1", "propertyId": "00000000-0000-4000-8000-0000000000f2",
+          "parentSpaceId": "00000000-0000-4000-8000-0000000000a1", "label": "Bathroom A", "kind": "bathroom", "accessClass": "private", "description": null, "status": "active", "sortOrder": 0,
+          "createdAt": "2026-12-03T05:00:00Z", "updatedAt": "2026-12-03T05:00:00Z", "version": 1, "depth": 1, "assetCount": 0, "children": []
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-0000000000a2", "workspaceId": "00000000-0000-4000-8000-0000000000f1", "propertyId": "00000000-0000-4000-8000-0000000000f2",
+      "parentSpaceId": null, "label": "Bedroom B", "kind": "bedroom", "accessClass": "private", "description": null, "status": "active", "sortOrder": 0,
+      "createdAt": "2026-12-03T05:00:00Z", "updatedAt": "2026-12-03T05:00:00Z", "version": 1, "depth": 0, "assetCount": 0, "children": []
+    },
+    {
+      "id": "00000000-0000-4000-8000-0000000000a4", "workspaceId": "00000000-0000-4000-8000-0000000000f1", "propertyId": "00000000-0000-4000-8000-0000000000f2",
+      "parentSpaceId": null, "label": "Shared kitchen", "kind": "kitchen", "accessClass": "shared", "description": null, "status": "active", "sortOrder": 0,
+      "createdAt": "2026-12-03T05:00:00Z", "updatedAt": "2026-12-03T05:00:00Z", "version": 1, "depth": 0, "assetCount": 1, "children": []
+    }
+  ],
+  "assets": [
+    {
+      "id": "00000000-0000-4000-8000-0000000000d1", "workspaceId": "00000000-0000-4000-8000-0000000000f1", "propertyId": "00000000-0000-4000-8000-0000000000f2",
+      "spaceId": "00000000-0000-4000-8000-0000000000a4", "label": "Refrigerator", "category": "appliance", "condition": "unknown", "description": null,
+      "manufacturer": null, "model": null, "installedOn": null, "warrantyExpiresOn": null, "status": "active",
+      "createdAt": "2026-12-03T05:00:00Z", "updatedAt": "2026-12-03T05:00:00Z", "version": 1
+    }
+  ],
+  "relationships": [],
+  "unavailable": { "verifiedFacts": "M3", "occupancy": "M2", "cases": "M5" }
+}

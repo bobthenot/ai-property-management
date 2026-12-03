@@ -6,10 +6,15 @@ A Telnyx number that Liam texts from his own phone, and the agent replies. No re
 
 - Texts to the number arrive at `POST /webhooks/telnyx/sms`. Unsigned or stale webhooks are rejected.
 - STOP, START and HELP are handled by the adapter. HELP says an AI assistant answers the number.
-- Anything else goes through three steps ([test-line-responder.ts](../../src/intelligence/test-line-responder.ts)):
-  1. **Hazard check** (code): gas, fire, flooding and similar get a fixed safety script and never reach a model. It stands in for the shared safety screen (workflows.md W6) and is not that screen.
-  2. **Router** ([router.ts](../../src/intelligence/router.ts)) on a small model (`ROUTER_MODEL`): sorts the text into maintenance, payment, lease question, complaint, legal or accommodation, move-out or renewal, or general. Legal and accommodation keywords are also matched in code, so they never depend on the model.
-  3. **Specialist agent** ([agents.ts](../../src/intelligence/agents.ts)) on `CLAUDE_MODEL`: maintenance goes to the maintenance intake agent, which collects the details and returns a draft work order; legal and accommodation get a fixed acknowledgement and go to a person; everything else goes to the general agent for now. An open maintenance request keeps follow-ups like "the kitchen" with the maintenance agent.
+- Anything else goes through four steps ([test-line-responder.ts](../../src/intelligence/test-line-responder.ts)):
+  1. **Hazard screen** (code, [safety-screen.ts](../../src/intelligence/safety-screen.ts)): gas, fire, flooding and similar get a fixed safety script and never reach a model. The emergency number comes from the property's jurisdiction (112 for the Madrid fixture); an unknown jurisdiction refuses to start.
+  2. **Director** ([director.ts](../../src/intelligence/director.ts)) on a small model (`DIRECTOR_MODEL`): one call that checks again for danger, flags legal or accommodation topics, and picks the sub-agent. A hazard it finds also gets the safety script. Legal words are matched in code as well.
+  3. **Legal or accommodation**: a fixed acknowledgement, and a person follows up. No model writes these replies.
+  4. **Sub-agents** ([agents.ts](../../src/intelligence/agents.ts)) on `CLAUDE_MODEL`:
+     - **general**: the original test-line prompt, unchanged;
+     - **lease**: "are we allowed to...?" questions, answered only from the lease or house rules text (`LEASE_TEXT_FILE` until M2 lease versions exist), citing the clause; otherwise it says it will check with the landlord;
+     - **maintenance**: collects the details, matches the problem to the property's rooms and assets from Property context v1 (M1), and produces a `maintenanceProposalV1` once it knows enough.
+- The property comes from a Property context v1 file (`PROPERTY_CONTEXT_FILE`, default: the co-living fixture modelled on T35). When the adapter identity and resolver exist, it will come from `GET /api/v1/workspaces/:wid/properties/:pid/context` instead.
 - `SHOW_ROUTE=true` adds the agent that answered, such as `[maintenance]`, to each reply, for testing from a phone.
 - **It only ever texts numbers on `SMS_ALLOWED_NUMBERS`.** Live sends are off unless `SMS_LIVE_SENDS=true`.
 - Everything is kept in memory and lost on restart.
@@ -18,8 +23,8 @@ A Telnyx number that Liam texts from his own phone, and the agent replies. No re
 
 1. In Telnyx: buy a local number, create a messaging profile, attach the number to it. Copy the API key and the webhook public key (Portal, Keys & Credentials, Public Key).
 2. **US carriers block texts from unregistered local numbers.** The number needs 10DLC registration (a brand and a campaign) before replies reach a US phone. For a one-person test, a sole proprietor brand is the quickest route. Approval can take days, so start it first.
-3. `cp .env.example .env` and fill it in. Put your own phone in `SMS_ALLOWED_NUMBERS` in `+1...` form and set `SMS_LIVE_SENDS=true`.
-4. `npm install`, then `npm run sms:dev`.
+3. Create a `.env.sms` file with the SMS settings listed at the bottom of `.env.example`. Keep them out of `.env` and `.env.local`, which the web app loads. Put your own phone in `SMS_ALLOWED_NUMBERS` in `+1...` form and set `SMS_LIVE_SENDS=true`.
+4. `npm install`, then `npm run sms:test-line`.
 5. Expose the port, for example `cloudflared tunnel --url http://localhost:8787`, and set the messaging profile's inbound webhook URL to `<tunnel url>/webhooks/telnyx/sms`.
 6. Text the number. `GET /health` shows whether the provider is live.
 

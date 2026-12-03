@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "provider": "fake",
+  "providerAccountId": "fake-inbound-domain",
+  "channel": "email",
+  "providerMessageId": "<fake-0002@example.test>",
+  "receivedAt": "2026-12-03T08:00:00Z",
+  "rawEvidenceRef": "evidence:email/fake-0002-raw",
+  "bodyRef": "evidence:email/fake-0002-body",
+  "mediaRefs": ["evidence:email/fake-0002-attachment-1"],
+  "senderHandleRef": "handle:email/owner-fictional",
+  "recipientHandleRef": "handle:email/property-inbox-fictional",
+  "signatureResult": "not_applicable_fake_provider",
+  "redactions": ["bank_account"],
+  "correlationId": "00000000-0000-4000-8000-00000000c002"
+}
