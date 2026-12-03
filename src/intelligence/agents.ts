@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { maintenanceProposalV1, type MaintenanceProposalV1 } from "../integrations/contracts/maintenance-proposal.js";
+import type { MaintenanceProposalV1 } from "../integrations/contracts/maintenance-proposal.js";
 import type { LeaseRulesV1, LeaseTopic } from "../integrations/contracts/lease-rules.js";
 import { rulesForTopic } from "./lease-rules.js";
 import type { Evidence, LlmClient } from "./llm.js";
-import { describePlaces, placesOf, type PropertyContextV1 } from "./property-context.js";
+import type { MaintenanceIntake } from "./maintenance/intake.js";
+import type { PropertyContextV1 } from "./property-context.js";
 
 /**
  * The sub-agents the director hands texts to. safety and legal are fixed
@@ -21,6 +21,8 @@ export interface AgentReply {
   intake?: Record<string, unknown>;
   /** Maintenance only: false while the agent still needs details. */
   complete?: boolean;
+  /** Maintenance only: the request as it now stands (kept per conversation). */
+  maintenance?: MaintenanceIntake;
   /** Lease only: the passages of the lease the answer rests on. */
   evidence?: Evidence[];
   /** Lease only: the lease rules the answer rests on. */
@@ -45,7 +47,6 @@ const SMS_STYLE = `Write replies the way a helpful property manager would text:
 - Never promise money, waivers, rent changes or legal outcomes.
 - If asked, say plainly that you are an AI assistant.`;
 
-const FALLBACK = "Thanks, got your message. The landlord will follow up.";
 const REFUSED = "Sorry, I can't help with that by text. The landlord will follow up.";
 
 // ---------------------------------------------------------------- general
@@ -161,112 +162,8 @@ export async function leaseAgent(deps: AgentDeps, turns: Turn[], topic: LeaseTop
 
 // ---------------------------------------------------------------- maintenance
 
-export const MAINTENANCE_PROMPT = `You are the maintenance intake assistant a small landlord uses by text. Your only job is to collect what the landlord needs to arrange a repair, then confirm it is logged.
-
-Collect, one or two questions at a time, only what is still missing:
-1. What the problem is.
-2. Where: match it to one of the rooms or assets listed below, and ask if unclear.
-3. Since when, and whether it is getting worse.
-4. A photo, if it would help (they can text one).
-5. Whether someone may enter while they are out, and any pets.
-6. Good times for a visit.
-
-Rules:
-- Suggest only harmless checks (is the breaker tripped, is it plugged in). Never ask the tenant to open panels, handle gas, or do anything risky.
-- Never promise a date or a cost, and never say who will pay or whose fault it is.
-- space_ids and asset_ids may only contain ids from the list below.
-- When you know items 1, 2 and 5, set complete to true and tell the tenant the request is logged and the landlord will be in touch.
-- summary is short and neutral: no names, no blame, no promises.
-
-${SMS_STYLE}
-
-ROOMS AND ASSETS AT THIS PROPERTY:
-{places}`;
-
-const CATEGORIES = ["appliance", "plumbing", "electrical", "heating_cooling", "structure", "pest", "safety", "other"] as const;
-
-export const MAINTENANCE_SCHEMA = {
-  type: "object",
-  properties: {
-    reply: { type: "string" },
-    summary: { type: "string" },
-    category: { type: "string", enum: [...CATEGORIES] },
-    space_ids: { type: "array", items: { type: "string" } },
-    asset_ids: { type: "array", items: { type: "string" } },
-    since: { type: "string" },
-    entry_permission: { type: "string", enum: ["yes", "no", "unknown"] },
-    pets: { type: "string" },
-    preferred_times: { type: "string" },
-    complete: { type: "boolean" },
-  },
-  required: ["reply", "summary", "category", "space_ids", "asset_ids", "since", "entry_permission", "pets", "preferred_times", "complete"],
-  additionalProperties: false,
-};
-
-interface MaintenanceOut {
-  reply: string;
-  summary: string;
-  category: (typeof CATEGORIES)[number];
-  space_ids: string[];
-  asset_ids: string[];
-  since: string;
-  entry_permission: "yes" | "no" | "unknown";
-  pets: string;
-  preferred_times: string;
-  complete: boolean;
-}
-
-export async function maintenanceAgent(
-  deps: AgentDeps,
-  turns: Turn[],
-  meta: { safetySignals: string[]; correlationId?: string },
-): Promise<AgentReply> {
-  const places = placesOf(deps.property);
-  const res = await deps.llm.complete({
-    model: deps.model,
-    system: MAINTENANCE_PROMPT.replace("{places}", describePlaces(places)),
-    messages: turns,
-    jsonSchema: MAINTENANCE_SCHEMA,
-    effort: "low",
-  });
-  if (res.refused) return { text: REFUSED };
-
-  let out: MaintenanceOut;
-  try {
-    out = JSON.parse(res.text) as MaintenanceOut;
-  } catch {
-    return { text: FALLBACK };
-  }
-
-  // Keep only ids that exist at this property (the model may invent some).
-  const spaceIds = new Set(places.filter((p) => p.kind === "space").map((p) => p.id));
-  const assetIds = new Set(places.filter((p) => p.kind === "asset").map((p) => p.id));
-  const intake = { since: out.since, entryPermission: out.entry_permission, pets: out.pets, preferredTimes: out.preferred_times };
-
-  const reply: AgentReply = { text: out.reply || FALLBACK, intake, complete: out.complete };
-  if (out.complete) {
-    const candidate = {
-      schemaVersion: 1,
-      workspaceId: deps.property.workspaceId,
-      propertyId: deps.property.property.id,
-      // The test line has no persisted inbound event yet (see integration-handoff.md).
-      source: { kind: "inbound_event", inboundEventId: randomUUID() },
-      proposedBy: { actorKind: "agent", agentId: "sms-maintenance-intake", agentVersion: "0.1" },
-      summary: out.summary.slice(0, 500) || "Maintenance request",
-      category: out.category,
-      reportedSpaceIds: out.space_ids.filter((id) => spaceIds.has(id)).slice(0, 20),
-      reportedAssetIds: out.asset_ids.filter((id) => assetIds.has(id)).slice(0, 20),
-      safetySignals: meta.safetySignals,
-      evidenceRefs: [],
-      responsibility: "not_assessed",
-      idempotencyKey: `sms-intake:${randomUUID()}`,
-      correlationId: meta.correlationId ?? randomUUID(),
-    };
-    const parsed = maintenanceProposalV1.safeParse(candidate);
-    if (parsed.success) reply.proposal = parsed.data;
-  }
-  return reply;
-}
+// Lives in ./maintenance/ (intake state, urgency rules, safe checks, fixed replies).
+export { MAINTENANCE_PROMPT, maintenanceAgent } from "./maintenance/index.js";
 
 // ---------------------------------------------------------------- fixed replies
 

@@ -31,7 +31,8 @@
     "sms:test-line": "tsx --env-file=.env.sms scripts/sms-test-line.ts",
     "agents:try": "tsx --env-file-if-exists=.env.sms scripts/agent-playground.ts",
     "lease:extract": "tsx --env-file-if-exists=.env.sms scripts/lease-extract.ts",
-    "lease:rules": "tsx --env-file-if-exists=.env.sms scripts/lease-rules.ts"
+    "lease:rules": "tsx --env-file-if-exists=.env.sms scripts/lease-rules.ts",
+    "agents:eval:maintenance": "tsx --env-file-if-exists=.env.sms scripts/maintenance-eval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",
