@@ -9,3 +9,4 @@ export * from "./schemas";
 export * from "./types";
 export * from "./tree";
 export * from "./service";
+export * as occupancy from "./occupancy";
