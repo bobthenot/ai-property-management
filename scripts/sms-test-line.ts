@@ -93,6 +93,7 @@ async function process_(rawBody: string): Promise<void> {
   const result = await responder.respond(message.from, message.body);
   const d = result.direction;
   log("answered by", result.responder, d ? `(director: ${d.agent}, hazard ${d.hazard}, ${d.confidence}: ${d.summary})` : `(signals: ${result.safetySignals.join(", ")})`);
+  if (result.needsLandlord) log("FOR LANDLORD", result.landlordNote ?? "");
   if (result.proposal) log("maintenance proposal", JSON.stringify(result.proposal));
   const text = process.env.SHOW_ROUTE === "true" ? `${result.text} [${result.responder}]` : result.text;
   const sent = await adapter.send({ to: message.from, from: message.to, body: text, purpose: "reply" });

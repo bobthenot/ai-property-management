@@ -41,6 +41,9 @@ export interface ResponderResult {
   intake?: Record<string, unknown>;
   evidence?: Evidence[];
   ruleIds?: string[];
+  /** The landlord must act or answer (general agent); the test line logs it. */
+  needsLandlord?: boolean;
+  landlordNote?: string;
 }
 
 interface Session {
@@ -105,7 +108,7 @@ export class TestLineResponder {
           ? await maintenanceAgent(deps, turns, { safetySignals: [], correlationId })
           : agent === "lease"
             ? await leaseAgent(deps, turns, direction.leaseTopic)
-            : await generalAgent(deps, turns);
+            : await generalAgent(deps, turns, this.emergencyNumber);
     } catch {
       reply = { text: "Thanks, got your message. I'm having trouble right now; the landlord will follow up shortly." };
     }
@@ -125,6 +128,7 @@ export class TestLineResponder {
       ...(reply.intake ? { intake: reply.intake } : {}),
       ...(reply.evidence ? { evidence: reply.evidence } : {}),
       ...(reply.ruleIds ? { ruleIds: reply.ruleIds } : {}),
+      ...(reply.needsLandlord ? { needsLandlord: true, landlordNote: reply.landlordNote ?? "" } : {}),
     };
   }
 }
