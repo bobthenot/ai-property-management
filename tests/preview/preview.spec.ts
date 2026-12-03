@@ -55,3 +55,12 @@ test("the CSP allows no Supabase host", async ({ request }) => {
   const res = await request.get("/");
   expect(res.headers()["content-security-policy"]).toContain("connect-src 'self';");
 });
+
+test("the hosted auth callback never exchanges a code in a preview", async ({ request }) => {
+  const res = await request.get("/auth/callback?code=fixture", { maxRedirects: 0 });
+  expect(res.status()).toBe(303);
+  const location = res.headers()["location"];
+  expect(location).toBeDefined();
+  expect(new URL(location ?? "", res.url()).pathname).toBe("/");
+  expect(res.headers()["cache-control"]).toContain("no-store");
+});
