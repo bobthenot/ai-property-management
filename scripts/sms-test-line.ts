@@ -13,7 +13,9 @@ import type { SmsProvider } from "../src/integrations/sms/provider.js";
 import { InMemorySmsStore } from "../src/integrations/sms/store.js";
 import { TelnyxSmsProvider } from "../src/integrations/sms/telnyx/client.js";
 import { parseTelnyxEvent, verifyTelnyxSignature } from "../src/integrations/sms/telnyx/webhook.js";
+import { FileLegalCaseStore } from "../src/intelligence/legal/case-store.js";
 import { loadCheckedLeaseRules } from "../src/intelligence/lease-rules.js";
+import { SmsOwnerNotifier } from "../src/intelligence/owner-notifier.js";
 import { loadPropertyContext } from "../src/intelligence/property-context.js";
 import { TestLineResponder } from "../src/intelligence/test-line-responder.js";
 
@@ -49,6 +51,22 @@ const property = loadPropertyContext(
   env("PROPERTY_CONTEXT_FILE", "tests/fixtures/integrations/property-context.co-living.v1.json"),
 );
 const leaseRulesFile = process.env.LEASE_RULES_FILE;
+
+// Owner alerts for legal and accommodation cases. Same gates as every text:
+// live sends on, and the owner's (and backup's) number on SMS_ALLOWED_NUMBERS.
+const fromNumber = process.env.SMS_FROM_NUMBER;
+const ownerNotifier = new SmsOwnerNotifier({
+  ...(process.env.OWNER_PHONE ? { ownerPhone: process.env.OWNER_PHONE } : {}),
+  ...(process.env.OWNER_BACKUP_PHONE ? { backupPhone: process.env.OWNER_BACKUP_PHONE } : {}),
+  allowedNumbers: allowed,
+  liveSends: live,
+  send: async (to, body) => {
+    if (!fromNumber) return { sent: false, reason: "SMS_FROM_NUMBER is not set" };
+    const r = await adapter.send({ to, from: fromNumber, body, purpose: "landlord" });
+    return r.sent ? { sent: true } : { sent: false, reason: r.reason };
+  },
+});
+const legalCasesFile = env("LEGAL_CASES_FILE", "local-data/legal-cases.jsonl");
 const responder = new TestLineResponder({
   model: env("CLAUDE_MODEL", "claude-opus-5-5"),
   directorModel: env("DIRECTOR_MODEL", "claude-haiku-5-5"),
@@ -61,6 +79,8 @@ const responder = new TestLineResponder({
       ...(process.env.OWNER_BACKUP_PHONE ? { backup: process.env.OWNER_BACKUP_PHONE } : {}),
     },
   },
+  legalCases: new FileLegalCaseStore(legalCasesFile),
+  ownerNotifier,
 });
 // Safety escalation timer (owner re-alert, backup contact).
 setInterval(() => void responder.safety.tick(), 60_000).unref();
@@ -103,6 +123,7 @@ async function process_(rawBody: string): Promise<void> {
   const d = result.direction;
   log("answered by", result.responder, d ? `(director: ${d.agent}, hazard ${d.hazard}, ${d.confidence}: ${d.summary})` : `(signals: ${result.safetySignals.join(", ")})`);
   if (result.needsLandlord) log("FOR LANDLORD", result.landlordNote ?? "");
+  if (result.legalCaseId) log("legal case", result.legalCaseId.slice(0, 6).toUpperCase(), `(record: ${legalCasesFile})`);
   if (result.proposal) log("maintenance proposal", JSON.stringify(result.proposal));
   if (result.maintenance) log("maintenance request", JSON.stringify(result.maintenance));
   const text = process.env.SHOW_ROUTE === "true" ? `${result.text} [${result.responder}]` : result.text;
@@ -147,6 +168,11 @@ const server = createServer(async (req, res) => {
 });
 
 const port = Number(process.env.PORT ?? 8787);
+// Owner reminders (24 hours) and backup contact (48 hours) for open legal cases.
+setInterval(() => {
+  responder.legal.tick().catch((err) => log("legal reminders failed:", err));
+}, 5 * 60_000).unref();
+
 server.listen(port, () => {
   log(`SMS test line on :${port} (provider ${provider.name}, live sends ${live ? "on" : "off"})`);
   if (live) log(`Allowed numbers: ${allowed.join(", ") || "(none)"}`);

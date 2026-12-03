@@ -167,6 +167,5 @@ export { MAINTENANCE_PROMPT, maintenanceAgent } from "./maintenance/index.js";
 
 // ---------------------------------------------------------------- fixed replies
 
-/** Legal and accommodation messages never get a model-written answer. */
-export const LEGAL_ACK =
-  "Thank you for telling us. I've shared this with your landlord, and a person will contact you directly. I can't answer this by text.";
+/** Legal and accommodation messages never get a model-written answer (see legal/legal-agent.ts). */
+export { LEGAL_ACK } from "./legal/legal-agent.js";

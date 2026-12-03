@@ -1,19 +1,23 @@
 import type { MediaRef } from "../integrations/channels/types.js";
 import type { MaintenanceProposalV1 } from "../integrations/contracts/maintenance-proposal.js";
-import { LEGAL_ACK, generalAgent, leaseAgent, maintenanceAgent, type AgentDeps, type AgentReply, type Turn } from "./agents.js";
+import { generalAgent, leaseAgent, maintenanceAgent, type AgentDeps, type AgentReply, type Turn } from "./agents.js";
 import { direct, type Direction, type SubAgent } from "./director.js";
+import { InMemoryLegalCaseStore, type LegalCaseStore } from "./legal/case-store.js";
+import { LegalAgent } from "./legal/legal-agent.js";
+import { NO_OWNER_NOTIFIER, type OwnerNotifier } from "./owner-notifier.js";
 import type { LeaseRulesV1 } from "../integrations/contracts/lease-rules.js";
 import { AnthropicLlm, type Evidence, type LlmClient } from "./llm.js";
 import { buildProposal, raise, type MaintenanceIntake } from "./maintenance/intake.js";
 import type { PropertyContextV1 } from "./property-context.js";
-import { SafetyDesk, crisisLineFor, emergencyNumberFor, hazardSignals, type Incident, type SafetyAlertSink, type SafetyContacts, type SafetyPolicy } from "./safety/index.js";
+import { SafetyDesk, crisisLineFor, ownerNotifierSink, emergencyNumberFor, hazardSignals, type Incident, type SafetyAlertSink, type SafetyContacts, type SafetyPolicy } from "./safety/index.js";
 
 /**
  * Replies for the SMS test line:
  *
  *   1. Hazard screen (code), or an open safety incident -> safety desk, no model call
  *   2. Director (small model)     -> picks one sub-agent; never replies itself
- *   3. Sub-agent                  -> safety or legal (fixed replies in code),
+ *   3. Open legal case            -> stays with the legal agent until the owner closes it
+ *   4. Sub-agent                  -> safety or legal (fixed replies in code, no model),
  *                                    or maintenance, lease or general (agent model)
  *
  * The property comes from Property context v1 (M1). This stands in for the
@@ -33,6 +37,11 @@ export interface TestLineResponderOptions {
   llm?: LlmClient;
   /** Safety desk settings for this property. Without contacts, alerts are only recorded. */
   safety?: { contacts?: SafetyContacts; policy?: Partial<SafetyPolicy>; sink?: SafetyAlertSink; now?: () => Date };
+  /** Where legal and accommodation cases are recorded. Defaults to memory only. */
+  legalCases?: LegalCaseStore;
+  /** How the owner is alerted. Defaults to none (tenants are then told only that a person will contact them). */
+  ownerNotifier?: OwnerNotifier;
+  now?: () => Date;
 }
 
 export interface ResponderResult {
@@ -51,6 +60,8 @@ export interface ResponderResult {
   /** The landlord must act or answer (general agent); the test line logs it. */
   needsLandlord?: boolean;
   landlordNote?: string;
+  /** The legal case this text was added to. */
+  legalCaseId?: string;
 }
 
 interface Session {
@@ -60,6 +71,8 @@ interface Session {
   repairOpen?: boolean;
   /** The maintenance request in this conversation (collecting or logged). */
   maintenance?: MaintenanceIntake;
+  /** An open legal or accommodation case: later texts go to it until the owner closes it. */
+  legalCaseId?: string;
 }
 
 /** Hazard signals about a person, not the property: never copied onto a repair. */
@@ -75,6 +88,8 @@ export class TestLineResponder {
   private readonly sessions = new Map<string, Session>();
   readonly safety: SafetyDesk;
   private readonly emergencyNumber: string;
+  /** The legal sub-agent; call legal.tick() on a timer for owner reminders. */
+  readonly legal: LegalAgent;
 
   constructor(private readonly opts: TestLineResponderOptions) {
     this.llm = opts.llm ?? new AnthropicLlm();
@@ -88,6 +103,16 @@ export class TestLineResponder {
       numbers: { emergency: n, crisis: crisisLineFor(p.jurisdictionCode) },
       propertyLabel: p.label,
       ...opts.safety,
+      // Safety alerts go through the owner notifier unless a sink is given.
+      ...(opts.ownerNotifier && !opts.safety?.sink ? { sink: ownerNotifierSink(opts.ownerNotifier) } : {}),
+    });
+    this.legal = new LegalAgent({
+      store: opts.legalCases ?? new InMemoryLegalCaseStore(),
+      notifier: opts.ownerNotifier ?? NO_OWNER_NOTIFIER,
+      propertyId: opts.property.property.id,
+      propertyLabel: opts.property.property.label,
+      timezone: opts.property.property.timezone,
+      ...(opts.now ? { now: opts.now } : {}),
     });
     if (opts.leaseRules && opts.leaseRules.propertyId !== opts.property.property.id) {
       throw new Error("Lease rules belong to a different property; refusing to start");
@@ -114,11 +139,18 @@ export class TestLineResponder {
     const direction = await direct(this.llm, this.opts.directorModel, content, session.turns);
     let agent: SubAgent = direction.agent;
 
-    // 3. safety and legal are fixed replies.
+    // 3. Safety first, even inside an open legal case.
     if (agent === "safety") {
       return { ...(await this.safetyReply(session, from, text, content, [`director_${direction.hazard}`])), direction };
     }
-    if (agent === "legal") return { ...this.finish(session, text, { text: LEGAL_ACK }, "legal", []), direction };
+
+    // 4. An open legal case keeps the conversation with the owner; legal is a fixed reply, no model.
+    if (session.legalCaseId && !(await this.legal.openCase(session.legalCaseId))) delete session.legalCaseId;
+    if (agent === "legal" || session.legalCaseId) {
+      const turn = await this.legal.handle(from, text, session.legalCaseId);
+      session.legalCaseId = turn.caseId;
+      return { ...this.finish(session, text, { text: turn.text }, "legal", []), direction, legalCaseId: turn.caseId };
+    }
 
     // An open repair keeps short follow-ups with maintenance, and a photo goes
     // to the repair it belongs to.

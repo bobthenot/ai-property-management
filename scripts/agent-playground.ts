@@ -12,6 +12,7 @@
  * or an `ant auth login` sign-in); Telnyx keys are not used.
  */
 import { createInterface } from "node:readline/promises";
+import type { OwnerNotifier } from "../src/intelligence/owner-notifier.js";
 import { loadCheckedLeaseRules } from "../src/intelligence/lease-rules.js";
 import { loadPropertyContext } from "../src/intelligence/property-context.js";
 import { TestLineResponder, type ResponderResult } from "../src/intelligence/test-line-responder.js";
@@ -20,11 +21,19 @@ const property = loadPropertyContext(
   process.env.PROPERTY_CONTEXT_FILE ?? "tests/fixtures/integrations/property-context.co-living.v1.json",
 );
 const leaseRulesFile = process.env.LEASE_RULES_FILE;
+// Owner alerts are printed, never sent.
+const ownerNotifier: OwnerNotifier = {
+  notify: async (a) => {
+    console.info(`  owner alert   : (${a.kind}, not sent) ${a.text}`);
+    return { sent: true };
+  },
+};
 const responder = new TestLineResponder({
   model: process.env.CLAUDE_MODEL ?? "claude-opus-5-5",
   directorModel: process.env.DIRECTOR_MODEL ?? "claude-haiku-5-5",
   property,
   ...(leaseRulesFile ? { leaseRules: loadCheckedLeaseRules(leaseRulesFile, { propertyId: property.property.id, leaseFile: process.env.LEASE_FILE }) } : {}),
+  ownerNotifier,
 });
 const FROM = "+10000000000"; // one fake tenant; the conversation carries over between messages
 
@@ -54,6 +63,7 @@ function show(r: ResponderResult) {
   }
   lines.push(`  answered by   : ${r.responder}`);
   lines.push(`  reply         : ${r.text}`);
+  if (r.legalCaseId) lines.push(`  legal case    : ${r.legalCaseId.slice(0, 6).toUpperCase()} (kept in memory only here)`);
   if (r.ruleIds) lines.push(`  lease rules   : ${r.ruleIds.join(", ")}`);
   if (r.evidence) for (const e of r.evidence) lines.push(`  evidence      : ${e.document} ${e.locator}: "${e.excerpt.slice(0, 200)}"`);
   if (r.needsLandlord) lines.push(`  for landlord  : ${r.landlordNote}`);
