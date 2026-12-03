@@ -1324,3 +1324,6 @@ returns public.properties language sql security invoker set search_path = ''
 as $$ select * from private.admin_create_property(p_workspace_id, p_label, p_jurisdiction_code, p_timezone, p_currency) $$;
 revoke all on function public.admin_create_property(uuid, text, text, text, text) from public, anon, authenticated, service_role;
 grant execute on function public.admin_create_property(uuid, text, text, text, text) to service_role;
+
+-- The readiness probe moved to the newest migration
+-- (20261203233000_maintenance_contacts.sql).

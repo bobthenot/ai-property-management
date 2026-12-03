@@ -1461,18 +1461,5 @@ begin
 end
 $$;
 
-------------------------------------------------------------------------------
--- Readiness probe: must live in the newest migration (see
--- scripts/check-schema-marker.ts). Contract bumped for M3 documents and facts.
-------------------------------------------------------------------------------
-create or replace function public.platform_readiness()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
-  select jsonb_build_object('status', 'ok', 'schema_version', '2026-12-03.m3-documents-facts')
-$$;
-revoke all on function public.platform_readiness() from public, anon, authenticated, service_role;
-grant execute on function public.platform_readiness() to anon, authenticated;
+-- The readiness probe moved to the newest migration
+-- (20261203233000_maintenance_contacts.sql).

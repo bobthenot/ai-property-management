@@ -1,6 +1,6 @@
 # Database: schema, authorization and migrations
 
-Source of truth: `supabase/migrations/` (9 migrations, `20261203044849`–`20261203220100`; schema contract version `2026-12-03.m1-agents`). The two newest add the agent records and agent commands; they are described in [../channels/agent-data.md](../channels/agent-data.md). This page describes them. If it disagrees with the SQL, the SQL is right and this page is a bug.
+Source of truth: `supabase/migrations/` (11 migrations, `20261203044849`–`20261203233000`; schema contract version `2026-12-03.m3-maintenance-contacts`). `20261203220000`/`20261203220100` add the agent records and agent commands, described in [../channels/agent-data.md](../channels/agent-data.md); the newest adds the maintenance contacts directory, described in [../channels/maintenance-contacts.md](../channels/maintenance-contacts.md). This page describes them. If it disagrees with the SQL, the SQL is right and this page is a bug.
 
 ## Schemas
 

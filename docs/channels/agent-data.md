@@ -16,6 +16,7 @@ Source of truth: [`20261203220000_agent_records.sql`](../../supabase/migrations/
 | Safety incidents | memory | `safety_incidents`, `safety_incident_events` (every tenant text and alert attempt, append-only) | `SupabaseSafetyIncidentStore` |
 | Legal and accommodation cases | `local-data/legal-cases.jsonl` | `legal_case_events` (append-only, the record) and `legal_cases` (projection, protected activity) | `SupabaseLegalCaseStore` |
 | Maintenance requests | memory | `maintenance_requests`, `maintenance_proposals` (each `maintenanceProposalV1` revision) | `SupabaseMaintenanceRecords` |
+| Maintenance contacts (tradies, vendors) | none | `maintenance_contacts`, `maintenance_contact_methods`, `maintenance_contact_services` ([maintenance-contacts.md](maintenance-contacts.md)) | `SupabaseMaintenanceContacts` |
 | The lease | `local-data/*.pdf` | private bucket `lease-documents`; `tenancies` and `lease_versions` (M2 shapes) | `npm run lease:extract` |
 | Lease rules and the owner's verdicts | `local-data/lease-rules.json` | `lease_rule_sets`, `lease_rules` | `npm run lease:extract`, `npm run lease:rules` |
 | Property context | fixture file | M1 tables (`properties`, `spaces`, `assets`, ...) | read via `agent_property_context` |
