@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LEASE_TOPICS, leaseRulesV1, type LeaseRule } from "../../../src/integrations/contracts/lease-rules.js";
-import { TOPIC_GROUPS, extractLeaseRules, extractPrompt, parseRuleLines, rulesForTopic } from "../../../src/intelligence/lease-rules.js";
+import { MAX_OTHER_RULES, TOPIC_GROUPS, cleanExcerpt, extractLeaseRules, extractPrompt, parseRuleLines, rulesForTopic } from "../../../src/intelligence/lease-rules.js";
 import type { LlmClient, LlmRequest, Segment } from "../../../src/intelligence/llm.js";
 
 const cite = (locator: string, excerpt: string) => [{ document: "Lease", locator, excerpt }];
@@ -110,5 +110,26 @@ describe("lease rules file checks", () => {
     const { rules, unknown } = setRuleStatus(base, ["R1", "R9"], "rejected");
     expect(rules.rules[0]?.verificationStatus).toBe("rejected");
     expect(unknown).toEqual(["R9"]);
+  });
+});
+
+describe("lease rule tidying", () => {
+  it("strips initials lines from excerpts", () => {
+    expect(cleanExcerpt("Initials: ____\nNo pets without approval.")).toBe("No pets without approval.");
+    expect(cleanExcerpt("No pets without approval. Initials: ___")).toBe("No pets without approval.");
+    expect(cleanExcerpt("Initials:")).toBe("Initials:");
+  });
+
+  it("keeps at most MAX_OTHER_RULES rules under other", async () => {
+    const segs: Segment[] = Array.from({ length: MAX_OTHER_RULES + 5 }, (_, i) => [
+      { text: `RULE | other | none | info | `, evidence: [] },
+      { text: `Thing ${i}.\n`, evidence: cite("p. 1", `Excerpt ${i}`) },
+    ]).flat();
+    const llm: LlmClient = { complete: async (req) => ({ refused: false, text: "", segments: req.system.includes("fit none") ? segs : [] }) };
+    const { result } = await extractLeaseRules(llm, "m", { title: "Lease", kind: "text", data: "..." }, {
+      propertyId: "00000000-0000-4000-8000-000000000001",
+      sourceSha256: "b".repeat(64),
+    });
+    expect(result.rules).toHaveLength(MAX_OTHER_RULES);
   });
 });
