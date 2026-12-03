@@ -245,3 +245,32 @@ test("T35 is an empty, labelled learning property", async () => {
   await pageA.getByRole("link", { name: "Occupancy" }).click();
   await expect(pageA.getByText("Not available yet — planned for milestone M2")).toBeVisible();
 });
+
+test("a member exports the property and dry-runs an import that writes nothing", async ({ browser }) => {
+  const exported = await pageA.request.get(`${propertyApi}/export`);
+  expect(exported.status()).toBe(200);
+  const doc = await exported.json();
+  expect(doc).toMatchObject({ format: "property-os.portable-property", formatVersion: 1, dataClassification: "synthetic" });
+  expect(doc.spaces.length).toBeGreaterThan(0);
+  const text = JSON.stringify(doc);
+  expect(text).not.toContain(founderA.id);
+  expect(text).not.toContain(workspaceId);
+
+  const before = (await (await pageA.request.get(`/api/v1/workspaces/${workspaceId}/properties`)).json()).properties.length;
+  const dryRun = await pageA.request.post(`/api/v1/workspaces/${workspaceId}/property-imports/dry-run`, { data: { file: doc } });
+  expect(dryRun.status()).toBe(200);
+  const result = await dryRun.json();
+  expect(result).toMatchObject({ dryRun: true, applied: false, plan: { ok: true } });
+  expect(result.plan.issues.map((i: { code: string }) => i.code)).toContain("possible_duplicate_property");
+  expect(result.plan.counts.spaces).toBe(doc.spaces.length);
+  const after = (await (await pageA.request.get(`/api/v1/workspaces/${workspaceId}/properties`)).json()).properties.length;
+  expect(after).toBe(before);
+
+  const crossOrigin = await pageA.request.post(`/api/v1/workspaces/${workspaceId}/property-imports/dry-run`, { data: { file: doc }, headers: { Origin: "https://attacker.example" } });
+  expect(crossOrigin.status()).toBe(403);
+
+  const { context, page } = await signIn(browser, outsider);
+  expect((await page.request.get(`${propertyApi}/export`)).status()).toBe(404);
+  expect((await page.request.post(`/api/v1/workspaces/${workspaceId}/property-imports/dry-run`, { data: { file: doc } })).status()).toBe(404);
+  await context.close();
+});
