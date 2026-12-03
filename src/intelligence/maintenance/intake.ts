@@ -48,6 +48,8 @@ export interface MaintenanceIntake {
   urgency: Urgency;
   /** Signals behind the urgency: code rules and the hazard screen. */
   signals: string[];
+  /** The booked visit, once the maintenance person and the agent agreed a time. */
+  visit?: { start: string; end: string; who: string; when: string };
 }
 
 export function newIntake(now = new Date()): MaintenanceIntake {

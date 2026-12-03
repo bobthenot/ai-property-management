@@ -34,6 +34,11 @@ export type SendDecision = { allowed: true } | { allowed: false; reason: string 
  */
 export function canSendSms(status: ConsentStatus, purpose: SendPurpose): SendDecision {
   if (purpose === "landlord") return { allowed: true };
+  // The owner's maintenance contacts are business contacts the owner put on
+  // file; they never text in first. A STOP from them still stops jobs by SMS.
+  if (purpose === "vendor") {
+    return status === "opted_out" ? { allowed: false, reason: "contact opted out of SMS" } : { allowed: true };
+  }
   if (status === "opted_out") {
     // One confirmation after STOP is allowed; nothing else goes by SMS.
     // Safety follow-ups after STOP go by email and a phone call instead

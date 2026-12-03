@@ -12,9 +12,11 @@ The director hands repair texts to this agent. It collects what the landlord nee
 | Urgency (routine, urgent, emergency) | Code rules table (no water, no power, door won't lock, sewage, ceiling coming down = emergency; no hot water, no heating, leak, toilet, fridge not cooling = urgent). The model can raise it, never lower it. A hazard-screen hit during an open repair makes it emergency. |
 | "Logged", "added to your request", status answers | Fixed texts in code (English and Spanish), with a short ref. The model can't claim a request is logged, and never states a visit date. |
 | Troubleshooting | The model may suggest one check from the fixed `SAFE_CHECKS` list only. |
-| Photos | Code. MMS images become opaque evidence refs on the proposal; the media URL never goes in it. |
+| Photos | Code. MMS images are downloaded when the text arrives, shown to the model (JPEG, PNG, GIF, WebP) so it can judge what's wrong and how urgent, and stored privately. They become opaque evidence refs on the proposal; the media URL never goes in it. |
 
 ## After the request is logged
+
+The tenant is asked nothing more. Their "logged" text says the visit time will follow, and the request goes straight to a maintenance person ([maintenance-dispatch.md](maintenance-dispatch.md)). Once a time is booked the tenant gets it as notice of entry, and "when are they coming?" gets that time. If the tenant says the time doesn't work, the owner is told to rearrange it.
 
 The request stays with the conversation for 14 days (24 hours while still collecting). "Any update?" gets a fixed status answer. New details revise the same request: same `correlationId`, a new `idempotencyKey` per revision (`sms-maint:<requestId>:v<n>`). A different problem starts a new request.
 

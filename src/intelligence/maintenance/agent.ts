@@ -1,5 +1,6 @@
 import type { MediaRef } from "../../integrations/channels/types.js";
 import type { AgentDeps, AgentReply, Turn } from "../agents.js";
+import type { LlmImage } from "../llm.js";
 import { describePlaces, placesOf } from "../property-context.js";
 import { emergencyNumberFor } from "../safety-screen.js";
 import { describeChecks } from "./checks.js";
@@ -32,6 +33,7 @@ Details to collect, one or two questions per text, asking only for what is under
 - Whether someone may go in while they are out, and any pets. Ask this only when STILL NEEDED lists it.
 - If they say no one may go in, good days and times for a visit.
 - A photo helps but is optional: ask once at most, and never hold up the request for it.
+- If a photo is attached, look at it: use what you can see for the summary, category and urgency (for example visible water, mould, sparks or a broken part). Describe only what is visible; don't guess at causes. If the photo shows something dangerous (fire, smoke, sparks, flooding), set suggested_urgency to emergency.
 
 Rules:
 - Reply in the language the tenant writes in. Set language to its two-letter code (en, es, ...).
@@ -97,6 +99,8 @@ export interface MaintenanceMeta {
   media?: MediaRef[];
   /** Hazard screen signals from this conversation. */
   safetySignals?: string[];
+  /** The newest text's photos, for the model to look at. */
+  images?: LlmImage[];
   now?: Date;
 }
 
@@ -148,7 +152,7 @@ export async function maintenanceAgent(deps: AgentDeps, turns: Turn[], meta: Mai
     .replace("{checks}", describeChecks())
     .replace("{places}", describePlaces(placesOf(deps.property)));
 
-  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, jsonSchema: MAINTENANCE_SCHEMA, maxTokens: 800, effort: "low" });
+  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, jsonSchema: MAINTENANCE_SCHEMA, maxTokens: 800, effort: "low", ...(meta.images?.length ? { images: meta.images } : {}) });
   if (res.refused) return { text: REFUSED, maintenance: intake, complete: intake.status === "logged" };
   let out: Out;
   try {
@@ -185,7 +189,7 @@ export async function maintenanceAgent(deps: AgentDeps, turns: Turn[], meta: Mai
     intake = { ...intake, status: "logged", loggedAt: now.toISOString(), version: 1 };
     const n = intake.urgency === "emergency" ? emergencyNumberFor(deps.property.property.jurisdictionCode) : null;
     const stopgap = n ? (intake.language === "es" ? ` Si alguien corre peligro, llama al ${n}.` : ` If anyone is in danger, call ${n}.`) : "";
-    return { text: `${loggedText(intake)}${costNote(turns, intake)}${stopgap}`, maintenance: intake, complete: true, ...withProposal(intake, deps) };
+    return { text: `${loggedText(intake)}${costNote(turns, intake, true)}${stopgap}`, maintenance: intake, complete: true, ...withProposal(intake, deps) };
   }
 
   // Still collecting: the model's question, unless it claims the request is done.
@@ -200,11 +204,17 @@ export async function maintenanceAgent(deps: AgentDeps, turns: Turn[], meta: Mai
 }
 
 /** The fixed confirmations replace the model's reply, so answer a "when?" or "who pays?" in the same text here. */
-const ASKS_WHEN_OR_COST = /\b(when|what time|how long|cost|pay|charge|price|how much)\b|\bcu[aá]ndo\b|\bpagar\b|\bcoste\b|\bcuesta\b|\bprecio\b/i;
-function costNote(turns: Turn[], intake: MaintenanceIntake): string {
+const ASKS_WHEN = /\b(when|what time|how long)\b|\bcu[aá]ndo\b/i;
+const ASKS_COST = /\b(cost|pay|charge|price|how much)\b|\bpagar\b|\bcoste\b|\bcuesta\b|\bprecio\b/i;
+function costNote(turns: Turn[], intake: MaintenanceIntake, timingSaid = false): string {
   const last = [...turns].reverse().find((t) => t.role === "user")?.content ?? "";
-  if (!ASKS_WHEN_OR_COST.test(last)) return "";
-  return intake.language === "es" ? " El propietario confirmará la fecha y cualquier coste." : " The landlord will confirm timing and any costs.";
+  const es = intake.language === "es";
+  const when = !timingSaid && ASKS_WHEN.test(last);
+  const cost = ASKS_COST.test(last);
+  if (when && cost) return es ? " Te enviaré la hora de la visita cuando esté reservada, y el propietario confirmará cualquier coste." : " I'll text you the visit time once it's booked, and the landlord will confirm any costs.";
+  if (when) return es ? " Te enviaré la hora de la visita cuando esté reservada." : " I'll text you the visit time once it's booked.";
+  if (cost) return es ? " El propietario confirmará cualquier coste." : " The landlord will confirm any costs.";
+  return "";
 }
 
 function withProposal(intake: MaintenanceIntake, deps: AgentDeps): Pick<AgentReply, "proposal"> {

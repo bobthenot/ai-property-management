@@ -9,6 +9,8 @@ import type { LeaseRulesV1 } from "../integrations/contracts/lease-rules.js";
 import type { LeaseSection } from "../integrations/contracts/lease-sections.js";
 import { AnthropicLlm, type Evidence, type LlmClient } from "./llm.js";
 import { buildProposal, raise, type MaintenanceIntake } from "./maintenance/intake.js";
+import { downloadPhotos, visionImages, type DownloadedPhoto, type MediaFetcher, type PhotoStore } from "./maintenance/photos.js";
+import type { VisitBooked } from "./maintenance/dispatch.js";
 import type { PropertyContextV1 } from "./property-context.js";
 import { SafetyDesk, crisisLineFor, ownerNotifierSink, emergencyNumberFor, hazardSignals, type Incident, type SafetyAlertSink, type SafetyContacts, type SafetyIncidentStore, type SafetyPolicy } from "./safety/index.js";
 
@@ -48,6 +50,14 @@ export interface TestLineResponderOptions {
   conversations?: ConversationStore;
   /** Where maintenance requests and their proposals are recorded. Defaults to none (tests). */
   maintenanceRecords?: MaintenanceRecordStore;
+  /** Downloads photos tenants text in, so the maintenance agent can see them. */
+  mediaFetcher?: MediaFetcher;
+  /** Where those photos are kept, once the request is recorded. */
+  photoStore?: PhotoStore;
+  /** Sends a newly logged request to a maintenance person (maintenance/dispatch.ts). */
+  dispatcher?: { onLogged(intake: MaintenanceIntake, tenantAddress: string): Promise<void> };
+  /** Problems that must not stop a reply (photo download, dispatch). */
+  log?: (...parts: unknown[]) => void;
   now?: () => Date;
 }
 
@@ -116,6 +126,9 @@ export interface MaintenanceRecordStore {
   recordProposal(intake: MaintenanceIntake, proposal: MaintenanceProposalV1): Promise<void>;
 }
 
+/** The tenant says the booked visit time doesn't work. */
+const CANT_DO_VISIT = /\b(can'?t|cannot|won'?t be|not be (home|in|there)|doesn'?t work|does not work|reschedule|another (time|day)|different (time|day)|no puedo|no estar[ée]|cambiar (la )?(hora|cita|fecha)|otro d[ií]a|otra hora)\b/i;
+
 /** Hazard signals about a person, not the property: never copied onto a repair. */
 const PERSONAL_SIGNALS = /self_harm|violence/;
 
@@ -175,19 +188,57 @@ export class TestLineResponder {
   }
 
   private async respondNow(from: string, text: string, media: MediaRef[]): Promise<ResponderResult> {
+    const log = this.opts.log ?? (() => undefined);
+    // Photos are downloaded as soon as the text arrives (provider links expire).
+    let photos: DownloadedPhoto[] = [];
+    if (this.opts.mediaFetcher && media.some((m) => m.contentType.startsWith("image/"))) {
+      const got = await downloadPhotos(media, this.opts.mediaFetcher);
+      photos = got.photos;
+      if (got.failures.length) log("photo download:", got.failures.join("; "));
+    }
     const { session, ref } = await this.conversations.load(from);
     const before = JSON.stringify(session.maintenance ?? null);
-    const result = await this.respondWith(session, from, text, media);
+    const loggedBefore = session.maintenance?.status === "logged" ? session.maintenance.requestId : null;
+    const result = await this.respondWith(session, from, text, media, photos);
     await this.conversations.save(from, session, ref);
     const records = this.opts.maintenanceRecords;
-    if (records && session.maintenance) {
-      if (JSON.stringify(session.maintenance) !== before) await records.save(from, session.maintenance, ref.conversationId);
-      if (result.proposal) await records.recordProposal(session.maintenance, result.proposal);
+    const m = session.maintenance;
+    if (records && m) {
+      if (JSON.stringify(m) !== before) await records.save(from, m, ref.conversationId);
+      if (result.proposal) await records.recordProposal(m, result.proposal);
+      // The request row exists now, so its photos can be stored against it.
+      for (const p of photos.filter((x) => m.photoRefs.includes(x.evidenceRef))) {
+        await this.opts.photoStore?.save(m.requestId, p).catch((err: unknown) => log("photo not stored:", err));
+      }
+    }
+    if (m?.status === "logged" && m.requestId !== loggedBefore && this.opts.dispatcher) {
+      await this.opts.dispatcher.onLogged(m, from).catch((err: unknown) => log("dispatch failed:", err));
     }
     return result;
   }
 
-  private async respondWith(session: Session, from: string, text: string, media: MediaRef[]): Promise<ResponderResult> {
+  /**
+   * The maintenance person and the agent agreed a time: the tenant's
+   * conversation keeps it, so "when are they coming?" gets the answer.
+   */
+  async noteVisit(contact: string, requestId: string, visit: VisitBooked): Promise<void> {
+    const prior = this.queues.get(contact) ?? Promise.resolve();
+    const run = prior.catch(() => undefined).then(async () => {
+      const { session, ref } = await this.conversations.load(contact);
+      if (session.maintenance?.requestId !== requestId) return;
+      session.maintenance = { ...session.maintenance, visit, updatedAt: new Date().toISOString() };
+      await this.conversations.save(contact, session, ref);
+      await this.opts.maintenanceRecords?.save(contact, session.maintenance, ref.conversationId);
+    });
+    this.queues.set(contact, run);
+    try {
+      await run;
+    } finally {
+      if (this.queues.get(contact) === run) this.queues.delete(contact);
+    }
+  }
+
+  private async respondWith(session: Session, from: string, text: string, media: MediaRef[], downloaded: DownloadedPhoto[] = []): Promise<ResponderResult> {
     this.expireMaintenance(session);
     // A photo is part of the message the agents see.
     const photos = media.filter((m) => m.contentType.startsWith("image/")).length;
@@ -231,11 +282,19 @@ export class TestLineResponder {
       ...(this.opts.leaseSections ? { leaseSections: this.opts.leaseSections } : {}),
     };
     const turns: Turn[] = [...session.turns, { role: "user", content }];
+    const visit = session.maintenance?.visit;
+    if (agent === "maintenance" && visit && Date.parse(visit.end) > Date.now() && CANT_DO_VISIT.test(text)) {
+      return { ...this.finish(session, content, { text: await this.visitClash(session.maintenance!, text) }, "maintenance", []), direction };
+    }
     let reply: AgentReply;
     try {
       reply =
         agent === "maintenance"
-          ? await maintenanceAgent(deps, turns, { ...(session.maintenance ? { intake: session.maintenance } : {}), media })
+          ? await maintenanceAgent(deps, turns, {
+              ...(session.maintenance ? { intake: session.maintenance } : {}),
+              media,
+              ...(downloaded.length ? { images: visionImages(downloaded) } : {}),
+            })
           : agent === "lease"
             ? await leaseAgent(deps, turns, direction.leaseTopic)
             : await generalAgent(deps, turns, this.emergencyNumber);
@@ -244,6 +303,23 @@ export class TestLineResponder {
     }
     if (reply.maintenance) session.maintenance = reply.maintenance;
     return { ...this.finish(session, content, reply, agent, []), direction };
+  }
+
+  /** The tenant can't do the booked visit: the owner sorts out a new time (the agent doesn't re-book on its own). */
+  private async visitClash(m: MaintenanceIntake, text: string): Promise<string> {
+    const ref = m.requestId.replace(/-/g, "").slice(0, 6).toUpperCase();
+    const r = await (this.opts.ownerNotifier ?? NO_OWNER_NOTIFIER)
+      .notify({ kind: "maintenance_visit_clash", caseId: m.requestId, text: `Tenant can't do the booked visit for job ${ref} (${m.visit?.when ?? ""}): "${text.slice(0, 300)}". Please agree a new time with them and the maintenance person.` })
+      .catch(() => ({ sent: false as const, reason: "notify failed" }));
+    const es = m.language === "es";
+    if (!r.sent) {
+      return es
+        ? `Gracias. El propietario se pondrá en contacto contigo para cambiar la hora (ref ${ref}).`
+        : `Thanks. The landlord will be in touch to change the time (ref ${ref}).`;
+    }
+    return es
+      ? `Gracias, he avisado al propietario de que esa hora no te viene bien (ref ${ref}). Acordará una nueva contigo.`
+      : `Thanks, I've told the landlord that time doesn't work for you (ref ${ref}). They'll arrange a new one with you.`;
   }
 
   /** Drop a stale request that never finished collecting, or a logged one long past follow-ups. */

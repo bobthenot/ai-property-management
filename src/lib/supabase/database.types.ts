@@ -1154,6 +1154,24 @@ isOneToOne: false
 "agent_maintenance_contacts":
 { Args: { "p_include_archived"?: boolean,"p_workspace_id": string }; Returns: Json
                            },
+"agent_find_dispatch":
+{ Args: { "p_lookup": Json,"p_property_id": string }; Returns: Json
+                           },
+"agent_maintenance_dispatches":
+{ Args: { "p_property_id": string,"p_request_id"?: string }; Returns: Json
+                           },
+"agent_maintenance_photos":
+{ Args: { "p_property_id": string,"p_request_id": string }; Returns: Json
+                           },
+"agent_open_dispatch":
+{ Args: { "p_dispatch": Json,"p_property_id": string,"p_request_id": string }; Returns: Json
+                           },
+"agent_save_maintenance_photo":
+{ Args: { "p_photo": Json,"p_property_id": string,"p_request_id": string }; Returns: Json
+                           },
+"agent_update_dispatch":
+{ Args: { "p_deadline_at"?: string,"p_detail"?: Json,"p_dispatch_id": string,"p_event": string,"p_expected_version": number,"p_status": string,"p_visit"?: Json }; Returns: Json
+                           },
 "agent_maintenance_contacts_for":
 { Args: { "p_at"?: string,"p_category": string,"p_property_id": string,"p_urgency": string }; Returns: Json
                            },

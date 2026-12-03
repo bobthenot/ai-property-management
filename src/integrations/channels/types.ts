@@ -38,7 +38,8 @@ export type SendPurpose =
   | "one_time_code"
   | "transactional" // status updates (tier 2)
   | "proactive" // reminders and notices (tier 3)
-  | "landlord"; // approvals, pages and digests to the landlord
+  | "landlord" // approvals, pages and digests to the landlord
+  | "vendor"; // repair jobs to the owner's own maintenance contacts
 
 export interface OutboundMessage {
   channel: Channel;

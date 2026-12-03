@@ -11,6 +11,8 @@ import {
   newIntake,
   urgencyFromText,
 } from "../../../src/intelligence/maintenance/index.js";
+import type { MediaRef } from "../../../src/integrations/channels/types.js";
+import { HttpMediaFetcher, InMemoryPhotoStore, downloadPhotos, sniffImageType, visionImages, type MediaFetcher } from "../../../src/intelligence/maintenance/photos.js";
 import type { PropertyContextV1 } from "../../../src/intelligence/property-context.js";
 import { TestLineResponder } from "../../../src/intelligence/test-line-responder.js";
 
@@ -54,6 +56,9 @@ class ScriptedLlm implements LlmClient {
       return { refused: false, text: JSON.stringify({ ...BLANK, ...next }) };
     }
     throw new Error("unexpected prompt");
+  }
+  push(o: Out) {
+    this.script.push(o);
   }
   maintenanceSystems() {
     return this.calls.filter((c) => c.system.startsWith(MAINTENANCE_PROMPT.slice(0, 60))).map((c) => c.system);
@@ -233,7 +238,8 @@ describe("maintenance intake: urgency and safety", () => {
     const llm = new ScriptedLlm([{ summary: "Kitchen tap dripping", category: "plumbing", space_ids: [KITCHEN] }]);
     const r = await make(llm).respond("+1", "kitchen tap keeps dripping. when is someone coming and do I have to pay?");
     expect(r.maintenance?.status).toBe("logged");
-    expect(r.text).toContain("The landlord will confirm timing and any costs.");
+    expect(r.text).toContain("will text you the visit time once it's booked");
+    expect(r.text).toContain("The landlord will confirm any costs.");
   });
 
   it("keeps long replies under the limit by whole sentences, keeping the question", async () => {
@@ -279,5 +285,110 @@ describe("maintenance intake: language and failures", () => {
     const r = await make(new ScriptedLlm(["refuse"])).respond("+1", "bathroom sink leaking");
     expect(r.text).toBe("Sorry, I can't help with that by text. The landlord will follow up.");
     expect(r.proposal).toBeUndefined();
+  });
+});
+
+// ------------------------------------------------------------------ photos, dispatch hand-off, visit
+
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypheic", "latin1"), Buffer.alloc(4)]);
+
+class Fetcher implements MediaFetcher {
+  constructor(private readonly files: Record<string, Buffer>) {}
+  async fetch(m: MediaRef) {
+    const bytes = this.files[m.url];
+    if (!bytes) throw new Error("media download failed: HTTP 404");
+    return { bytes, contentType: m.contentType };
+  }
+}
+
+describe("photos: download, look, store", () => {
+  it("sniffs the real type from the bytes", () => {
+    expect(sniffImageType(JPEG)).toBe("image/jpeg");
+    expect(sniffImageType(PNG)).toBe("image/png");
+    expect(sniffImageType(HEIC)).toBe("image/heic");
+    expect(sniffImageType(Buffer.from("<html>not an image</html>"))).toBeNull();
+  });
+
+  it("keeps real images, reports the rest, and shows Claude only the types it reads", async () => {
+    const media = [
+      { url: "https://m.example/a.jpg", contentType: "image/jpeg" },
+      { url: "https://m.example/b.heic", contentType: "image/heic" },
+      { url: "https://m.example/c.jpg", contentType: "image/jpeg" },
+      { url: "https://m.example/gone.jpg", contentType: "image/jpeg" },
+      { url: "https://m.example/v.mp4", contentType: "video/mp4" },
+    ];
+    const { photos, failures } = await downloadPhotos(media, new Fetcher({ "https://m.example/a.jpg": JPEG, "https://m.example/b.heic": HEIC, "https://m.example/c.jpg": Buffer.from("text") }));
+    expect(photos.map((p) => p.mediaType)).toEqual(["image/jpeg", "image/heic"]);
+    expect(failures).toEqual(["not a supported image", "media download failed: HTTP 404"]);
+    expect(visionImages(photos)).toEqual([{ mediaType: "image/jpeg", data: JPEG.toString("base64") }]);
+  });
+
+  it("downloads over https only, retrying with the key on 401", async () => {
+    const seen: (string | undefined)[] = [];
+    const fetchImpl = (async (_u: URL, init: RequestInit) => {
+      const auth = (init.headers as Record<string, string> | undefined)?.Authorization;
+      seen.push(auth);
+      return auth ? new Response(JPEG, { status: 200, headers: { "content-type": "image/jpeg" } }) : new Response("", { status: 401 });
+    }) as unknown as typeof fetch;
+    const f = new HttpMediaFetcher({ bearerToken: "k", fetchImpl });
+    expect((await f.fetch({ url: "https://m.example/a.jpg", contentType: "image/jpeg" })).bytes).toEqual(JPEG);
+    expect(seen).toEqual([undefined, "Bearer k"]);
+    await expect(f.fetch({ url: "http://m.example/a.jpg", contentType: "image/jpeg" })).rejects.toThrow(/https/);
+    const big = new HttpMediaFetcher({ maxBytes: 4, fetchImpl: (async () => new Response(JPEG)) as unknown as typeof fetch });
+    await expect(big.fetch({ url: "https://m.example/a.jpg", contentType: "image/jpeg" })).rejects.toThrow(/too large/);
+  });
+
+  it("passes the photo to the model, stores it once the request exists, and hands the logged request to dispatch once", async () => {
+    const llm = new ScriptedLlm([
+      { ...LEAK, reply: "Can someone go in while you're out? Any pets?" },
+      { ...LEAK, entry_permission: "yes", pets: "none" },
+      { turn_kind: "status_question" },
+    ]);
+    const photoStore = new InMemoryPhotoStore();
+    const saved: string[] = [];
+    const logged: string[] = [];
+    const bot = new TestLineResponder({
+      model: "m",
+      directorModel: "d",
+      property,
+      llm,
+      mediaFetcher: new Fetcher({ "https://m.example/leak.jpg": JPEG }),
+      photoStore,
+      maintenanceRecords: { save: async (_c, i) => void saved.push(i.status), recordProposal: async () => undefined },
+      dispatcher: { onLogged: async (i, tenant) => void logged.push(`${i.requestId}:${tenant}`) },
+    });
+    await bot.respond("+1", "bathroom sink leaking", [{ url: "https://m.example/leak.jpg", contentType: "image/jpeg" }]);
+    const call = llm.calls.find((c) => c.images?.length);
+    expect(call?.images?.[0]).toEqual({ mediaType: "image/jpeg", data: JPEG.toString("base64") });
+    expect(saved).toEqual(["collecting"]);
+    const requestId = [...photoStore.photos.keys()][0];
+    expect(requestId).toBeDefined();
+    expect(photoStore.photos.get(requestId!)).toHaveLength(1);
+    expect(logged).toEqual([]);
+
+    const done = await bot.respond("+1", "yes go in, no pets");
+    expect(done.text).toContain("I'm arranging the repair now and will text you the visit time once it's booked.");
+    expect(logged).toEqual([`${requestId}:+1`]);
+
+    const status = await bot.respond("+1", "any update?");
+    expect(status.text).toContain("I'll text you the visit time once it's booked");
+    expect(logged).toHaveLength(1);
+
+    await bot.noteVisit("+1", requestId!, { start: "2099-01-01T09:00:00Z", end: "2099-01-01T11:00:00Z", who: "Ana Plumbing", when: "Thursday 1 January, between 10:00 and 12:00" });
+    llm.push({ turn_kind: "status_question" });
+    expect((await bot.respond("+1", "when are they coming?")).text).toContain("Ana Plumbing is coming Thursday 1 January");
+  });
+
+  it("tells the owner when the tenant can't do the booked time", async () => {
+    const llm = new ScriptedLlm([{ ...LEAK, entry_permission: "yes", pets: "none" }]);
+    const alerts: string[] = [];
+    const bot = new TestLineResponder({ model: "m", directorModel: "d", property, llm, ownerNotifier: { notify: async (a) => (alerts.push(a.kind), { sent: true }) } });
+    const r = await bot.respond("+1", "bathroom sink leaking, go in any time, no pets");
+    await bot.noteVisit("+1", r.maintenance!.requestId, { start: "2099-01-01T09:00:00Z", end: "2099-01-01T11:00:00Z", who: "Ana", when: "Thursday" });
+    const clash = await bot.respond("+1", "sorry I can't do Thursday, can we reschedule?");
+    expect(clash.text).toContain("told the landlord that time doesn't work");
+    expect(alerts).toEqual(["maintenance_visit_clash"]);
   });
 });
