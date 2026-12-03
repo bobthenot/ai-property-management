@@ -60,6 +60,16 @@ RULE | <topic> | <clause> | <effect> | <statement>
 Cover the whole lease, including addenda and house rules. One rule per distinct thing a tenant could ask about: split a clause that covers unrelated things, but keep the sentences about one thing (for example a fee, its amount and when it is charged) in a single rule. Do not repeat a rule. Do not list signatures, names, or contact details.`;
 }
 
+/** Drops form clutter such as "Initials: ____" lines from a cited passage. */
+export function cleanExcerpt(text: string): string {
+  const lines = text
+    .split("\n")
+    .map((l) => l.replace(/\bInitials?\s*:?\s*[_.\s]*$/i, "").trimEnd())
+    .filter((l) => l.trim() && !/^[\s_.:-]+$/.test(l));
+  const out = lines.join("\n").replace(/^\s*Initials?\s*:?\s*[_.]*\s*/i, "").trim();
+  return (out || text.trim()).slice(0, 2000);
+}
+
 /** Turns the extractor's cited lines into rules. Lines without a citation are skipped. */
 export function parseRuleLines(segments: Segment[]): { rules: Omit<LeaseRule, "id">[]; skipped: string[] } {
   // Lay the segments end to end, remembering where each one sits.
@@ -102,7 +112,7 @@ export function parseRuleLines(segments: Segment[]): { rules: Omit<LeaseRule, "i
       evidence: evidence
         .filter((e) => (seen.has(e.locator + e.excerpt) ? false : (seen.add(e.locator + e.excerpt), true)))
         .slice(0, 5)
-        .map((e) => ({ locator: e.locator, excerpt: e.excerpt.slice(0, 2000) })),
+        .map((e) => ({ locator: e.locator, excerpt: cleanExcerpt(e.excerpt) })),
       verificationStatus: "proposed",
     });
   }
@@ -132,7 +142,10 @@ export async function extractLeaseRules(
     if (res.truncated) truncatedGroups.push([...topics]);
     const parsed = parseRuleLines(res.segments ?? []);
     skipped.push(...parsed.skipped);
+    // The cap on "other" is in the prompt too, but the model doesn't always keep to it.
+    let others = 0;
     for (const r of parsed.rules) {
+      if (r.topic === "other" && ++others > MAX_OTHER_RULES) continue;
       // The same passage can come back from two passes; keep it once per topic.
       const key = `${r.topic}|${r.evidence[0]?.locator}|${r.evidence[0]?.excerpt}`;
       if (seen.has(key)) continue;
