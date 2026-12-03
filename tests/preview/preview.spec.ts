@@ -8,7 +8,12 @@ import { expect, test } from "@playwright/test";
 test("health reports a live preview with no backend", async ({ request }) => {
   const res = await request.get("/api/v1/health");
   expect(res.status()).toBe(200);
-  expect(await res.json()).toMatchObject({ appEnv: "preview", backend: "not_configured", externalActions: "disabled" });
+  expect(await res.json()).toMatchObject({
+    appEnv: "preview",
+    vercelEnv: "preview",
+    backend: "not_configured",
+    externalActions: "disabled",
+  });
 });
 
 test("readiness is explicitly not ready", async ({ request }) => {

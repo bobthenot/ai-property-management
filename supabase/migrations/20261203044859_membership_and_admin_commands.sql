@@ -363,3 +363,27 @@ grant execute on function private.admin_revoke_membership(uuid, uuid) to service
 grant execute on function public.admin_create_workspace(text, text, text) to service_role;
 grant execute on function public.admin_grant_membership(uuid, uuid, text, text) to service_role;
 grant execute on function public.admin_revoke_membership(uuid, uuid) to service_role;
+
+------------------------------------------------------------------------------
+-- Readiness probe (review item D). Defined in the LAST migration of the set
+-- on purpose: if any migration before it is missing or failed, the probe
+-- does not exist and /api/v1/ready reports schema "mismatch" instead of a
+-- false "ready". Lets the web runtime prove, with the
+-- publishable key only, that PostgREST reaches this database and that the
+-- deployed schema contract matches what the application expects. Touches
+-- no table and returns no record data. Bump the version string in any
+-- migration that changes the application's database contract, together with
+-- EXPECTED_SCHEMA_VERSION in src/lib/readiness.ts, and always (re)create the
+-- function in the newest migration (create or replace).
+------------------------------------------------------------------------------
+create function public.platform_readiness()
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object('status', 'ok', 'schema_version', '2026-12-03.m1')
+$$;
+revoke all on function public.platform_readiness() from public, anon, authenticated, service_role;
+grant execute on function public.platform_readiness() to anon, authenticated;

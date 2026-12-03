@@ -72,7 +72,7 @@ There is no bypass switch for the owner invariant. To replace an owner who has l
 
 ## Readiness probe
 
-`public.platform_readiness()` is SECURITY INVOKER, reads no table and returns `{"status":"ok","schema_version":"2026-12-03.m1"}`. It is the only function `anon` may execute. `/api/v1/ready` calls it with the publishable key to prove the database is reachable and the expected migrations are deployed. When a migration changes the application's database contract, bump the version string in the function and `EXPECTED_SCHEMA_VERSION` in `src/lib/readiness.ts` together.
+`public.platform_readiness()` is SECURITY INVOKER, reads no table and returns `{"status":"ok","schema_version":"2026-12-03.m1"}`. It is defined in the **newest** migration (`20261203044859`), so an incomplete or failed migration sequence has no probe, and readiness reports `schema: mismatch` instead of a false "ready". `npm run db:check-marker`, which runs in CI, enforces both halves: statically, only the newest migration creates it, with the version the app expects; at runtime, after a reset to the second-to-last migration the probe is absent (404) through the Data API, and after a full reset it answers. Every future contract-changing migration must re-create it (`create or replace`) with a new version. It is the only function `anon` may execute. `/api/v1/ready` calls it with the publishable key to prove the database is reachable and the expected migrations are deployed. When a migration changes the application's database contract, bump the version string in the function and `EXPECTED_SCHEMA_VERSION` in `src/lib/readiness.ts` together.
 
 ## Commands
 

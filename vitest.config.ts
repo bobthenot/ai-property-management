@@ -8,7 +8,7 @@ export default defineConfig({
   test: {
     projects: [
       {
-        resolve: { alias: { "@": src } },
+        resolve: { alias: { "@": src, "server-only": fileURLToPath(new URL("./tests/support/server-only-stub.ts", import.meta.url)) } },
         test: {
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],

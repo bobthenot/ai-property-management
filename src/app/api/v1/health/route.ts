@@ -18,6 +18,8 @@ export function GET() {
         dataMode: "synthetic",
         backend: config.status === "ready" ? "configured" : "not_configured",
         externalActions: "disabled",
+        // Vercel system metadata as seen by the server (null when not exposed or not on Vercel).
+        vercelEnv: process.env.VERCEL_ENV ?? null,
         revision,
       },
       { headers: { "Cache-Control": "no-store" } },

@@ -15,6 +15,7 @@ const staging = {
   NEXT_PUBLIC_SUPABASE_URL: "https://taynlgpwgxxmmjjkzwhh.supabase.co",
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE,
   SUPABASE_EXPECTED_PROJECT_REF: "taynlgpwgxxmmjjkzwhh",
+  VERCEL_ENV: "production",
 };
 
 describe("server configuration fails closed", () => {
@@ -50,7 +51,7 @@ describe("server configuration fails closed", () => {
   it("keeps local and CI on loopback and previews off hosted projects", () => {
     expect(() => parseAppConfig({ ...local, NEXT_PUBLIC_SUPABASE_URL: staging.NEXT_PUBLIC_SUPABASE_URL })).toThrow(/loopback/);
     expect(() =>
-      parseAppConfig({ ...staging, APP_ENV: "preview", SUPABASE_EXPECTED_PROJECT_REF: undefined }),
+      parseAppConfig({ ...staging, APP_ENV: "preview", SUPABASE_EXPECTED_PROJECT_REF: undefined, VERCEL_ENV: undefined }),
     ).toThrow(/Preview/);
   });
 
@@ -74,6 +75,12 @@ describe("server configuration fails closed", () => {
     expect(() => parseAppConfig({ ...staging, VERCEL_ENV: "preview" })).toThrow(/APP_ENV=preview/);
     expect(() => parseAppConfig({ ...staging, APP_ENV: "preview", VERCEL_ENV: "preview" })).toThrow(/Supabase variables/);
     expect(() => parseAppConfig({ ...local, APP_ENV: "preview", VERCEL_ENV: "preview" })).toThrow(/Supabase variables/);
+  });
+
+  it("staging refuses to start without Vercel's system metadata", () => {
+    expect(() => parseAppConfig({ ...staging, VERCEL_ENV: undefined })).toThrow(/VERCEL_ENV=production/);
+    expect(() => parseAppConfig({ ...staging, VERCEL_ENV: "" })).toThrow(/VERCEL_ENV=production/);
+    expect(() => parseAppConfig({ ...staging, VERCEL_ENV: "development" })).toThrow(/VERCEL_ENV=production/);
   });
 
   it("the staging project's production deployment must declare staging", () => {

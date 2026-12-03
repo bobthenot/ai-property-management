@@ -16,6 +16,10 @@ import { z } from "zod";
  *   variables; the staging project's "production" deployment must declare
  *   APP_ENV=staging. A preview can therefore never run as staging, even if
  *   staging variables are copied into the Preview scope by mistake.
+ * - APP_ENV=staging additionally REQUIRES VERCEL_ENV=production. Staging
+ *   only runs as the Vercel staging project's production deployment, and
+ *   this makes the guard fail closed if Vercel's system environment
+ *   variables are not exposed to the deployment (or to a local run).
  */
 
 export type AppEnv = "local" | "ci" | "preview" | "staging";
@@ -113,6 +117,11 @@ export function parseAppConfig(env: RawEnv): AppConfig {
   }
   if (e.VERCEL_ENV === "production" && appEnv !== "staging") {
     throw new ConfigurationError(`The staging project's production deployment must set APP_ENV=staging (got ${appEnv}).`);
+  }
+  if (appEnv === "staging" && e.VERCEL_ENV !== "production") {
+    throw new ConfigurationError(
+      "APP_ENV=staging requires VERCEL_ENV=production: enable Vercel's system environment variables for the project.",
+    );
   }
   if (e.VERCEL_ENV === "preview" && (e.NEXT_PUBLIC_SUPABASE_URL || e.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || e.SUPABASE_EXPECTED_PROJECT_REF)) {
     throw new ConfigurationError("Vercel preview deployments must not receive Supabase variables.");

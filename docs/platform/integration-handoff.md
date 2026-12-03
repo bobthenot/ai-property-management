@@ -56,7 +56,7 @@ From the reconciliation notes and PR #4 as it stands:
 
 ## Integrating PR #4 after PR #8 merges (tested 3 December)
 
-**What was tested.** In a scratch worktree I merged the **complete** PR #4 branch (`claude/project-thread-kli2h2` at `b5ddd67`) into the platform foundation (PR #8 at `cb4f259`). Liam's branch itself was not modified. Exactly five files conflicted, all add/add or content conflicts: `package.json`, `package-lock.json`, `tsconfig.json`, `.env.example` and `.gitignore`. No source, test or CI file collided.
+**What was tested.** In a scratch worktree I merged the **complete** PR #4 branch (`claude/project-thread-kli2h2` at `b5ddd67`) into an **intermediate** PR #8 commit, `cb4f259`. That commit was later followed by documentation updates, the readiness-marker move, and the `VERCEL_ENV` requirement for staging, none of which touches the five conflicting files' resolution. **Liam must re-run the combined checks (step 8) against the final `main` after integration**; the results below are evidence about `cb4f259`, not a guarantee for later commits. Liam's branch itself was not modified. Exactly five files conflicted, all add/add or content conflicts: `package.json`, `package-lock.json`, `tsconfig.json`, `.env.example` and `.gitignore`. No source, test or CI file collided.
 
 **Results on the merged tree, after the steps below:**
 

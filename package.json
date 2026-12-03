@@ -26,7 +26,8 @@
     "admin": "tsx scripts/admin.ts",
     "check": "npm run lint && npm run typecheck && npm test && npm run test:prototype",
     "build:preview": "APP_ENV=preview NEXT_DIST_DIR=.next-preview NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= next build",
-    "test:preview": "playwright test --config playwright.preview.config.ts --trace off"
+    "test:preview": "playwright test --config playwright.preview.config.ts --trace off",
+    "db:check-marker": "tsx scripts/check-schema-marker.ts"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

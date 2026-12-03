@@ -73,6 +73,8 @@ jobs:
         run: |
           npx supabase db reset
           npm run db:test
+      - name: Readiness marker only in the newest migration (partial schema is never "ready")
+        run: npm run db:check-marker
       - name: Generated types match the schema
         run: |
           npm run db:types

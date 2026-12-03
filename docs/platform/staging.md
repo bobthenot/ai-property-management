@@ -124,8 +124,9 @@ Create T35 **through the application** after the first sign-in: label `T35`, jur
 | Node.js | 22.x (`package.json` `engines`) |
 | Function region | `syd1` (`vercel.json` `regions`). Confirm the dashboard shows Sydney. |
 | Deployment protection | Enable protection for preview deployments. Restrict who can deploy. |
+| **System environment variables** | **Required:** turn on the project setting that automatically exposes Vercel's system environment variables, so `VERCEL_ENV` reaches the build and the server. Staging refuses to start without `VERCEL_ENV=production`. |
 
-**Environment variables.** Set the staging values for the **Production** scope only. The **Preview** scope gets exactly one variable, and **Development** gets none.
+**Environment variables.** Vercel assigns each variable to one or more environments (Production, Preview, Development) when you add or edit it. Set every staging value with **only Production** ticked. Do not use a team-level shared variable or any "all environments" option for them. The **Preview** scope gets exactly one variable, and **Development** gets none.
 
 *Preview scope (fixture-only previews):*
 
@@ -136,7 +137,10 @@ Create T35 **through the application** after the first sign-in: label `T35`, jur
 Nothing else, and in particular no Supabase variable. `APP_ENV` is required everywhere: the server has no default and refuses to start without it. The server also cross-checks Vercel's own `VERCEL_ENV`:
 
 - a `preview` deployment that does not declare `APP_ENV=preview`, or that carries any Supabase variable, refuses to start;
-- the project's `production` deployment must declare `APP_ENV=staging`.
+- the project's `production` deployment must declare `APP_ENV=staging`;
+- `APP_ENV=staging` requires `VERCEL_ENV=production`, so staging also refuses to start if the system variables are not exposed. The guard cannot silently switch off.
+
+To run the staging configuration on your own machine (for example, to check a key), you must set `VERCEL_ENV=production` yourself.
 
 Copying staging variables into the Preview scope by mistake therefore produces a failing preview, never a preview connected to staging. With the correct configuration, a preview serves only the "no data backend" page. `/api/v1/health` reports `appEnv: preview`, `/api/v1/ready` and every data API return 503, and sign-in and app routes lead to the explanation page. `tests/preview` checks this in CI against a preview build.
 
@@ -155,7 +159,13 @@ Never set `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` in Vercel. The se
 
 No migrations run during builds.
 
-These settings follow the contract. This environment could not reach vercel.com to re-check current Vercel documentation, so confirm the dashboard labels when you configure the project.
+**Verify after the first deployment** (the app enforces these rules, but confirm the dashboard matches):
+
+1. The staging URL's `GET /api/v1/health` shows `"appEnv":"staging"` and `"vercelEnv":"production"`. A null `vercelEnv` means system variables are not exposed, and the server would have refused to start.
+2. Open any preview deployment's `/api/v1/health`. It must show `"appEnv":"preview"`, `"vercelEnv":"preview"` and `"backend":"not_configured"`.
+3. In Project → Settings → Environment Variables, filter by Preview. Only `APP_ENV=preview` may appear.
+
+These settings follow the contract. This environment could not reach vercel.com to re-check current Vercel documentation, so the dashboard labels above are descriptive. The behaviour in the app is what is tested.
 
 ## 5. Release checks (contract §5 step 5)
 
