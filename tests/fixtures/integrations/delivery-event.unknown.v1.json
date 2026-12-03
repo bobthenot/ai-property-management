@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "provider": "fake",
+  "providerAccountId": "fake-account",
+  "providerMessageId": "fake-out-0004",
+  "outboundIntentId": "00000000-0000-4000-8000-0000000000b9",
+  "attempt": 1,
+  "status": "unknown",
+  "errorCode": "provider_timeout",
+  "occurredAt": "2026-12-03T09:20:00Z",
+  "correlationId": "00000000-0000-4000-8000-00000000c004"
+}

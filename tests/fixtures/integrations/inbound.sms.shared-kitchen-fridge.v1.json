@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "provider": "fake",
+  "providerAccountId": "fake-account",
+  "channel": "sms",
+  "providerMessageId": "fake-msg-0001",
+  "receivedAt": "2026-12-03T09:15:00+01:00",
+  "rawEvidenceRef": "evidence:sms/fake-msg-0001",
+  "bodyRef": "evidence:sms/fake-msg-0001-body",
+  "mediaRefs": ["evidence:sms/fake-msg-0001-photo-1"],
+  "senderHandleRef": "handle:phone/occupant-a-fictional",
+  "recipientHandleRef": "handle:phone/test-line-fictional",
+  "signatureResult": "not_applicable_fake_provider",
+  "redactions": [],
+  "correlationId": "00000000-0000-4000-8000-00000000c001"
+}
