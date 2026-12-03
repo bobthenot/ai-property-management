@@ -17,11 +17,12 @@ Source of truth: [`20261203220000_agent_records.sql`](../../supabase/migrations/
 | Legal and accommodation cases | `local-data/legal-cases.jsonl` | `legal_case_events` (append-only, the record) and `legal_cases` (projection, protected activity) | `SupabaseLegalCaseStore` |
 | Maintenance requests | memory | `maintenance_requests`, `maintenance_proposals` (each `maintenanceProposalV1` revision) | `SupabaseMaintenanceRecords` |
 | Maintenance contacts (tradies, vendors) | none | `maintenance_contacts`, `maintenance_contact_methods`, `maintenance_contact_services` ([maintenance-contacts.md](maintenance-contacts.md)) | `SupabaseMaintenanceContacts` |
-| The lease | `local-data/*.pdf` | private bucket `lease-documents`; `tenancies` and `lease_versions` (M2 shapes) | `npm run lease:extract` |
-| Lease rules and the owner's verdicts | `local-data/lease-rules.json` | `lease_rule_sets`, `lease_rules` | `npm run lease:extract`, `npm run lease:rules` |
+| The lease | `local-data/*.pdf` | an M3 document in the private `property-documents` bucket; `tenancies` and `lease_versions` cite it (`source_document_id`) | a member uploads it in the web app; `npm run lease:worker` verifies and reads it |
+| Lease rules and the owner's verdicts | `local-data/lease-rules.json` | `lease_rule_sets`, `lease_rules` | `npm run lease:worker` (or `lease:extract` to re-run), `npm run lease:rules` |
 | Property context | fixture file | M1 tables (`properties`, `spaces`, `assets`, ...) | read via `agent_property_context` |
 | Test line number | env | `channel_endpoints` | `npm run agents:setup` |
-| Owner, backup and urgent tradie numbers | env | `channel_contacts` (role owner / backup / urgent_tradie) | `npm run agents:setup` |
+| Owner and backup numbers | env | `channel_contacts` (role owner / backup) | `npm run agents:setup` |
+| Urgent safety tradie | env | `maintenance_contacts` (category safety, urgency emergency) | `npm run contacts:maintenance` |
 | Safety escalation policy | code default | `property_agent_settings.safety_policy` | `npm run agents:setup` |
 
 Workspace members can read all of these through RLS (their own workspace only). Nobody writes them directly.
@@ -42,17 +43,17 @@ Concurrency: the responder handles one text per sender at a time, and the conver
 
 ## Real data
 
-Liam chose (3 December 2026) that his own test texts and the 2434 Fulton test lease may be stored in Supabase, locally and on hosted staging. The schema now allows a workspace to be declared `founder_test` for that (`workspaces_data_classification_gate`). Real data still never goes into git, fixtures, seeds or logs. **Applying these migrations to hosted staging lifts Sol's synthetic-only gate (ADR-0013 G), so it waits for Sol's agreement.**
+Not allowed. The `founder_test` classification proposed on 3 December 2026 is **not approved** for shared staging, and the consolidation migration withdrew it: every workspace is synthetic or de-identified, and live channels are disabled in code (`LIVE_CHANNELS_RELEASED` in `src/integrations/policy.ts`). See [../platform/consolidation.md](../platform/consolidation.md) §6.
 
 ## Commands
 
 ```sh
 npm run agents:setup          # once: workspace, property, number, alert contacts, safety policy
-npm run agents:import-local   # once: moves local-data/ lease, lease rules and legal cases into Supabase
-npm run lease:extract         # LEASE_FILE the first time; then re-reads the stored lease
+npm run lease:worker          # verifies uploaded lease documents and extracts terms, rules and sections
+npm run lease:extract         # re-runs rule extraction on the stored lease document
 npm run lease:rules           # review rules; verify / reject / reset
 npm run legal:cases           # open cases; show / ack / close
-npm run sms:test-line         # the test line
+npm run sms:test-line         # the test line (refuses live settings in this build)
 npm run agents:try            # dry run: reads from Supabase, writes nothing
 ```
 

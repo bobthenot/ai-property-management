@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Readiness must never report "ready" for an incomplete schema (release item 1).
- * The probe is stubbed here; scripts/check-schema-marker.ts proves the real
+ * The probe is stubbed here; scripts/check-migrations.ts --runtime proves the real
  * database behaviour by resetting to a partial migration set.
  */
 

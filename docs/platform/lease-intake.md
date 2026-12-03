@@ -5,8 +5,8 @@ An owner uploads a lease in the web app; the platform checks the file, reads its
 ## Flow
 
 1. **Reserve** (`reserve_lease_document`, editor and up): records a `documents` row in `pending_upload` with the declared size and SHA-256. The object key is `<workspace>/<property>/<document>/original`, never the file name. The same bytes already finalised for the property return the existing document (`duplicate: true`).
-2. **Upload** to the private `property-documents` bucket. The storage policy lets only the member who reserved it write that exact key, for one hour, while pending. No update or delete policy, so no overwrite.
-3. **Finalise** (`finalize_lease_document`): the object must exist with the declared size. Moves the document to `verifying`, records the tenancy and lease version (M2, `source_document_id`), links them (`document_links`) and queues an `extraction_runs` row.
+2. **Upload** straight from the browser to the private `property-documents` bucket with a signed upload URL that the app creates under the member's own session for exactly the reserved key (the storage policy lets only the member who reserved it write that key, for one hour, while pending). The bytes never pass through the app server. No update or delete policy, so no overwrite. Details and retry behaviour: [consolidation.md §4](consolidation.md#4-lease-upload-direct-to-private-storage).
+3. **Finalise** (`finalize_lease_document`): the object must exist with the declared size, written by the reserving member within the reservation window. Moves the document to `verifying`, records the tenancy and lease version (M2, `source_document_id`), links them (`document_links`) and queues an `extraction_runs` row.
 4. **Verify and read** (`npm run lease:worker`, agent runtime only: it holds the Supabase secret key and the model key, which the web runtime refuses). The worker re-reads the stored bytes and checks size, type and SHA-256 (`agent_verify_document`, `ready` or `rejected`). Then it extracts:
    - **key terms** (`src/intelligence/lease-terms.ts`, one cited pass): tenants, landlord, managing agent, premises, lease type, start and end, rent, rent period, due day, how rent is paid, grace period, late fee, late fee amount, deposit. Values are normalised and checked in code (`normaliseTermValue`, cross-checks such as end after start). A value without a citation, one that fails validation, or two different values make the term `unclear` with no value. Money is integer minor units with the property's currency.
    - **rules** (existing `lease-rules.ts`, 7 passes) into `lease_rule_sets` / `lease_rules`.
@@ -23,9 +23,9 @@ Re-reading a lease never changes a verified fact: a matching value is recorded a
 
 ## Gaps before real leases
 
-- No malware scanning: documents carry `scan_status = 'not_scanned'`. Real leases belong only in a `founder_test` workspace; the Documents tab warns in any other workspace.
+- No malware scanning: documents carry `scan_status = 'not_scanned'`; the worker's size, type and SHA-256 checks are integrity checks, not a scan. Real document intake is disabled: workspaces are synthetic or de-identified only (`founder_test` is not approved).
 - No retention or deletion procedure for documents yet.
-- Uploads pass through the Next.js route handler (10 MB cap). On Vercel the request body limit is 4.5 MB, so a hosted deployment should switch to a signed direct upload bound to the reserved key.
+- Orphaned objects (an upload that was never finalised, or a rejected file) stay in the bucket, unreadable by members; a cleanup job is still to come.
 - Lease rules keep their evidence inline (from PR #16), not in `evidence` rows.
 - Tenant names stay proposals; they are not turned into tenancy participants or parties automatically.
 
