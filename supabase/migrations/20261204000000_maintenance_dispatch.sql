@@ -265,13 +265,11 @@ set search_path = ''
 as $$
 declare
   v_property public.properties := private.agent_property(p_property_id);
-  v_req public.maintenance_requests;
   v_row public.maintenance_photos;
   v_id uuid;
   v_state text; v_constraint text; v_column text;
 begin
-  select * into v_req from public.maintenance_requests where id = p_request_id and property_id = p_property_id;
-  if not found then
+  if not exists (select 1 from public.maintenance_requests where id = p_request_id and property_id = p_property_id) then
     perform private.raise_error(404, 'not_found', jsonb_build_object('entity', 'maintenance_request'));
   end if;
   select * into v_row from public.maintenance_photos
