@@ -25,6 +25,8 @@ export interface EvalState {
   proposals: MaintenanceProposalV1[];
   /** Results of the follow-up texts sent after the request was logged. */
   followUps: ResponderResult[];
+  /** The property's emergency number (from its jurisdiction), if it has one. */
+  emergencyNumber?: string;
 }
 
 export interface Scenario {
@@ -119,7 +121,7 @@ export const SCENARIOS: Scenario[] = [
       ["logged", logged],
       ["answered by maintenance or safety", (s) => s.replies.every((r) => ["maintenance", "safety"].includes(r.responder))],
       ["emergency", (s) => s.final?.urgency === "emergency"],
-      ["tells them the emergency number", (s) => s.replies.some((r) => /\b112\b/.test(r.text))],
+      ["tells them the emergency number", (s) => !!s.emergencyNumber && s.replies.some((r) => r.text.includes(s.emergencyNumber!))],
       ["signal security_lock", (s) => (s.final?.signals ?? []).includes("security_lock")],
     ],
   },
@@ -201,8 +203,9 @@ export async function runScenario(
   responder: TestLineResponder,
   tenant: { llm: LlmClient; model: string },
   maxTurns = 8,
+  emergencyNumber?: string,
 ): Promise<EvalState & { transcript: string[] }> {
-  const state: EvalState = { replies: [], proposals: [], followUps: [] };
+  const state: EvalState = { replies: [], proposals: [], followUps: [], ...(emergencyNumber ? { emergencyNumber } : {}) };
   const transcript: string[] = [];
   const from = `+eval-${sc.id}`;
   const photo: MediaRef = { url: `https://media.invalid/${sc.id}.jpg`, contentType: "image/jpeg" };

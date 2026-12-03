@@ -229,6 +229,13 @@ describe("maintenance intake: urgency and safety", () => {
     expect(r.text).toMatch(/If anyone is in danger, call 112\.$/);
   });
 
+  it("answers a when-or-cost question in the fixed confirmation", async () => {
+    const llm = new ScriptedLlm([{ summary: "Kitchen tap dripping", category: "plumbing", space_ids: [KITCHEN] }]);
+    const r = await make(llm).respond("+1", "kitchen tap keeps dripping. when is someone coming and do I have to pay?");
+    expect(r.maintenance?.status).toBe("logged");
+    expect(r.text).toContain("The landlord will confirm timing and any costs.");
+  });
+
   it("keeps long replies under the limit by whole sentences, keeping the question", async () => {
     const long = `${"Thanks for the details on that. ".repeat(12)}Which room is it in?`;
     const r = await make(new ScriptedLlm([{ summary: "Light broken", category: "electrical", reply: long }])).respond("+1", "the light is broken");

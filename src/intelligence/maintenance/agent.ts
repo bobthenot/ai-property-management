@@ -177,7 +177,7 @@ export async function maintenanceAgent(deps: AgentDeps, turns: Turn[], meta: Mai
   if (intake.status === "logged") {
     if (!changed) return { text: clean(out.reply) || updatedText(intake), maintenance: intake, complete: true };
     intake = { ...intake, version: intake.version + 1 };
-    return { text: updatedText(intake), maintenance: intake, complete: true, ...withProposal(intake, deps) };
+    return { text: `${updatedText(intake)}${costNote(turns, intake)}`, maintenance: intake, complete: true, ...withProposal(intake, deps) };
   }
 
   const missing = missingRequired(intake, places);
@@ -185,7 +185,7 @@ export async function maintenanceAgent(deps: AgentDeps, turns: Turn[], meta: Mai
     intake = { ...intake, status: "logged", loggedAt: now.toISOString(), version: 1 };
     const n = intake.urgency === "emergency" ? emergencyNumberFor(deps.property.property.jurisdictionCode) : null;
     const stopgap = n ? (intake.language === "es" ? ` Si alguien corre peligro, llama al ${n}.` : ` If anyone is in danger, call ${n}.`) : "";
-    return { text: `${loggedText(intake)}${stopgap}`, maintenance: intake, complete: true, ...withProposal(intake, deps) };
+    return { text: `${loggedText(intake)}${costNote(turns, intake)}${stopgap}`, maintenance: intake, complete: true, ...withProposal(intake, deps) };
   }
 
   // Still collecting: the model's question, unless it claims the request is done.
@@ -197,6 +197,14 @@ export async function maintenanceAgent(deps: AgentDeps, turns: Turn[], meta: Mai
     complete: false,
     intake: { missing, needsEntryPermission: needsEntryPermission(intake, places) },
   };
+}
+
+/** The fixed confirmations replace the model's reply, so answer a "when?" or "who pays?" in the same text here. */
+const ASKS_WHEN_OR_COST = /\b(when|what time|how long|cost|pay|charge|price|how much)\b|\bcu[aá]ndo\b|\bpagar\b|\bcoste\b|\bcuesta\b|\bprecio\b/i;
+function costNote(turns: Turn[], intake: MaintenanceIntake): string {
+  const last = [...turns].reverse().find((t) => t.role === "user")?.content ?? "";
+  if (!ASKS_WHEN_OR_COST.test(last)) return "";
+  return intake.language === "es" ? " El propietario confirmará la fecha y cualquier coste." : " The landlord will confirm timing and any costs.";
 }
 
 function withProposal(intake: MaintenanceIntake, deps: AgentDeps): Pick<AgentReply, "proposal"> {
