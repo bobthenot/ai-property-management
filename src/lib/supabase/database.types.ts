@@ -451,6 +451,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"platform_readiness":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "record_authority_version":
 { Args: { "p_correlation_id"?: string,"p_effective_from"?: string,"p_expected_current_version_no": number,"p_mode": string,"p_note"?: string,"p_property_id": string }; Returns: {
               "created_at": string,

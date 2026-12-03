@@ -76,6 +76,16 @@ export async function proxy(request: NextRequest) {
   }
 
   const path = request.nextUrl.pathname;
+  if (config.status !== "ready" && (path === "/login" || PROTECTED_PREFIXES.some((p) => path.startsWith(p.replace(/\/$/, ""))))) {
+    // Fixture-only preview: there is nothing to sign in to. Explain instead.
+    const home = request.nextUrl.clone();
+    home.pathname = "/";
+    home.search = "";
+    const redirect = NextResponse.redirect(home);
+    redirect.headers.set("Content-Security-Policy", csp);
+    redirect.headers.set("Cache-Control", "private, no-store");
+    return redirect;
+  }
   if (!signedIn && PROTECTED_PREFIXES.some((p) => path === p.replace(/\/$/, "") || path.startsWith(p))) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";

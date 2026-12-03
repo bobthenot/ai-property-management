@@ -24,7 +24,9 @@
     "db:lint": "supabase db lint --schema public,private --level warning --fail-on warning",
     "local:bootstrap": "tsx scripts/local-bootstrap.ts",
     "admin": "tsx scripts/admin.ts",
-    "check": "npm run lint && npm run typecheck && npm test && npm run test:prototype"
+    "check": "npm run lint && npm run typecheck && npm test && npm run test:prototype",
+    "build:preview": "APP_ENV=preview NEXT_DIST_DIR=.next-preview NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= next build",
+    "test:preview": "playwright test --config playwright.preview.config.ts --trace off"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

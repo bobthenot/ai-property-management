@@ -4,7 +4,7 @@
 begin;
 \ir _helpers.psql
 
-select plan(19);
+select plan(21);
 
 -- Every table in public and private has RLS enabled.
 select is_empty(
@@ -60,8 +60,9 @@ select is_empty(
 
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'EXECUTE') $$,
-  'anon cannot execute any public or private function');
+     where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'EXECUTE')
+       and p.oid <> 'public.platform_readiness()'::regprocedure $$,
+  'anon cannot execute any public or private function except the readiness probe');
 
 select is_empty(
   $$ select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -121,6 +122,13 @@ select ok(
   (select count(*) = 3 from pg_trigger where tgname in (
      'audit_events_append_only', 'domain_events_append_only', 'authority_versions_append_only')),
   'append-only triggers exist on audit events, domain events and authority versions');
+
+-- The readiness probe is harmless: invoker rights, no table access, constant output.
+select ok(
+  (select not p.prosecdef and p.provolatile = 's' and pg_get_functiondef(p.oid) !~* '\m(from|join)\M'
+     from pg_proc p where p.oid = 'public.platform_readiness()'::regprocedure),
+  'platform_readiness is SECURITY INVOKER and reads no table');
+select is((public.platform_readiness() ->> 'status'), 'ok', 'platform_readiness answers ok');
 
 select * from finish();
 rollback;

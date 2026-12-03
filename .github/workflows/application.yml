@@ -45,6 +45,12 @@ jobs:
           APP_BASE_URL: http://localhost:3000
           NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_not_a_secret
+      - name: Preview build (APP_ENV=preview, no Supabase variables)
+        run: npm run build:preview
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Preview behaviour (no backend, no sign-in, nothing exposed)
+        run: npm run test:preview
 
   database-and-e2e:
     name: Migrations, RLS, security and browser tests

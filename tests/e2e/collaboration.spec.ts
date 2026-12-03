@@ -68,6 +68,13 @@ test("unauthenticated visitors are sent to sign-in and the API refuses them", as
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   const res = await request.get("/api/v1/workspaces");
   expect(res.status()).toBe(401);
+  // Readiness proves Auth and the database (with the expected schema) answer, using public endpoints only.
+  const ready = await request.get("/api/v1/ready");
+  expect(ready.status()).toBe(200);
+  expect(await ready.json()).toMatchObject({
+    status: "ready",
+    checks: { configuration: "ok", auth: "ok", database: "ok", schema: "ok" },
+  });
   expect((await res.json()).error.code).toBe("unauthenticated");
 });
 

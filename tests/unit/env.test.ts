@@ -58,4 +58,27 @@ describe("server configuration fails closed", () => {
     expect(parseAppConfig({ APP_ENV: "preview" })).toMatchObject({ status: "unconfigured" });
     expect(() => parseAppConfig({ APP_ENV: "staging" })).toThrow(ConfigurationError);
   });
+
+  it("requires APP_ENV and treats empty values as unset", () => {
+    const { APP_ENV: _omit, ...withoutEnv } = local;
+    expect(() => parseAppConfig(withoutEnv)).toThrow(ConfigurationError);
+    expect(() => parseAppConfig({ ...local, APP_ENV: "" })).toThrow(/APP_ENV/);
+    expect(parseAppConfig({ APP_ENV: "preview", NEXT_PUBLIC_SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "" })).toMatchObject({
+      status: "unconfigured",
+    });
+  });
+
+  it("Vercel preview metadata forces fixture-only preview mode", () => {
+    expect(parseAppConfig({ APP_ENV: "preview", VERCEL_ENV: "preview" }).status).toBe("unconfigured");
+    // Staging variables copied into the Preview scope by mistake:
+    expect(() => parseAppConfig({ ...staging, VERCEL_ENV: "preview" })).toThrow(/APP_ENV=preview/);
+    expect(() => parseAppConfig({ ...staging, APP_ENV: "preview", VERCEL_ENV: "preview" })).toThrow(/Supabase variables/);
+    expect(() => parseAppConfig({ ...local, APP_ENV: "preview", VERCEL_ENV: "preview" })).toThrow(/Supabase variables/);
+  });
+
+  it("the staging project's production deployment must declare staging", () => {
+    expect(parseAppConfig({ ...staging, VERCEL_ENV: "production" }).status).toBe("ready");
+    expect(() => parseAppConfig({ APP_ENV: "preview", VERCEL_ENV: "production" })).toThrow(/APP_ENV=staging/);
+    expect(() => parseAppConfig({ ...local, VERCEL_ENV: "production" })).toThrow(/APP_ENV=staging/);
+  });
 });

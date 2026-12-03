@@ -247,3 +247,23 @@ grant execute on function private.is_clean_text(text, integer, integer) to prope
 grant execute on function private.is_iana_timezone(text) to property_os_command_owner;
 grant execute on function private.prevent_scope_change() to property_os_command_owner;
 grant execute on function private.reject_mutation() to property_os_command_owner;
+
+------------------------------------------------------------------------------
+-- Readiness probe (review item D). Lets the web runtime prove, with the
+-- publishable key only, that PostgREST reaches this database and that the
+-- deployed schema contract matches what the application expects. Touches
+-- no table and returns no record data. Bump the version string in any
+-- migration that changes the application's database contract, together with
+-- EXPECTED_SCHEMA_VERSION in src/lib/readiness.ts.
+------------------------------------------------------------------------------
+create function public.platform_readiness()
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object('status', 'ok', 'schema_version', '2026-12-03.m1')
+$$;
+revoke all on function public.platform_readiness() from public, anon, authenticated, service_role;
+grant execute on function public.platform_readiness() to anon, authenticated;

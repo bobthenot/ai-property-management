@@ -10,6 +10,12 @@ import { z } from "zod";
  *   never point at the staging project.
  * - `production` is refused: customer production is not provisioned.
  * - A secret or service-role key in the web runtime is refused outright.
+ * - APP_ENV is required; there is no default. Empty values count as unset.
+ * - On Vercel, the platform's own VERCEL_ENV must agree with APP_ENV: a
+ *   preview deployment must declare APP_ENV=preview and carries no Supabase
+ *   variables; the staging project's "production" deployment must declare
+ *   APP_ENV=staging. A preview can therefore never run as staging, even if
+ *   staging variables are copied into the Preview scope by mistake.
  */
 
 export type AppEnv = "local" | "ci" | "preview" | "staging";
@@ -38,7 +44,9 @@ const STAGING_HOST_PATTERN = /^([a-z0-9]{20})\.supabase\.co$/;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 const rawSchema = z.object({
-  APP_ENV: z.enum(["local", "ci", "preview", "staging", "production"]).default("local"),
+  APP_ENV: z.enum(["local", "ci", "preview", "staging", "production"], {
+    error: "APP_ENV is required (local, ci, preview or staging)",
+  }),
   APP_BASE_URL: z.url().optional(),
   APP_DATA_MODE: z.string().default("synthetic"),
   NEXT_PUBLIC_SUPABASE_URL: z.url().optional(),
@@ -50,7 +58,14 @@ const rawSchema = z.object({
     .or(z.literal("").transform(() => undefined)),
   SUPABASE_SECRET_KEY: z.string().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
+  /** Set by Vercel on every deployment: production | preview | development. */
+  VERCEL_ENV: z.enum(["production", "preview", "development"]).optional(),
 });
+
+/** Vercel (and some shells) can supply empty strings; treat them as unset. */
+function withoutEmpty(env: RawEnv): RawEnv {
+  return Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined && v.trim() !== ""));
+}
 
 type RawEnv = Record<string, string | undefined>;
 
@@ -69,7 +84,7 @@ function looksPrivileged(key: string): boolean {
 }
 
 export function parseAppConfig(env: RawEnv): AppConfig {
-  const parsed = rawSchema.safeParse(env);
+  const parsed = rawSchema.safeParse(withoutEmpty(env));
   if (!parsed.success) {
     throw new ConfigurationError(
       `Invalid environment: ${parsed.error.issues.map((i) => i.path.join(".")).join(", ")}`,
@@ -91,6 +106,17 @@ export function parseAppConfig(env: RawEnv): AppConfig {
 
   const appEnv: AppEnv = e.APP_ENV;
   const baseUrl = e.APP_BASE_URL ?? null;
+
+  // Platform metadata must agree with the declared environment.
+  if (e.VERCEL_ENV === "preview" && appEnv !== "preview") {
+    throw new ConfigurationError(`A Vercel preview deployment must set APP_ENV=preview (got ${appEnv}).`);
+  }
+  if (e.VERCEL_ENV === "production" && appEnv !== "staging") {
+    throw new ConfigurationError(`The staging project's production deployment must set APP_ENV=staging (got ${appEnv}).`);
+  }
+  if (e.VERCEL_ENV === "preview" && (e.NEXT_PUBLIC_SUPABASE_URL || e.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || e.SUPABASE_EXPECTED_PROJECT_REF)) {
+    throw new ConfigurationError("Vercel preview deployments must not receive Supabase variables.");
+  }
 
   if (!e.NEXT_PUBLIC_SUPABASE_URL || !e.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
     if (appEnv === "preview") {
@@ -159,6 +185,7 @@ export function getAppConfig(): AppConfig {
     SUPABASE_EXPECTED_PROJECT_REF: process.env.SUPABASE_EXPECTED_PROJECT_REF,
     SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
     SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    VERCEL_ENV: process.env.VERCEL_ENV,
   });
   return cached;
 }
