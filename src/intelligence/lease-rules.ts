@@ -20,19 +20,40 @@ import type { Evidence, LlmClient, LlmDocument, Segment } from "./llm.js";
  */
 
 export const EXTRACTOR_ID = "lease-rules-extractor";
-export const EXTRACTOR_VERSION = "0.1";
+export const EXTRACTOR_VERSION = "0.2";
 
-export const EXTRACT_PROMPT = `You read a residential lease and list every rule in it that a tenant might ask about.
+/**
+ * The lease is read in several passes, one per group of topics, so no single
+ * answer runs out of room on a long lease (the first real run stopped before
+ * the pets clause). The lease is cached between passes, so they cost little
+ * more than one read. "other" goes last, for anything the groups don't cover.
+ */
+export const TOPIC_GROUPS: readonly (readonly LeaseTopic[])[] = [
+  ["rent_and_payments", "deposit", "utilities_and_services", "insurance_and_liability"],
+  ["pets", "guests_and_occupants", "subletting_and_assignment", "smoking", "noise_and_conduct", "shared_spaces"],
+  ["alterations_and_decor", "parking_and_storage", "repairs_and_maintenance", "entry_and_access", "move_out_and_notice"],
+  ["other"],
+];
+
+export function extractPrompt(topics: readonly LeaseTopic[]): string {
+  const others = LEASE_TOPICS.filter((t) => t !== "other" && !topics.includes(t));
+  const scope = topics.includes("other")
+    ? `Only list rules that fit none of these topics, which are covered separately: ${others.join(", ")}. Use topic "other" for them.`
+    : `Only list rules about these topics: ${topics.join(", ")}. Skip everything else; other topics are covered separately. A rule about several of these topics goes under the one it is mainly about.`;
+  return `You read a residential lease and list every rule in it that a tenant might ask about.
+
+${scope}
 
 Write one rule per line, in exactly this form, and nothing else:
 RULE | <topic> | <clause> | <effect> | <statement>
 
-- topic: one of ${LEASE_TOPICS.join(", ")}.
+- topic: one of ${topics.join(", ")}.
 - clause: the lease's own reference for it, such as "Clause 7", "Section 12(b)" or "Addendum A, item 3". Write "none" if it has none.
 - effect: one of ${RULE_EFFECTS.join(", ")}. "needs_consent" means the tenant must ask the landlord first. "info" is for amounts, dates and facts such as the rent or the deposit.
 - statement: one plain sentence saying what the lease says, with the amounts, limits and dates it gives. Cite the lease passage it comes from. Do not interpret, give advice, or say whether a term is lawful.
 
 Cover the whole lease, including addenda and house rules. Split a clause that covers several things into one rule per thing. Do not list signatures, names, or contact details.`;
+}
 
 /** Turns the extractor's cited lines into rules. Lines without a citation are skipped. */
 export function parseRuleLines(segments: Segment[]): { rules: Omit<LeaseRule, "id">[]; skipped: string[] } {
@@ -88,26 +109,41 @@ export async function extractLeaseRules(
   model: string,
   lease: LlmDocument,
   opts: { propertyId: string; sourceSha256: string; now?: Date },
-): Promise<{ result: LeaseRulesV1; skipped: string[]; truncated: boolean }> {
-  const res = await llm.complete({
-    model,
-    system: EXTRACT_PROMPT,
-    messages: [{ role: "user", content: "List every rule in the attached lease." }],
-    documents: [lease],
-    maxTokens: 16000,
-    effort: "medium",
-  });
-  if (res.refused) throw new Error("The model declined to read this lease");
-  const { rules, skipped } = parseRuleLines(res.segments ?? []);
+): Promise<{ result: LeaseRulesV1; skipped: string[]; truncated: boolean; truncatedGroups: LeaseTopic[][] }> {
+  const all: Omit<LeaseRule, "id">[] = [];
+  const skipped: string[] = [];
+  const truncatedGroups: LeaseTopic[][] = [];
+  const seen = new Set<string>();
+  for (const topics of TOPIC_GROUPS) {
+    const res = await llm.complete({
+      model,
+      system: extractPrompt(topics),
+      messages: [{ role: "user", content: "List the rules in the attached lease." }],
+      documents: [lease],
+      maxTokens: 16000,
+      effort: "medium",
+    });
+    if (res.refused) throw new Error("The model declined to read this lease");
+    if (res.truncated) truncatedGroups.push([...topics]);
+    const parsed = parseRuleLines(res.segments ?? []);
+    skipped.push(...parsed.skipped);
+    for (const r of parsed.rules) {
+      // The same passage can come back from two passes; keep it once per topic.
+      const key = `${r.topic}|${r.evidence[0]?.locator}|${r.evidence[0]?.excerpt}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      all.push(r);
+    }
+  }
   const result = leaseRulesV1.parse({
     schemaVersion: 1,
     propertyId: opts.propertyId,
     leaseVersion: { id: randomUUID(), title: lease.title, sourceSha256: opts.sourceSha256, verificationStatus: "proposed" },
     extractedBy: { agentId: EXTRACTOR_ID, agentVersion: EXTRACTOR_VERSION, model },
     extractedAt: (opts.now ?? new Date()).toISOString(),
-    rules: rules.map((r, i) => ({ id: `R${i + 1}`, ...r })),
+    rules: all.map((r, i) => ({ id: `R${i + 1}`, ...r })),
   });
-  return { result, skipped, truncated: res.truncated === true };
+  return { result, skipped, truncated: truncatedGroups.length > 0, truncatedGroups };
 }
 
 export function sha256File(path: string): string {
@@ -163,10 +199,35 @@ export function setRuleStatus(
 }
 
 /**
- * The rules the lease agent sees for a topic: that topic's rules plus any
- * filed under "other". Rejected rules are never used. This is the stand-in
- * for get_lease_clause(topic) from docs/intelligence.md.
+ * Words that tie a rule filed under another topic back to this one, such as a
+ * repairs rule that says pets must not damage floors. Kept narrow on purpose:
+ * no list for rent, which nearly every clause mentions.
+ */
+const TOPIC_WORDS: Partial<Record<LeaseTopic, RegExp>> = {
+  pets: /\b(pets?|animals?|dogs?|cats?|birds?|aquariums?|fish ?tanks?)\b/i,
+  guests_and_occupants: /\b(guests?|visitors?|occupants?|overnight)\b/i,
+  subletting_and_assignment: /\b(sublet\w*|subleas\w*|assign\w*|airbnb|short[- ]term rental)\b/i,
+  smoking: /\b(smok\w*|vap\w*|cigar\w*|marijuana|cannabis)\b/i,
+  parking_and_storage: /\b(park\w*|garage|storage|vehicles?|cars?|bicycles?|bikes?)\b/i,
+  alterations_and_decor: /\b(paint\w*|nails?|alterations?|decorat\w*|wallpaper)\b/i,
+  noise_and_conduct: /\b(noise|quiet hours|part(y|ies)|nuisance)\b/i,
+  deposit: /\bsecurity deposit|\bdeposit\b/i,
+  move_out_and_notice: /\b(move[- ]out|vacat\w*|notice to quit|terminat\w*)\b/i,
+  entry_and_access: /\b(entry|enter|access|keys?|locks?)\b/i,
+};
+const MAX_RELATED = 10;
+
+/**
+ * The rules the lease agent sees for a topic: that topic's rules, any filed
+ * under "other", and up to MAX_RELATED rules from other topics that mention
+ * it. Rejected rules are never used. This is the stand-in for
+ * get_lease_clause(topic) from docs/intelligence.md.
  */
 export function rulesForTopic(rules: LeaseRulesV1, topic: LeaseTopic): LeaseRule[] {
-  return rules.rules.filter((r) => r.verificationStatus !== "rejected" && (r.topic === topic || r.topic === "other"));
+  const usable = rules.rules.filter((r) => r.verificationStatus !== "rejected");
+  const own = usable.filter((r) => r.topic === topic || r.topic === "other");
+  const words = TOPIC_WORDS[topic];
+  if (!words) return own;
+  const related = usable.filter((r) => r.topic !== topic && r.topic !== "other" && words.test(r.statement)).slice(0, MAX_RELATED);
+  return [...own, ...related];
 }
