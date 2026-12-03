@@ -42,7 +42,9 @@ export interface Segment {
   evidence: Evidence[];
 }
 
-export type LlmResult = { refused: false; text: string; evidence?: Evidence[]; segments?: Segment[] } | { refused: true };
+export type LlmResult =
+  | { refused: false; text: string; evidence?: Evidence[]; segments?: Segment[]; /** The reply hit maxTokens and is cut off. */ truncated?: boolean }
+  | { refused: true };
 
 export interface LlmClient {
   complete(req: LlmRequest): Promise<LlmResult>;
@@ -87,13 +89,25 @@ export class AnthropicLlm implements LlmClient {
       ...(Object.keys(outputConfig).length ? { output_config: outputConfig } : {}),
     };
 
+    // Long outputs (lease extraction) stream, so the SDK doesn't refuse them for running too long.
+    const stream = (params.max_tokens as number) > 16000;
     const response = FALLBACK_MODELS.test(req.model)
-      ? await this.client.beta.messages.create({
-          ...(params as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming),
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
-        })
-      : await this.client.messages.create(params as Anthropic.Messages.MessageCreateParamsNonStreaming);
+      ? stream
+        ? await this.client.beta.messages
+            .stream({
+              ...(params as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming),
+              betas: ["server-side-fallback-2026-07-01"],
+              fallbacks: "default",
+            } as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming)
+            .finalMessage()
+        : await this.client.beta.messages.create({
+            ...(params as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming),
+            betas: ["server-side-fallback-2026-07-01"],
+            fallbacks: "default",
+          })
+      : stream
+        ? await this.client.messages.stream(params as Anthropic.Messages.MessageStreamParams).finalMessage()
+        : await this.client.messages.create(params as Anthropic.Messages.MessageCreateParamsNonStreaming);
 
     if (response.stop_reason === "refusal") return { refused: true };
     type Block = {
@@ -120,6 +134,11 @@ export class AnthropicLlm implements LlmClient {
       b.type === "text" && b.text ? [{ text: b.text, evidence: (b.citations ?? []).map(toEvidence) }] : [],
     );
     const evidence = segments.flatMap((s) => s.evidence);
-    return { refused: false, text, ...(evidence.length ? { evidence, segments } : {}) };
+    return {
+      refused: false,
+      text,
+      ...(evidence.length ? { evidence, segments } : {}),
+      ...(response.stop_reason === "max_tokens" ? { truncated: true } : {}),
+    };
   }
 }

@@ -12,7 +12,7 @@
  * or an `ant auth login` sign-in); Telnyx keys are not used.
  */
 import { createInterface } from "node:readline/promises";
-import { loadLeaseRules } from "../src/intelligence/lease-rules.js";
+import { loadCheckedLeaseRules } from "../src/intelligence/lease-rules.js";
 import { loadPropertyContext } from "../src/intelligence/property-context.js";
 import { TestLineResponder, type ResponderResult } from "../src/intelligence/test-line-responder.js";
 
@@ -24,7 +24,7 @@ const responder = new TestLineResponder({
   model: process.env.CLAUDE_MODEL ?? "claude-opus-5-5",
   directorModel: process.env.DIRECTOR_MODEL ?? "claude-haiku-5-5",
   property,
-  ...(leaseRulesFile ? { leaseRules: loadLeaseRules(leaseRulesFile) } : {}),
+  ...(leaseRulesFile ? { leaseRules: loadCheckedLeaseRules(leaseRulesFile, { propertyId: property.property.id, leaseFile: process.env.LEASE_FILE }) } : {}),
 });
 const FROM = "+10000000000"; // one fake tenant; the conversation carries over between messages
 

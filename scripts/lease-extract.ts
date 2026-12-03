@@ -12,7 +12,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { loadLeaseDocument } from "../src/intelligence/lease-document.js";
-import { extractLeaseRules, sha256File } from "../src/intelligence/lease-rules.js";
+import { TOPIC_GROUPS, extractLeaseRules, sha256File } from "../src/intelligence/lease-rules.js";
 import { AnthropicLlm } from "../src/intelligence/llm.js";
 import { loadPropertyContext } from "../src/intelligence/property-context.js";
 
@@ -25,8 +25,8 @@ async function main() {
     process.env.PROPERTY_CONTEXT_FILE ?? "tests/fixtures/integrations/property-context.co-living.v1.json",
   );
 
-  console.info(`Reading ${leaseFile} with ${model} for ${property.property.label}...`);
-  const { result, skipped } = await extractLeaseRules(new AnthropicLlm(), model, loadLeaseDocument(leaseFile, process.env.LEASE_TITLE), {
+  console.info(`Reading ${leaseFile} with ${model} for ${property.property.label}, in ${TOPIC_GROUPS.length} passes...`);
+  const { result, skipped, truncatedGroups } = await extractLeaseRules(new AnthropicLlm(), model, loadLeaseDocument(leaseFile, process.env.LEASE_TITLE), {
     propertyId: property.property.id,
     sourceSha256: sha256File(leaseFile),
   });
@@ -37,8 +37,11 @@ async function main() {
   for (const r of result.rules) counts.set(r.topic, (counts.get(r.topic) ?? 0) + 1);
   console.info(`Wrote ${result.rules.length} rules to ${out}:`);
   for (const [topic, n] of [...counts].sort()) console.info(`  ${topic.padEnd(26)} ${n}`);
+  for (const g of truncatedGroups) {
+    console.warn(`WARNING: the pass for ${g.join(", ")} ran out of room, so some of those rules are missing. Do not rely on this file yet.`);
+  }
   if (skipped.length) console.info(`Skipped ${skipped.length} line(s) with no citation or a bad format.`);
-  console.info("Every rule is 'proposed' until the owner checks it. Set LEASE_RULES_FILE in .env.sms to use them.");
+  console.info("Every rule is 'proposed' until the owner checks it: npm run lease:rules. Set LEASE_RULES_FILE in .env.sms to use them.");
 }
 
 main().catch((err) => {

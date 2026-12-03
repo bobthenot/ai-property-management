@@ -13,7 +13,7 @@ import type { SmsProvider } from "../src/integrations/sms/provider.js";
 import { InMemorySmsStore } from "../src/integrations/sms/store.js";
 import { TelnyxSmsProvider } from "../src/integrations/sms/telnyx/client.js";
 import { parseTelnyxEvent, verifyTelnyxSignature } from "../src/integrations/sms/telnyx/webhook.js";
-import { loadLeaseRules } from "../src/intelligence/lease-rules.js";
+import { loadCheckedLeaseRules } from "../src/intelligence/lease-rules.js";
 import { loadPropertyContext } from "../src/intelligence/property-context.js";
 import { TestLineResponder } from "../src/intelligence/test-line-responder.js";
 
@@ -53,7 +53,7 @@ const responder = new TestLineResponder({
   model: env("CLAUDE_MODEL", "claude-opus-5-5"),
   directorModel: env("DIRECTOR_MODEL", "claude-haiku-5-5"),
   property,
-  ...(leaseRulesFile ? { leaseRules: loadLeaseRules(leaseRulesFile) } : {}),
+  ...(leaseRulesFile ? { leaseRules: loadCheckedLeaseRules(leaseRulesFile, { propertyId: property.property.id, leaseFile: process.env.LEASE_FILE }) } : {}),
 });
 const publicKey = env("TELNYX_PUBLIC_KEY");
 
