@@ -6,7 +6,11 @@ A Telnyx number that Liam texts from his own phone, and the agent replies. No re
 
 - Texts to the number arrive at `POST /webhooks/telnyx/sms`. Unsigned or stale webhooks are rejected.
 - STOP, START and HELP are handled by the adapter. HELP says an AI assistant answers the number.
-- Anything else goes to a stand-in responder ([test-line-responder.ts](../../src/intelligence/test-line-responder.ts)) that replies with Claude. A crude hazard check runs first and sends a fixed safety script; it stands in for the shared safety screen (workflows.md W6) and is not that screen.
+- Anything else goes through three steps ([test-line-responder.ts](../../src/intelligence/test-line-responder.ts)):
+  1. **Hazard check** (code): gas, fire, flooding and similar get a fixed safety script and never reach a model. It stands in for the shared safety screen (workflows.md W6) and is not that screen.
+  2. **Router** ([router.ts](../../src/intelligence/router.ts)) on a small model (`ROUTER_MODEL`): sorts the text into maintenance, payment, lease question, complaint, legal or accommodation, move-out or renewal, or general. Legal and accommodation keywords are also matched in code, so they never depend on the model.
+  3. **Specialist agent** ([agents.ts](../../src/intelligence/agents.ts)) on `CLAUDE_MODEL`: maintenance goes to the maintenance intake agent, which collects the details and returns a draft work order; legal and accommodation get a fixed acknowledgement and go to a person; everything else goes to the general agent for now. An open maintenance request keeps follow-ups like "the kitchen" with the maintenance agent.
+- `SHOW_ROUTE=true` adds the agent that answered, such as `[maintenance]`, to each reply, for testing from a phone.
 - **It only ever texts numbers on `SMS_ALLOWED_NUMBERS`.** Live sends are off unless `SMS_LIVE_SENDS=true`.
 - Everything is kept in memory and lost on restart.
 

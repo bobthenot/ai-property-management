@@ -45,7 +45,9 @@ const adapter = new SmsAdapter(provider, store, {
 });
 const responder = new TestLineResponder({
   model: env("CLAUDE_MODEL", "claude-opus-5-5"),
+  routerModel: env("ROUTER_MODEL", "claude-haiku-5-5"),
   emergencyNumber: env("EMERGENCY_NUMBER", "911"),
+  showRoute: process.env.SHOW_ROUTE === "true",
 });
 const publicKey = env("TELNYX_PUBLIC_KEY");
 
@@ -82,7 +84,10 @@ async function process_(rawBody: string): Promise<void> {
     log("ignored message from a number not on the allowed list");
     return;
   }
-  const text = await responder.reply(message.from, message.body);
+  const result = await responder.respond(message.from, message.body);
+  log("routed", result.agent, result.route ? `${result.route.category} (${result.route.confidence}): ${result.route.summary}` : "");
+  if (result.record) log("record", JSON.stringify(result.record));
+  const text = process.env.SHOW_ROUTE === "true" ? `${result.text} [${result.agent}]` : result.text;
   const sent = await adapter.send({ to: message.from, from: message.to, body: text, purpose: "reply" });
   log("reply", sent.sent ? `sent in ${sent.parts} part(s)` : `not sent: ${sent.reason}`);
 }
