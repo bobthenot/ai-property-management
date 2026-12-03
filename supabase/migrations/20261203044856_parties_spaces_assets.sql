@@ -122,28 +122,70 @@ create unique index spaces_active_sibling_label_key on public.spaces (
   lower(label)
 ) where status = 'active';
 
--- Cycle and depth protection. Tree changes are serialised per property with a
--- transaction-scoped advisory lock, so two concurrent moves cannot together
--- create a cycle. Each statement in this volatile function takes a fresh
--- snapshot, so the ancestor walk sees moves committed while it waited.
+-- Tree invariants under concurrency (review item C). Every change that can
+-- affect the shape or liveness of a property's tree takes one
+-- transaction-scoped advisory lock per property, then re-reads committed
+-- state (each statement in this volatile function takes a fresh snapshot):
+--   * a new or moved space (or a restored one) needs an active parent, and
+--     the move must not create a cycle or exceed 12 levels;
+--   * archiving a space requires no active child spaces and no active assets
+--     (otherwise their location would read as "not recorded").
+-- Asset placement takes the same lock (private.assets_check_space), so
+-- archival and placement are serialised per property.
+create function private.lock_space_tree(p_property_id uuid)
+returns void
+language sql
+volatile
+set search_path = ''
+as $$
+  select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('property_os.space_tree:' || p_property_id::text, 0))
+$$;
+revoke all on function private.lock_space_tree(uuid) from public, anon, authenticated, service_role;
+grant execute on function private.lock_space_tree(uuid) to property_os_command_owner;
+
 create function private.spaces_check_tree()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 declare
+  v_parent_moved boolean := tg_op = 'INSERT' or new.parent_space_id is distinct from old.parent_space_id;
+  v_activating boolean := new.status = 'active' and (tg_op = 'INSERT' or old.status <> 'active');
+  v_archiving boolean := tg_op = 'UPDATE' and old.status = 'active' and new.status <> 'active';
+  v_parent_status text;
   v_cycle boolean;
   v_depth integer;
   v_subtree_depth integer;
 begin
-  if new.parent_space_id is null then
-    return new;
-  end if;
-  if tg_op = 'UPDATE' and new.parent_space_id is not distinct from old.parent_space_id then
+  if not ((new.parent_space_id is not null and (v_parent_moved or v_activating)) or v_archiving) then
     return new;
   end if;
 
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('property_os.space_tree:' || new.property_id::text, 0));
+  perform private.lock_space_tree(new.property_id);
+
+  if v_archiving then
+    if exists (select 1 from public.spaces c where c.parent_space_id = new.id and c.status = 'active') then
+      perform private.raise_error(409, 'space_has_active_children');
+    end if;
+    if exists (select 1 from public.assets a where a.space_id = new.id and a.status = 'active') then
+      perform private.raise_error(409, 'space_has_active_assets');
+    end if;
+  end if;
+
+  if new.parent_space_id is null or not (v_parent_moved or v_activating) then
+    return new;
+  end if;
+
+  if new.status = 'active' then
+    select s.status into v_parent_status from public.spaces s where s.id = new.parent_space_id;
+    if v_parent_status is distinct from 'active' then
+      perform private.raise_error(422, 'parent_archived', jsonb_build_object('field', 'parent_space_id'));
+    end if;
+  end if;
+
+  if not v_parent_moved then
+    return new;
+  end if;
 
   with recursive ancestors (id, parent_space_id, depth) as (
     select s.id, s.parent_space_id, 1
@@ -184,7 +226,7 @@ revoke all on function private.spaces_check_tree() from public, anon, authentica
 grant execute on function private.spaces_check_tree() to property_os_command_owner;
 
 create trigger spaces_check_tree
-  before insert or update of parent_space_id on public.spaces
+  before insert or update of parent_space_id, status on public.spaces
   for each row execute function private.spaces_check_tree();
 create trigger spaces_prevent_scope_change
   before update on public.spaces
@@ -234,6 +276,38 @@ create index assets_space_idx on public.assets (workspace_id, property_id, space
 create trigger assets_prevent_scope_change
   before update on public.assets
   for each row execute function private.prevent_scope_change();
+
+-- An active asset may only be placed in (or moved to, or restored into) an
+-- active space of the same property. Serialised with space archival through
+-- the property's tree lock (see private.spaces_check_tree).
+create function private.assets_check_space()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_space_status text;
+begin
+  if new.space_id is null or new.status <> 'active' then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and new.space_id is not distinct from old.space_id and old.status = 'active' then
+    return new;
+  end if;
+  perform private.lock_space_tree(new.property_id);
+  select s.status into v_space_status from public.spaces s where s.id = new.space_id;
+  if v_space_status is distinct from 'active' then
+    perform private.raise_error(422, 'space_archived', jsonb_build_object('field', 'space_id'));
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.assets_check_space() from public, anon, authenticated, service_role;
+grant execute on function private.assets_check_space() to property_os_command_owner;
+
+create trigger assets_check_space
+  before insert or update of space_id, status on public.assets
+  for each row execute function private.assets_check_space();
 
 ------------------------------------------------------------------------------
 -- Grants and RLS

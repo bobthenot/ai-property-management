@@ -101,8 +101,15 @@ begin
     perform private.raise_error(404, 'not_found', jsonb_build_object('entity', 'property'));
   end if;
   perform private.require_role(v_property.workspace_id, p_min_role);
-  if p_require_active and v_property.status <> 'active' then
-    perform private.raise_error(409, 'property_archived');
+  if p_require_active then
+    -- Writes to a property's children hold a share lock on the property row
+    -- until commit, so they serialise against its archival (an UPDATE): a
+    -- child write either completes before the archival or sees it and stops.
+    -- Taken only after authorisation, so non-members cannot lock rows.
+    select * into v_property from public.properties where id = p_property_id for share;
+    if v_property.status <> 'active' then
+      perform private.raise_error(409, 'property_archived');
+    end if;
   end if;
   return v_property;
 end;
@@ -673,6 +680,11 @@ begin
     select 1 from public.spaces c where c.parent_space_id = p_space_id and c.status = 'active'
   ) then
     perform private.raise_error(409, 'space_has_active_children');
+  end if;
+  if p_status = 'archived' and v_old.status <> 'archived' and exists (
+    select 1 from public.assets a where a.space_id = p_space_id and a.status = 'active'
+  ) then
+    perform private.raise_error(409, 'space_has_active_assets');
   end if;
 
   begin

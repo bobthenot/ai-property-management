@@ -6,7 +6,7 @@
 begin;
 \ir _helpers.psql
 
-select plan(29);
+select plan(32);
 select tests.setup_fixture();
 reset role;
 
@@ -138,6 +138,28 @@ select throws_ok(
 select throws_ok(
   $$ update private.event_consumers set enabled = true where consumer_key = 'integrations.channels' $$,
   '23514', null, 'the external channel consumer cannot be enabled');
+
+------------------------------------------------------------------------------
+-- Liveness rules for spaces and assets (review item C), enforced in the
+-- database even for the owner.
+------------------------------------------------------------------------------
+select tests.authenticate_as('founder_a');
+insert into tests.ids select 'fridge04', (public.create_asset(tests.id('prop_a1'), 'Fridge', 'appliance', tests.id('kitchen_a1'))).id;
+select throws_ok(
+  $$ select public.update_space(s.id, s.version, s.label, s.kind, s.access_class, s.parent_space_id, s.description, s.sort_order, 'archived')
+       from public.spaces s where s.id = tests.id('kitchen_a1') $$,
+  'PT409', 'space_has_active_assets', 'a space holding active assets cannot be archived');
+select tests.clear_claims();
+reset role;
+update public.spaces set status = 'archived' where id = tests.id('room_a2');
+select throws_ok(
+  $$ insert into public.spaces (workspace_id, property_id, parent_space_id, label, kind)
+     values (tests.id('ws_a'), tests.id('prop_a2'), tests.id('room_a2'), 'Under archived', 'bedroom') $$,
+  'PT422', 'parent_archived', 'no active space can be created under an archived parent, even directly');
+select throws_ok(
+  $$ insert into public.assets (workspace_id, property_id, space_id, label, category)
+     values (tests.id('ws_a'), tests.id('prop_a2'), tests.id('room_a2'), 'Lamp', 'furniture') $$,
+  'PT422', 'space_archived', 'no active asset can be placed in an archived space, even directly');
 
 select * from finish();
 rollback;

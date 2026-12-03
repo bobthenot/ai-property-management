@@ -96,6 +96,58 @@ create trigger workspace_memberships_prevent_user_change
   for each row execute function private.memberships_prevent_user_change();
 
 ------------------------------------------------------------------------------
+-- Last-active-owner invariant (review item B). One enforcement point for
+-- every path: member commands, named admin operations, direct SQL by the
+-- database owner, and the cascade when an auth user is deleted. A workspace
+-- that has an active owner always keeps at least one.
+--
+-- Concurrency: the trigger locks the workspace row before counting, so two
+-- transactions that each remove a different owner are serialised; the
+-- second re-counts committed state (fresh snapshot per statement in this
+-- volatile function) and is refused.
+--
+-- Recovery (docs/platform/staging.md "Owner recovery"): grant a replacement
+-- owner first with the admin CLI, then revoke or demote the old one. There
+-- is deliberately no bypass switch.
+------------------------------------------------------------------------------
+create function private.memberships_keep_an_owner()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_losing_owner boolean;
+  v_remaining integer;
+begin
+  v_losing_owner := old.role = 'owner' and old.status = 'active'
+    and (tg_op = 'DELETE' or new.role <> 'owner' or new.status <> 'active');
+  if not v_losing_owner then
+    return coalesce(new, old);
+  end if;
+
+  perform 1 from public.workspaces where id = old.workspace_id for update;
+
+  select count(*) into v_remaining
+  from public.workspace_memberships m
+  where m.workspace_id = old.workspace_id
+    and m.role = 'owner'
+    and m.status = 'active'
+    and m.id <> old.id;
+
+  if v_remaining = 0 then
+    perform private.raise_error(409, 'last_owner');
+  end if;
+  return coalesce(new, old);
+end;
+$$;
+revoke all on function private.memberships_keep_an_owner() from public, anon, authenticated, service_role;
+grant execute on function private.memberships_keep_an_owner() to property_os_command_owner;
+
+create trigger workspace_memberships_keep_an_owner
+  before update or delete on public.workspace_memberships
+  for each row execute function private.memberships_keep_an_owner();
+
+------------------------------------------------------------------------------
 -- Membership helpers. SECURITY DEFINER so RLS policies can read memberships
 -- without recursing into the memberships policy. They only ever answer about
 -- the requesting user.

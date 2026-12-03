@@ -63,6 +63,7 @@ const MESSAGES: Record<string, string> = {
   space_cycle: "A space cannot be placed inside itself or one of its own sub-spaces.",
   space_tree_too_deep: "Spaces can be nested at most 12 levels deep.",
   space_has_active_children: "Archive or move the spaces inside this one first.",
+  space_has_active_assets: "Move or retire the assets recorded in this space first.",
   parent_archived: "The chosen parent space is archived.",
   space_archived: "The chosen space is archived.",
   property_archived: "This property is archived. Restore it before editing.",
