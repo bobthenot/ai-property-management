@@ -1,0 +1,118 @@
+-- Shared pgTAP helpers. Included by each *.test.sql with \ir; every test runs
+-- in a transaction that is rolled back, so nothing here persists.
+--
+-- Identities are simulated the way PostgREST does it: SET ROLE to the API
+-- role and place the verified JWT claims in `request.jwt.claims`.
+
+create extension if not exists pgtap with schema extensions;
+
+create schema tests;
+grant usage on schema tests to anon, authenticated, service_role;
+
+create table tests.ids (name text primary key, id uuid not null);
+grant select, insert on tests.ids to anon, authenticated, service_role;
+
+create function tests.id(p_name text) returns uuid
+language sql stable set search_path = '' as $$
+  select id from tests.ids where name = p_name
+$$;
+
+create function tests.create_user(p_name text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid := gen_random_uuid();
+begin
+  insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+                          raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  values (v_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+          -- Unique per run, so fixtures never collide with npm run local:bootstrap accounts.
+          p_name || '-' || substr(v_id::text, 1, 8) || '@pgtap.example.test', '', now(), '{}', '{}', now(), now());
+  insert into tests.ids values ('user:' || p_name, v_id);
+  return v_id;
+end;
+$$;
+
+create function tests.authenticate_as(p_name text) returns void
+language plpgsql set search_path = '' as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', tests.id('user:' || p_name), 'role', 'authenticated',
+                      'email', p_name || '@pgtap.example.test')::text, true);
+  perform set_config('role', 'authenticated', true);
+end;
+$$;
+
+create function tests.authenticate_as_anon() returns void
+language plpgsql set search_path = '' as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
+  perform set_config('role', 'anon', true);
+end;
+$$;
+
+create function tests.authenticate_as_service_role() returns void
+language plpgsql set search_path = '' as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
+  perform set_config('role', 'service_role', true);
+end;
+$$;
+
+-- Must be followed by `reset role;` (RESET ROLE cannot run inside a function).
+create function tests.clear_claims() returns void
+language plpgsql set search_path = '' as $$
+begin
+  perform set_config('request.jwt.claims', '', true);
+end;
+$$;
+
+-- Fixture: two workspaces, founders A and B (owner, editor), an admin, a
+-- viewer, a revoked member and an outsider in another workspace. Two
+-- properties in workspace A (to test cross-property rules) and one in B.
+-- All names are fictional and synthetic.
+create function tests.setup_fixture() returns void
+language plpgsql set search_path = '' as $$
+declare
+  v_ws_a public.workspaces;
+  v_ws_b public.workspaces;
+begin
+  perform tests.create_user('founder_a');
+  perform tests.create_user('founder_b');
+  perform tests.create_user('admin_user');
+  perform tests.create_user('viewer');
+  perform tests.create_user('revoked');
+  perform tests.create_user('outsider');
+
+  v_ws_a := private.admin_create_workspace('Fixture workspace A (synthetic)', 'fixture-a-' || substr(md5(random()::text), 1, 8));
+  v_ws_b := private.admin_create_workspace('Fixture workspace B (synthetic)', 'fixture-b-' || substr(md5(random()::text), 1, 8));
+  insert into tests.ids values ('ws_a', v_ws_a.id), ('ws_b', v_ws_b.id);
+
+  perform private.admin_grant_membership(v_ws_a.id, tests.id('user:founder_a'), 'owner', 'Founder A');
+  perform private.admin_grant_membership(v_ws_a.id, tests.id('user:founder_b'), 'editor', 'Founder B');
+  perform private.admin_grant_membership(v_ws_a.id, tests.id('user:admin_user'), 'admin', 'Admin user');
+  perform private.admin_grant_membership(v_ws_a.id, tests.id('user:viewer'), 'viewer', 'Viewer');
+  perform private.admin_grant_membership(v_ws_a.id, tests.id('user:revoked'), 'editor', 'Revoked member');
+  perform private.admin_revoke_membership(v_ws_a.id, tests.id('user:revoked'));
+  perform private.admin_grant_membership(v_ws_b.id, tests.id('user:outsider'), 'owner', 'Outsider');
+
+  perform tests.authenticate_as('founder_a');
+  insert into tests.ids
+  select 'prop_a1', (public.create_property(tests.id('ws_a'), 'Fixture co-living property (fictional)', 'ES-MD', 'Europe/Madrid', 'EUR')).id;
+  insert into tests.ids
+  select 'prop_a2', (public.create_property(tests.id('ws_a'), 'Second fixture property (fictional)', 'AU-NSW', 'Australia/Sydney', 'AUD')).id;
+  insert into tests.ids
+  select 'kitchen_a1', (public.create_space(tests.id('prop_a1'), 'Shared kitchen', 'kitchen', 'shared')).id;
+  insert into tests.ids
+  select 'bedroom_a1', (public.create_space(tests.id('prop_a1'), 'Bedroom A', 'bedroom', 'private')).id;
+  insert into tests.ids
+  select 'room_a2', (public.create_space(tests.id('prop_a2'), 'Living room', 'living_room', 'shared')).id;
+
+  perform tests.authenticate_as('outsider');
+  insert into tests.ids
+  select 'prop_b1', (public.create_property(tests.id('ws_b'), 'Outsider property (fictional)', 'AU-NSW', 'Australia/Sydney', 'AUD')).id;
+  insert into tests.ids
+  select 'room_b1', (public.create_space(tests.id('prop_b1'), 'Outsider bedroom', 'bedroom', 'private')).id;
+
+  perform tests.clear_claims();
+end;
+$$;

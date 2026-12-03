@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "workspaceId": "00000000-0000-4000-8000-0000000000f1",
+  "propertyId": "00000000-0000-4000-8000-0000000000f2",
+  "source": { "kind": "owner_entry" },
+  "proposedBy": { "actorKind": "user", "agentId": null, "agentVersion": null },
+  "summary": "Slow leak under the basin in the private bathroom of Bedroom A.",
+  "category": "plumbing",
+  "reportedSpaceIds": ["00000000-0000-4000-8000-0000000000a3"],
+  "reportedAssetIds": [],
+  "safetySignals": ["water_leak"],
+  "evidenceRefs": [],
+  "responsibility": "not_assessed",
+  "idempotencyKey": "proposal:owner-entry-0003",
+  "correlationId": "00000000-0000-4000-8000-00000000c003"
+}

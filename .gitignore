@@ -1,5 +1,48 @@
+# Dependencies and build output
+node_modules/
+.next/
+.next-preview/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment and secrets: only the documented example is committed
 .env
 .env.*
-node_modules/
+!.env.example
+.vercel/
+supabase/.env
+supabase/.temp/
+supabase/.branches/
+signing_keys.json
+*.pem
+*.key
+
+# Local data, dumps and uploads: never commit property records
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.sql.gz
+*.backup
+/data/
+/uploads/
+/downloads/
+/local-data/
+*.local.pdf
+
+# Test artifacts and authentication state
+playwright-report/
+test-results/
+blob-report/
+playwright/.auth/
+.auth/
+coverage/
+
+# OS and editors
 __pycache__/
 .DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

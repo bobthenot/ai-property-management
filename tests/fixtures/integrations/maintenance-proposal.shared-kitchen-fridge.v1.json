@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "workspaceId": "00000000-0000-4000-8000-0000000000f1",
+  "propertyId": "00000000-0000-4000-8000-0000000000f2",
+  "source": { "kind": "inbound_event", "inboundEventId": "00000000-0000-4000-8000-0000000000e1" },
+  "proposedBy": { "actorKind": "agent", "agentId": "intake", "agentVersion": "0.0.0-fixture" },
+  "summary": "Refrigerator in the shared kitchen reported as not cooling.",
+  "category": "appliance",
+  "reportedSpaceIds": ["00000000-0000-4000-8000-0000000000a4"],
+  "reportedAssetIds": ["00000000-0000-4000-8000-0000000000d1"],
+  "safetySignals": [],
+  "evidenceRefs": ["evidence:sms/fake-msg-0001-body", "evidence:sms/fake-msg-0001-photo-1"],
+  "responsibility": "not_assessed",
+  "idempotencyKey": "proposal:fake-msg-0001",
+  "correlationId": "00000000-0000-4000-8000-00000000c001"
+}

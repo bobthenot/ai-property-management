@@ -1,5 +1,7 @@
 # Architecture
 
+> **Proposed amendments, 3 December 2026 (not accepted):** [ADR-0012](decisions/ADR-0012-co-living-spaces.md) replaces §5's one-rentable-unit rule with a property → space tree. [ADR-0013](decisions/ADR-0013-connected-platform-baseline.md) moves §11's `db/` to `supabase/migrations/` and sets a temporary synthetic-staging auth exception to §3. §5 and its diagram are updated only after both founders accept. Implementation status: [platform/README.md](platform/README.md).
+
 > Proposed next milestone: [Digital Property MVP](digital-property-mvp.md) and [ADR-0009](decisions/ADR-0009-digital-property-foundation.md). Channels depend on shared identity, property authority, durable evidence and a common executor; [ADR-0010](decisions/ADR-0010-open-source-voice-adaptive-deployment.md) proposes open-source voice and bounded deployment intelligence. No change to production gates pending approval.
 
 ## 1. Core invariant

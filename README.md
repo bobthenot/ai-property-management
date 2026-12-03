@@ -4,7 +4,7 @@
 
 Software that helps individual landlords in NSW, Australia run their rental properties with less work and fewer missed obligations. Owners stay responsible and in control. Property OS is software, not a property manager. (Working name.)
 
-> **Status (1 December 2026):** design and customer discovery. There is no production code, no pilot and no customers. Next: build the MVP and run the first pilot with NSW owners in Sydney (see [docs/plan.md](docs/plan.md)).
+> **Status (3 December 2026):** design and customer discovery continue. The first application foundation (M0/M1 of the [proposed infrastructure contract](docs/infrastructure-contract.md)) is implemented and tested locally with synthetic data: authenticated workspaces, the canonical digital property (spaces, assets, people, authority), an audit trail and the event outbox. It is **not deployed** and holds no real data. There is no pilot and there are no customers. See [docs/platform/](docs/platform/README.md). Next: founder review, the shared staging release, then occupancy (M2) and documents (M3).
 
 ## What it does
 
@@ -34,7 +34,22 @@ Hold rent, bonds or contractor funds; serve legal notices; decide who gets housi
 | [docs/workflows.md](docs/workflows.md) | Capture, statement oversight, deadline engine, repairs, strata, safety, ledger, tenant intake |
 | [docs/nsw-rules.md](docs/nsw-rules.md) | NSW obligations register (draft, counsel review pending) and questions for counsel |
 | [docs/decisions/](docs/decisions/README.md) | Decision records |
+| [docs/infrastructure-contract.md](docs/infrastructure-contract.md) | Proposed connected-platform contract: database, authorization, storage, Vercel and Supabase topology, milestones |
+| [docs/platform/](docs/platform/README.md) | What is implemented: local development, schema and authorization, staging procedure, integration handoff, security gates |
 | [docs/archive/](docs/archive/2026-11-design-inputs/README.md) | Earlier design inputs this base was built from (read-only) |
+
+## Run it locally
+
+Requires Node.js 22 and Docker. Synthetic data only.
+
+```sh
+npm ci
+npm run db:start          # local Supabase: migrations + empty T35 learning property
+npm run local:bootstrap   # .env.local + synthetic founder accounts
+npm run build && npm start
+```
+
+Sign in at http://localhost:3000 as `founder-a@example.test`; the one-time code appears in the local mail viewer at http://127.0.0.1:54324. Details, tests and troubleshooting: [docs/platform/local-development.md](docs/platform/local-development.md).
 
 ## Ground rules for anyone building this
 
