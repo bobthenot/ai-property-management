@@ -90,21 +90,6 @@ describe("lease rules file checks", () => {
     ],
   };
 
-  it("flags rules for another property and an outdated lease file", async () => {
-    const { mkdtempSync, writeFileSync } = await import("node:fs");
-    const { join } = await import("node:path");
-    const { tmpdir } = await import("node:os");
-    const { leaseRulesProblems } = await import("../../../src/intelligence/lease-rules.js");
-    const dir = mkdtempSync(join(tmpdir(), "lease-"));
-    const leaseFile = join(dir, "lease.txt");
-    writeFileSync(leaseFile, "a changed lease");
-    expect(leaseRulesProblems(base, { propertyId: base.propertyId })).toEqual([]);
-    expect(leaseRulesProblems(base, { propertyId: "00000000-0000-4000-8000-000000000009" })).toHaveLength(1);
-    expect(leaseRulesProblems(base, { propertyId: base.propertyId, leaseFile })[0]).toMatch(/changed/);
-    // A missing lease file is fine once the rules exist.
-    expect(leaseRulesProblems(base, { propertyId: base.propertyId, leaseFile: join(dir, "gone.pdf") })).toEqual([]);
-  });
-
   it("records the owner's verdict and reports unknown ids", async () => {
     const { setRuleStatus } = await import("../../../src/intelligence/lease-rules.js");
     const { rules, unknown } = setRuleStatus(base, ["R1", "R9"], "rejected");

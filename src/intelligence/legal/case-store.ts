@@ -1,5 +1,3 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname } from "node:path";
 import type { LegalCategory } from "./categories.js";
 
 /**
@@ -100,28 +98,5 @@ export class InMemoryLegalCaseStore implements LegalCaseStore {
   /** Every event, in order. */
   all(): LegalCaseEvent[] {
     return this.events;
-  }
-}
-
-/**
- * One JSON event per line, appended and never rewritten. Stands in for the
- * database table until the shared case store exists. Keep the file in the
- * gitignored local-data/ folder: it holds tenants' own words.
- */
-export class FileLegalCaseStore extends InMemoryLegalCaseStore {
-  constructor(private readonly path: string) {
-    super();
-    mkdirSync(dirname(path), { recursive: true });
-  }
-  override async append(event: LegalCaseEvent): Promise<void> {
-    appendFileSync(this.path, `${JSON.stringify(event)}\n`, { encoding: "utf8", mode: 0o600 });
-  }
-  /** Re-reads the file every time, so another process (the cases CLI) can add events. */
-  override all(): LegalCaseEvent[] {
-    if (!existsSync(this.path)) return [];
-    return readFileSync(this.path, "utf8")
-      .split("\n")
-      .filter((l) => l.trim())
-      .map((l) => JSON.parse(l) as LegalCaseEvent);
   }
 }

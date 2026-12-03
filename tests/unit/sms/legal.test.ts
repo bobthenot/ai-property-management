@@ -1,11 +1,9 @@
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DIRECTOR_PROMPT } from "../../../src/intelligence/director.js";
-import { FileLegalCaseStore, InMemoryLegalCaseStore } from "../../../src/intelligence/legal/case-store.js";
+import { InMemoryLegalCaseStore } from "../../../src/intelligence/legal/case-store.js";
 import { hasLegalTrigger, legalCategories, mentionsRepair } from "../../../src/intelligence/legal/categories.js";
-import { LEGAL_ACK, LEGAL_ACK_PENDING, LEGAL_FOLLOW_UP, LegalAgent, accommodationAck, shortId } from "../../../src/intelligence/legal/legal-agent.js";
+import { LEGAL_ACK, LEGAL_ACK_PENDING, LEGAL_FOLLOW_UP, accommodationAck, shortId } from "../../../src/intelligence/legal/legal-agent.js";
 import type { LlmClient, LlmRequest, LlmResult } from "../../../src/intelligence/llm.js";
 import { RecordingOwnerNotifier, SmsOwnerNotifier } from "../../../src/intelligence/owner-notifier.js";
 import type { PropertyContextV1 } from "../../../src/intelligence/property-context.js";
@@ -208,17 +206,5 @@ describe("owner notifier", () => {
     const n = new SmsOwnerNotifier({ ownerPhone: "+1", backupPhone: "+3", allowedNumbers: ["+1", "+3"], liveSends: true, send });
     await n.notify({ kind: "legal_backup", caseId: "c", text: "b", recipient: "backup" });
     expect(sends.at(-1)).toEqual({ to: "+3", body: "b" });
-  });
-});
-
-describe("file case store", () => {
-  it("appends one JSON event per line and reads them back across instances", async () => {
-    const path = join(mkdtempSync(join(tmpdir(), "legal-")), "cases.jsonl");
-    const agent = new LegalAgent({ store: new FileLegalCaseStore(path), notifier: new RecordingOwnerNotifier(), propertyId: "p", propertyLabel: "Home", timezone: "Australia/Sydney" });
-    const t = await agent.handle("+1555", "I'm calling my lawyer");
-    expect(readFileSync(path, "utf8").trim().split("\n")).toHaveLength(4);
-    const again = new FileLegalCaseStore(path);
-    await again.append({ type: "owner_acknowledged", at: new Date().toISOString(), caseId: t.caseId, by: "owner" });
-    expect((await new FileLegalCaseStore(path).get(t.caseId))!.status).toBe("acknowledged");
   });
 });
