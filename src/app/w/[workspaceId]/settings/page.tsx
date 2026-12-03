@@ -14,7 +14,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
   requireUuid(workspaceId);
   const { supabase, user } = await requirePageSession();
   const { workspace, role } = await loadOrNotFound(() => getWorkspace(supabase, workspaceId, user.id));
-  const members = await listMembers(supabase, workspaceId);
+  const members = await loadOrNotFound(() => listMembers(supabase, workspaceId));
 
   return (
     <main id="main" className="page">

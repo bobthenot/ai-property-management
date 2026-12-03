@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { canEdit, requirePageSession } from "@/lib/page-session";
+import { canEdit, loadOrNotFound, requirePageSession } from "@/lib/page-session";
 import { describeActivity, listActivity } from "@/modules/governance";
 import {
   getCurrentAuthority,
@@ -23,7 +23,8 @@ export default async function PropertyOverview({
 }) {
   const { workspaceId, propertyId } = await params;
   const { supabase, user } = await requirePageSession();
-  const [{ role }, property, authority, spaces, assets, relationships, activity] = await Promise.all([
+  const [{ role }, property, authority, spaces, assets, relationships, activity] = await loadOrNotFound(() =>
+    Promise.all([
     getWorkspace(supabase, workspaceId, user.id),
     getProperty(supabase, workspaceId, propertyId),
     getCurrentAuthority(supabase, workspaceId, propertyId),
@@ -31,24 +32,37 @@ export default async function PropertyOverview({
     listAssets(supabase, workspaceId, propertyId),
     listPropertyParties(supabase, workspaceId, propertyId),
     listActivity(supabase, { workspaceId, propertyId, limit: 6 }),
-  ]);
+    ]),
+  );
   const base = `/w/${workspaceId}/properties/${propertyId}`;
   const privateSpaces = spaces.filter((s) => s.accessClass === "private").length;
   const sharedSpaces = spaces.filter((s) => s.accessClass === "shared").length;
-  const unclassified = spaces.filter((s) => s.accessClass === "unassigned").length;
+  // Structural containers (a building or floor) are not private or shared themselves.
+  const unclassified = spaces.filter((s) => s.accessClass === "unassigned" && s.kind !== "building" && s.kind !== "floor").length;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const unlocatedAssets = assets.filter((a) => !a.spaceId).length;
   const activeRelationships = relationships.filter((r) => r.status === "active");
   const hasLandlord = activeRelationships.some((r) => r.role === "landlord");
   const hasAddress = Boolean(property.addressLine1 || property.locality);
 
   const checklist: { done: boolean; text: string; href?: string; unavailable?: string }[] = [
-    { done: spaces.length > 0, text: spaces.length ? `${spaces.length} spaces recorded` : "Rooms and spaces not recorded yet", href: `${base}/spaces` },
+    { done: spaces.length > 0, text: spaces.length ? `${plural(spaces.length, "space", "spaces")} recorded` : "Rooms and spaces not recorded yet", href: `${base}/spaces` },
+    ...(spaces.length > 0
+      ? [
+          {
+            done: unclassified === 0,
+            text: unclassified
+              ? `${plural(unclassified, "space", "spaces")} not classified as private or shared`
+              : "Rooms classified as private or shared",
+            href: `${base}/spaces`,
+          },
+        ]
+      : []),
     {
-      done: spaces.length > 0 && unclassified === 0,
-      text: unclassified ? `${unclassified} spaces not classified as private or shared` : "Spaces classified as private or shared",
-      href: `${base}/spaces`,
+      done: assets.length > 0,
+      text: assets.length ? `${plural(assets.length, "asset", "assets")} recorded` : "Assets not recorded yet",
+      href: `${base}/assets`,
     },
-    { done: assets.length > 0, text: assets.length ? `${assets.length} assets recorded` : "Assets not recorded yet", href: `${base}/assets` },
     {
       done: hasLandlord,
       text: hasLandlord ? "Landlord relationship recorded" : "Landlord relationship not recorded",
@@ -63,17 +77,21 @@ export default async function PropertyOverview({
   if (spaces.length === 0) nextSteps.push({ href: `${base}/spaces`, text: "Add the rooms and shared areas (bedrooms, bathrooms, kitchen)" });
   else if (unclassified > 0) nextSteps.push({ href: `${base}/spaces`, text: "Mark each space as private or shared" });
   if (assets.length === 0) nextSteps.push({ href: `${base}/assets`, text: "Record appliances and fixtures in the spaces where they are" });
-  else if (unlocatedAssets > 0) nextSteps.push({ href: `${base}/assets`, text: `Record where ${unlocatedAssets} assets are located` });
+  else if (unlocatedAssets > 0)
+    nextSteps.push({ href: `${base}/assets`, text: `Record where ${plural(unlocatedAssets, "asset is", "assets are")} located` });
   if (!hasLandlord) nextSteps.push({ href: `${base}/people`, text: "Link the landlord as a contact" });
 
   return (
     <>
       <div className="grid grid-3">
         <Card>
-          <Stat value={spaces.length} label={`spaces · ${privateSpaces} private · ${sharedSpaces} shared`} />
+          <Stat value={spaces.length} label={`${spaces.length === 1 ? "space" : "spaces"} recorded · ${privateSpaces} private · ${sharedSpaces} shared`} />
         </Card>
         <Card>
-          <Stat value={assets.length} label={unlocatedAssets ? `assets · ${unlocatedAssets} without a location` : "assets"} />
+          <Stat
+            value={assets.length}
+            label={`${assets.length === 1 ? "asset" : "assets"} recorded${unlocatedAssets ? ` · ${unlocatedAssets} without a location` : ""}`}
+          />
         </Card>
         <Card>
           <Stat value={activeRelationships.length} label="people and organisations linked" />

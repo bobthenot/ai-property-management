@@ -52,7 +52,7 @@ export default async function PropertyLayout({
             {property.status !== "active" && <Badge tone="danger">Archived</Badge>}
           </>
         }
-        subtitle={`${label(MANAGEMENT_MODE_LABELS, property.managementMode)} · ${property.currency} · ${property.timezone}`}
+        subtitle={`${property.managementMode === "not_recorded" ? "Management not recorded" : label(MANAGEMENT_MODE_LABELS, property.managementMode)} · ${property.currency} · ${property.timezone}`}
         actions={
           <div className="stack">
             <PropertySwitcher

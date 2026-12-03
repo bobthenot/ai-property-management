@@ -15,7 +15,7 @@ export default async function PortfolioPage({ params }: { params: Promise<{ work
   requireUuid(workspaceId);
   const { supabase, user } = await requirePageSession();
   const { workspace, role } = await loadOrNotFound(() => getWorkspace(supabase, workspaceId, user.id));
-  const properties = await listProperties(supabase, workspaceId);
+  const properties = await loadOrNotFound(() => listProperties(supabase, workspaceId));
   const active = properties.filter((p) => p.status === "active");
   const archived = properties.filter((p) => p.status !== "active");
 

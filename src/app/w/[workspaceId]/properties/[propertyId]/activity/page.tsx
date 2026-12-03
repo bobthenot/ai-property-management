@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { requirePageSession } from "@/lib/page-session";
+import { loadOrNotFound, requirePageSession } from "@/lib/page-session";
 import { describeActivity, listActivity } from "@/modules/governance";
 import { LocalTime } from "@/ui/local-time";
 import { Badge, Card, EmptyState } from "@/ui/primitives";
@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Activity" };
 export default async function ActivityPage({ params }: { params: Promise<{ workspaceId: string; propertyId: string }> }) {
   const { workspaceId, propertyId } = await params;
   const { supabase } = await requirePageSession();
-  const activity = await listActivity(supabase, { workspaceId, propertyId, limit: 200 });
+  const activity = await loadOrNotFound(() => listActivity(supabase, { workspaceId, propertyId, limit: 200 }));
 
   return (
     <Card title="Activity">

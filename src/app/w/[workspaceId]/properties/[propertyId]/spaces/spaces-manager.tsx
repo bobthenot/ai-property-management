@@ -53,6 +53,7 @@ export function SpacesManager({ workspaceId, propertyId, spaces, assets, canEdit
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<"view" | "create" | "edit">("view");
+  const [createParentId, setCreateParentId] = useState<string | null>(null);
   const tree = useMemo(() => buildSpaceTree(spaces, assets), [spaces, assets]);
   const flat = useMemo(() => flattenSpaceTree(tree), [tree]);
   const selected = spaces.find((s) => s.id === selectedId);
@@ -75,7 +76,11 @@ export function SpacesManager({ workspaceId, propertyId, spaces, assets, canEdit
               <span className="tree-label">{node.label}</span>
               <span className="faint">{label(SPACE_KIND_LABELS, node.kind)}</span>
               <Badge tone={accessTone(node.accessClass)}>{label(ACCESS_CLASS_LABELS, node.accessClass)}</Badge>
-              {node.assetCount > 0 && <span className="faint">{node.assetCount} assets</span>}
+              {node.assetCount > 0 && (
+                <span className="faint">
+                  {node.assetCount} {node.assetCount === 1 ? "asset" : "assets"}
+                </span>
+              )}
             </button>
             {node.children.length > 0 && renderNodes(node.children)}
           </li>
@@ -94,6 +99,7 @@ export function SpacesManager({ workspaceId, propertyId, spaces, assets, canEdit
               type="button"
               className="btn btn-primary btn-small"
               onClick={() => {
+                setCreateParentId(null);
                 setMode("create");
               }}
             >
@@ -115,13 +121,13 @@ export function SpacesManager({ workspaceId, propertyId, spaces, assets, canEdit
 
       <div className="stack">
         {mode === "create" && canEdit && (
-          <Card title="Add a space">
+          <Card title={createParentId ? `Add a space inside “${spaces.find((s) => s.id === createParentId)?.label ?? ""}”` : "Add a space"}>
             <SpaceForm
-              key={`create-${selectedId ?? "root"}`}
+              key={`create-${createParentId ?? "root"}`}
               apiBase={apiBase}
               flat={flat}
               spaces={spaces}
-              parentId={selectedId}
+              parentId={createParentId}
               onCancel={() => setMode("view")}
               onSaved={(id) => {
                 setSelectedId(id);
@@ -153,9 +159,21 @@ export function SpacesManager({ workspaceId, propertyId, spaces, assets, canEdit
             title={selected.label}
             actions={
               canEdit && (
-                <button type="button" className="btn btn-secondary btn-small" onClick={() => setMode("edit")}>
-                  Edit
-                </button>
+                <div className="row">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    onClick={() => {
+                      setCreateParentId(selected.id);
+                      setMode("create");
+                    }}
+                  >
+                    Add a space inside
+                  </button>
+                  <button type="button" className="btn btn-secondary btn-small" onClick={() => setMode("edit")}>
+                    Edit
+                  </button>
+                </div>
               )
             }
           >
