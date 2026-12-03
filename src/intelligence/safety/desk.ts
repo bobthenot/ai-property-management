@@ -305,3 +305,30 @@ function alertText(inc: Incident, recipient: AlertRecipient, event: SafetyAlert[
       return `Your urgent tradesperson has been sent to ${property}.`;
   }
 }
+
+/**
+ * Structural match for the shared OwnerNotifier (src/intelligence/owner-notifier.ts,
+ * legal sub-agent). Declared here so this module doesn't depend on that branch.
+ */
+export interface OwnerNotifierLike {
+  notify(alert: { kind: string; caseId: string; text: string; recipient?: "owner" | "backup" }): Promise<{ sent: boolean; reason?: string }>;
+}
+
+/**
+ * Send owner and backup alerts through the shared owner notifier, which picks
+ * the phone number and enforces the live-send allowlist. Tradesperson
+ * dispatch goes through `sendToTradie`; without it, dispatch is recorded as unsent.
+ */
+export function ownerNotifierSink(
+  notifier: OwnerNotifierLike,
+  sendToTradie?: (to: string, text: string) => Promise<{ sent: boolean; reason?: string }>,
+): SafetyAlertSink {
+  return {
+    async send(alert) {
+      if (alert.recipient === "tradie") {
+        return sendToTradie ? sendToTradie(alert.to, alert.text) : { sent: false, reason: "no tradesperson channel" };
+      }
+      return notifier.notify({ kind: `safety_${alert.event}`, caseId: alert.incidentId, text: alert.text, recipient: alert.recipient });
+    },
+  };
+}

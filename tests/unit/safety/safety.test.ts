@@ -4,6 +4,7 @@ import type { LlmClient } from "../../../src/intelligence/llm.js";
 import type { PropertyContextV1 } from "../../../src/intelligence/property-context.js";
 import {
   RecordingAlertSink,
+  ownerNotifierSink,
   SafetyDesk,
   crisisLineFor,
   hazardSignals,
@@ -254,5 +255,20 @@ describe("responder with the safety desk", () => {
     expect(res.responder).toBe("safety");
     expect(res.incident?.texts).toEqual(["pipe burst", "the kitchen"]);
     expect(sink.alerts.map((a) => a.event)).toEqual(["opened", "update"]);
+  });
+});
+
+describe("owner notifier sink", () => {
+  it("passes owner and backup alerts to the shared notifier, and tradie alerts to their own channel", async () => {
+    const seen: unknown[] = [];
+    const notifier = { notify: async (a: unknown) => (seen.push(a), { sent: true }) };
+    const tradie: string[] = [];
+    const sink = ownerNotifierSink(notifier, async (to) => (tradie.push(to), { sent: true }));
+    const base = { incidentId: "i1", to: "+3", kind: "flooding" as SafetyKind, text: "t" };
+    await sink.send({ ...base, recipient: "owner", event: "opened" });
+    await sink.send({ ...base, recipient: "tradie", event: "dispatch" });
+    expect(seen).toEqual([{ kind: "safety_opened", caseId: "i1", text: "t", recipient: "owner" }]);
+    expect(tradie).toEqual(["+3"]);
+    expect(await ownerNotifierSink(notifier).send({ ...base, recipient: "tradie", event: "dispatch" })).toMatchObject({ sent: false });
   });
 });
