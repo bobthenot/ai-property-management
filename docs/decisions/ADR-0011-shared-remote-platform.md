@@ -2,6 +2,8 @@
 
 **Status:** Proposed for founder review — 2 December 2026. If ADR-0011 is already assigned, renumber this record before committing. No existing release gate or founder approval is superseded.
 
+> **Proposed amendments (3 December 2026):** the staging region is the provisioned Sydney project, not an EU region ([ADR-0013](ADR-0013-connected-platform-baseline.md) A). The co-living model is recorded in [ADR-0012](ADR-0012-co-living-spaces.md). Detailed implementation baseline: [infrastructure-contract.md](../infrastructure-contract.md). Number check: ADR-0008 is in open PR #3, and ADR-0009 and ADR-0010 are on main, so 0011 is free.
+
 ## Context and decision
 
 The next milestone is Connected Digital Property v0.1, not another isolated local demo. Both founders must be able to sign in independently and work on the same remotely hosted property records while channel development continues in parallel. GitHub is the source of truth for code, not customer data.
