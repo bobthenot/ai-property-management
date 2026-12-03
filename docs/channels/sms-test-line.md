@@ -13,7 +13,7 @@ A Telnyx number that Liam texts from his own phone, and the agent replies. No re
      - **safety**: a fixed script with the emergency number (code, no model);
      - **legal**: legal and accommodation topics get a fixed acknowledgement and a person follows up (code, no model);
      - **maintenance** (`CLAUDE_MODEL`): collects the details, matches the problem to the property's rooms and assets from Property context v1 (M1), and produces a `maintenanceProposalV1` once it knows enough;
-     - **lease** (`CLAUDE_MODEL`): lease and account questions ("are we allowed to...?", rent, deposits, payments), answered only from the lease (`LEASE_FILE`, a PDF or text file kept in `local-data/` until M2 lease versions exist). Every answer must cite a passage of the lease (shown as evidence, with page numbers for PDFs); with no lease or no citation it says it will check with the landlord. Balances and payment history need the ledger, which doesn't exist yet, so for now those also go to the landlord;
+     - **lease** (`CLAUDE_MODEL`): lease and account questions ("are we allowed to...?", rent, deposits, payments). The director also names the topic (pets, guests, rent and payments, and so on), and the agent sees only the lease rules for that topic, never the whole lease. Its reply must name the rule ids it rests on, and code checks them; with no rules for the topic, or no valid rule id, it says it will check with the landlord. Balances and payment history need the ledger, which doesn't exist yet, so for now those also go to the landlord;
      - **general** (`CLAUDE_MODEL`): greetings, thanks and everything else. It never makes up lease, rent or account facts.
 - The property comes from a Property context v1 file (`PROPERTY_CONTEXT_FILE`, default: the co-living fixture modelled on T35). When the adapter identity and resolver exist, it will come from `GET /api/v1/workspaces/:wid/properties/:pid/context` instead.
 - `SHOW_ROUTE=true` adds the agent that answered, such as `[maintenance]`, to each reply, for testing from a phone.
@@ -33,7 +33,13 @@ A Telnyx number that Liam texts from his own phone, and the agent replies. No re
 
 `npm run agents:try` opens a terminal chat with the agents. Nothing goes to Telnyx. For each message it prints the hazard screen result, the director's decision, which agent answered, the reply, and any maintenance proposal. `npm run agents:try -- "the fridge is broken"` runs a single message. It reads `.env.sms` if present and needs only Claude credentials. Run it from the repo folder, not your home folder.
 
-To test lease questions against a real lease (for now, the 2434 Fulton lease), copy the file into `local-data/` (git ignores it), then set `LEASE_FILE=local-data/<file>.pdf` and optionally `LEASE_TITLE=2434 Fulton lease` in `.env.sms`. The lease is sent to the Claude API only from your machine and is never committed. Lease replies print the cited passages under "evidence".
+## Lease rules
+
+The lease is read once, not on every question. `npm run lease:extract` reads `LEASE_FILE` (for now, the 2434 Fulton lease) and writes every rule in it, sorted by topic, to `LEASE_RULES_FILE` (default `local-data/lease-rules.json`). Each rule has its clause, its effect (allowed, not allowed, needs consent, required, or info), one plain sentence, and the page and verbatim text it came from. The text comes from the API's citations, so a rule the model can't point to in the lease is dropped. Every rule starts as "proposed".
+
+The file follows `leaseRulesV1` ([lease-rules.ts](../../src/integrations/contracts/lease-rules.ts)), shaped to load into Sol's M2 lease versions and M3 evidence when those tables exist; the lease agent's topic lookup stands in for `get_lease_clause(topic)` from [intelligence.md](../intelligence.md). The rules carry the property's id from Property context v1 (M1), and the server refuses rules from another property.
+
+Both files hold real lease terms. Keep them in `local-data/`, which git ignores, and never commit them. The lease goes to the Claude API from your machine only. Run the extraction again whenever the lease changes.
 
 ## Checks
 

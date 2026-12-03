@@ -4,6 +4,7 @@ import { maintenanceProposalV1 } from "../../../src/integrations/contracts/maint
 import { GENERAL_PROMPT, LEASE_NOT_FOUND, LEASE_PROMPT, LEGAL_ACK, MAINTENANCE_PROMPT } from "../../../src/intelligence/agents.js";
 import { DIRECTOR_PROMPT, direct, hasLegalTrigger } from "../../../src/intelligence/director.js";
 import type { LlmClient, LlmRequest, LlmResult } from "../../../src/intelligence/llm.js";
+import type { LeaseRulesV1 } from "../../../src/integrations/contracts/lease-rules.js";
 import type { PropertyContextV1 } from "../../../src/intelligence/property-context.js";
 import { emergencyNumberFor, hazardSignals, safetyScript } from "../../../src/intelligence/safety-screen.js";
 import { TestLineResponder } from "../../../src/intelligence/test-line-responder.js";
@@ -14,7 +15,7 @@ const property = JSON.parse(
 const KITCHEN = "00000000-0000-4000-8000-0000000000a4";
 const FRIDGE = "00000000-0000-4000-8000-0000000000d1";
 
-type Dir = { hazard?: string; agent: string; confidence?: number };
+type Dir = { hazard?: string; agent: string; topic?: string; confidence?: number };
 
 /** Fake Claude: answers by which prompt it was given. */
 class FakeLlm implements LlmClient {
@@ -31,7 +32,7 @@ class FakeLlm implements LlmClient {
       const d = this.director(last.split("New message from the tenant:\n").at(-1) ?? "");
       return {
         refused: false,
-        text: JSON.stringify({ agent: d.agent, hazard: d.hazard ?? "none", confidence: d.confidence ?? 0.9, summary: "s" }),
+        text: JSON.stringify({ agent: d.agent, hazard: d.hazard ?? "none", lease_topic: d.topic ?? "other", confidence: d.confidence ?? 0.9, summary: "s" }),
       };
     }
     if (req.system.startsWith(MAINTENANCE_PROMPT.slice(0, 60))) {
@@ -52,13 +53,10 @@ class FakeLlm implements LlmClient {
       };
     }
     if (req.system.startsWith("You answer tenants")) {
-      const doc = req.documents?.[0];
-      if (!doc || !this.leaseCites) return { refused: false, text: "Probably fine." };
-      return {
-        refused: false,
-        text: "Clause 4 says guests may stay up to 3 nights.",
-        evidence: [{ document: doc.title, locator: "p. 2", excerpt: "Guests may stay up to 3 nights." }],
-      };
+      // A made-up id ("R999") must never count as evidence.
+      const ids = this.leaseCites ? [...req.system.matchAll(/^(R\d+) /gm)].map((m) => m[1]) : [];
+      const reply = this.leaseCites ? "Clause 4 says guests may stay up to 3 nights." : "Probably fine.";
+      return { refused: false, text: JSON.stringify({ reply, rule_ids: [...ids, "R999"] }) };
     }
     return { refused: false, text: "general reply" };
   }
@@ -66,14 +64,25 @@ class FakeLlm implements LlmClient {
 
 const byWords = (text: string): Dir =>
   /fridge|sink|broken|kitchen/.test(text) ? { agent: "maintenance" }
-  : /allowed|pets?|guests?/.test(text) ? { agent: "lease" }
+  : /guests?/.test(text) ? { agent: "lease", topic: "guests_and_occupants" }
+  : /allowed|pets?/.test(text) ? { agent: "lease", topic: "pets" }
   : /heater.*(off|out).*freezing/.test(text) ? { agent: "safety", hazard: "no_heat_in_cold" }
   : { agent: "general", confidence: 0.5 };
 
-const LEASE = { title: "Test lease", kind: "text" as const, data: "Clause 4. Guests may stay up to 3 nights." };
+const RULES: LeaseRulesV1 = {
+  schemaVersion: 1,
+  propertyId: property.property.id,
+  leaseVersion: { id: "00000000-0000-4000-8000-00000000f001", title: "Test lease", sourceSha256: "a".repeat(64), verificationStatus: "proposed" },
+  extractedBy: { agentId: "lease-rules-extractor", agentVersion: "0.1", model: "m" },
+  extractedAt: "2026-12-03T00:00:00.000Z",
+  rules: [
+    { id: "R1", topic: "guests_and_occupants", clause: "Clause 4", effect: "info", statement: "Guests may stay up to 3 nights.", evidence: [{ locator: "p. 2", excerpt: "Guests may stay up to 3 nights." }], verificationStatus: "proposed" },
+    { id: "R2", topic: "rent_and_payments", clause: "Clause 2", effect: "info", statement: "Rent is due on the 1st.", evidence: [{ locator: "p. 1", excerpt: "Rent is due on the first day of each month." }], verificationStatus: "proposed" },
+  ],
+};
 
 const make = (llm: LlmClient, withLease = false) =>
-  new TestLineResponder({ model: "agent-model", directorModel: "director-model", property, llm, ...(withLease ? { lease: LEASE } : {}) });
+  new TestLineResponder({ model: "agent-model", directorModel: "director-model", property, llm, ...(withLease ? { leaseRules: RULES } : {}) });
 
 describe("prompts", () => {
   it("read like production: no test-line wording, no made-up example answers", () => {
@@ -142,22 +151,30 @@ describe("TestLineResponder", () => {
   it("answers legal messages with the fixed acknowledgement", async () => {
     expect(await make(new FakeLlm(byWords)).respond("+1", "I'm going to sue you")).toMatchObject({ responder: "legal", text: LEGAL_ACK });
   });
-  it("sends lease questions to the lease agent with the lease attached, and returns the evidence", async () => {
+  it("gives the lease agent only the rules for the director's topic, and returns their evidence", async () => {
     const llm = new FakeLlm(byWords);
     const r = await make(llm, true).respond("+1", "are guests allowed?");
-    expect(r).toMatchObject({ responder: "lease", evidence: [{ document: "Test lease", locator: "p. 2" }] });
+    expect(r).toMatchObject({ responder: "lease", ruleIds: ["R1"], evidence: [{ document: "Test lease", locator: "p. 2" }] });
     expect(r.text).toBe("Clause 4 says guests may stay up to 3 nights. (lease p. 2)");
-    expect(llm.calls.at(-1)?.documents).toEqual([LEASE]);
+    const sys = llm.calls.at(-1)?.system ?? "";
+    expect(sys).toContain("R1 [Clause 4; info]: Guests may stay up to 3 nights.");
+    expect(sys).not.toContain("Rent is due");
+    expect(llm.calls.at(-1)?.documents).toBeUndefined();
   });
-  it("says it will check with the landlord when there is no lease, without calling a model", async () => {
-    const llm = new FakeLlm(byWords);
-    const r = await make(llm).respond("+1", "are pets allowed?");
-    expect(r).toMatchObject({ responder: "lease", text: LEASE_NOT_FOUND });
-    expect(llm.calls.filter((c) => c.system.startsWith("You answer tenants"))).toHaveLength(0);
+  it("says it will check with the landlord when there are no rules for the topic, without calling a model", async () => {
+    for (const withLease of [false, true]) {
+      const llm = new FakeLlm(byWords);
+      const r = await make(llm, withLease).respond("+1", "are pets allowed?");
+      expect(r).toMatchObject({ responder: "lease", text: LEASE_NOT_FOUND });
+      expect(llm.calls.filter((c) => c.system.startsWith("You answer tenants"))).toHaveLength(0);
+    }
   });
-  it("never sends a lease answer that cites nothing in the lease", async () => {
-    const r = await make(new FakeLlm(byWords, false, false), true).respond("+1", "are pets allowed?");
+  it("never sends a lease answer that rests on no rule it was given", async () => {
+    const r = await make(new FakeLlm(byWords, false, false), true).respond("+1", "can guests stay?");
     expect(r.text).toBe(LEASE_NOT_FOUND);
+  });
+  it("refuses lease rules from another property", () => {
+    expect(() => new TestLineResponder({ model: "m", directorModel: "d", property, llm: new FakeLlm(byWords), leaseRules: { ...RULES, propertyId: "00000000-0000-4000-8000-000000000999" } })).toThrow(/different property/);
   });
   it("gives the maintenance agent the property's rooms and assets", async () => {
     const llm = new FakeLlm(byWords);

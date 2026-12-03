@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { MaintenanceProposalV1 } from "../integrations/contracts/maintenance-proposal.js";
 import { LEGAL_ACK, generalAgent, leaseAgent, maintenanceAgent, type AgentDeps, type AgentReply, type Turn } from "./agents.js";
 import { direct, type Direction, type SubAgent } from "./director.js";
-import { AnthropicLlm, type Evidence, type LlmClient, type LlmDocument } from "./llm.js";
+import type { LeaseRulesV1 } from "../integrations/contracts/lease-rules.js";
+import { AnthropicLlm, type Evidence, type LlmClient } from "./llm.js";
 import type { PropertyContextV1 } from "./property-context.js";
 import { emergencyNumberFor, hazardSignals, safetyScript } from "./safety-screen.js";
 
@@ -26,7 +27,8 @@ export interface TestLineResponderOptions {
   /** Model for the director; small and cheap. */
   directorModel: string;
   property: PropertyContextV1;
-  lease?: LlmDocument;
+  /** Lease rules (leaseRulesV1) for this property; must carry the property's id. */
+  leaseRules?: LeaseRulesV1;
   llm?: LlmClient;
 }
 
@@ -38,6 +40,7 @@ export interface ResponderResult {
   proposal?: MaintenanceProposalV1;
   intake?: Record<string, unknown>;
   evidence?: Evidence[];
+  ruleIds?: string[];
 }
 
 interface Session {
@@ -59,6 +62,9 @@ export class TestLineResponder {
       throw new Error(`No emergency number for jurisdiction ${opts.property.property.jurisdictionCode}; refusing to start`);
     }
     this.emergencyNumber = n;
+    if (opts.leaseRules && opts.leaseRules.propertyId !== opts.property.property.id) {
+      throw new Error("Lease rules belong to a different property; refusing to start");
+    }
   }
 
   async respond(from: string, text: string): Promise<ResponderResult> {
@@ -89,7 +95,7 @@ export class TestLineResponder {
       llm: this.llm,
       model: this.opts.model,
       property: this.opts.property,
-      ...(this.opts.lease ? { lease: this.opts.lease } : {}),
+      ...(this.opts.leaseRules ? { leaseRules: this.opts.leaseRules } : {}),
     };
     const turns: Turn[] = [...session.turns, { role: "user", content: text }];
     let reply: AgentReply;
@@ -98,7 +104,7 @@ export class TestLineResponder {
         agent === "maintenance"
           ? await maintenanceAgent(deps, turns, { safetySignals: [], correlationId })
           : agent === "lease"
-            ? await leaseAgent(deps, turns)
+            ? await leaseAgent(deps, turns, direction.leaseTopic)
             : await generalAgent(deps, turns);
     } catch {
       reply = { text: "Thanks, got your message. I'm having trouble right now; the landlord will follow up shortly." };
@@ -118,6 +124,7 @@ export class TestLineResponder {
       ...(reply.proposal ? { proposal: reply.proposal } : {}),
       ...(reply.intake ? { intake: reply.intake } : {}),
       ...(reply.evidence ? { evidence: reply.evidence } : {}),
+      ...(reply.ruleIds ? { ruleIds: reply.ruleIds } : {}),
     };
   }
 }

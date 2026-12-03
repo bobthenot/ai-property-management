@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { maintenanceProposalV1, type MaintenanceProposalV1 } from "../integrations/contracts/maintenance-proposal.js";
-import type { Evidence, LlmClient, LlmDocument } from "./llm.js";
+import type { LeaseRulesV1, LeaseTopic } from "../integrations/contracts/lease-rules.js";
+import { rulesForTopic } from "./lease-rules.js";
+import type { Evidence, LlmClient } from "./llm.js";
 import { describePlaces, placesOf, type PropertyContextV1 } from "./property-context.js";
 
 /**
@@ -21,14 +23,16 @@ export interface AgentReply {
   complete?: boolean;
   /** Lease only: the passages of the lease the answer rests on. */
   evidence?: Evidence[];
+  /** Lease only: the lease rules the answer rests on. */
+  ruleIds?: string[];
 }
 
 export interface AgentDeps {
   llm: LlmClient;
   model: string;
   property: PropertyContextV1;
-  /** The lease (PDF or text). Comes from M2 lease versions once they exist. */
-  lease?: LlmDocument;
+  /** Rules extracted from the lease (leaseRulesV1). Comes from M2 lease versions once they exist. */
+  leaseRules?: LeaseRulesV1;
 }
 
 const SMS_STYLE = `Write replies the way a helpful property manager would text:
@@ -57,30 +61,58 @@ export async function generalAgent(deps: AgentDeps, turns: Turn[]): Promise<Agen
 
 export const LEASE_PROMPT = `You answer tenants' lease and account questions by text, for a small landlord: "are we allowed to...?", "what does the lease say about...?", rent, deposits and payments.
 
-Rules:
-- Answer only from the attached lease. Quote or closely paraphrase the clause you rely on, and name it (for example "Clause 7" or "section 12").
-- If the lease doesn't cover the question, say you'll check with the landlord. Do not guess and do not answer from general knowledge.
-- Say what the lease says. Never give legal advice, and never say whether a term is lawful or enforceable.
-- Never grant exceptions or permissions yourself. If the lease says something needs the landlord's consent, say the tenant can ask, and that you'll pass the request on.
-- Plain text, no markdown, under 300 characters where possible.
+You get the lease rules for the topic of the question, each with an id, the clause and what it says. They were taken from the tenant's lease.
 
-PROPERTY: {property}`;
+Rules:
+- Answer only from these lease rules. Name the clause you rely on (for example "Clause 7").
+- If none of them answers the question, say you'll check with the landlord and list no rule ids. Do not guess and do not answer from general knowledge.
+- Say what the lease says. Never give legal advice, and never say whether a term is lawful or enforceable.
+- Never grant exceptions or permissions yourself. If a rule says something needs the landlord's consent, say the tenant can ask, and that you'll pass the request on.
+- reply: plain text, no markdown, under 300 characters where possible.
+- rule_ids: the ids of the rules your reply rests on.
+
+PROPERTY: {property}
+
+LEASE RULES ({topic}):
+{rules}`;
+
+export const LEASE_SCHEMA = {
+  type: "object",
+  properties: {
+    reply: { type: "string" },
+    rule_ids: { type: "array", items: { type: "string" } },
+  },
+  required: ["reply", "rule_ids"],
+  additionalProperties: false,
+};
 
 export const LEASE_NOT_FOUND =
   "I couldn't find that in your lease, so I'll check with the landlord and get back to you.";
 
-export async function leaseAgent(deps: AgentDeps, turns: Turn[]): Promise<AgentReply> {
-  // No lease on file: never answer from general knowledge.
-  if (!deps.lease) return { text: LEASE_NOT_FOUND };
-  const system = LEASE_PROMPT.replace("{property}", `${deps.property.property.label} (${deps.property.property.jurisdictionCode})`);
-  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, documents: [deps.lease], effort: "low" });
+export async function leaseAgent(deps: AgentDeps, turns: Turn[], topic: LeaseTopic): Promise<AgentReply> {
+  // No lease rules for this topic: never answer from general knowledge, and skip the model.
+  const rules = deps.leaseRules ? rulesForTopic(deps.leaseRules, topic) : [];
+  if (!rules.length) return { text: LEASE_NOT_FOUND };
+  const system = LEASE_PROMPT.replace("{property}", `${deps.property.property.label} (${deps.property.property.jurisdictionCode})`)
+    .replace("{topic}", topic)
+    .replace("{rules}", rules.map((r) => `${r.id} [${r.clause ?? "no clause number"}; ${r.effect}]: ${r.statement}`).join("\n"));
+  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, jsonSchema: LEASE_SCHEMA, maxTokens: 600, effort: "low" });
   if (res.refused) return { text: REFUSED };
-  // Evidence behind every answer (enforced in code): an answer with no
-  // citation into the lease is not sent.
-  if (!res.evidence?.length) return { text: LEASE_NOT_FOUND };
-  const pages = [...new Set(res.evidence.map((e) => e.locator).filter((l) => l.startsWith("p")))];
-  const ref = pages.length && !/\bp(p)?\. ?\d/.test(res.text) ? ` (lease ${pages.slice(0, 2).join(", ")})` : "";
-  return { text: `${res.text}${ref}`, evidence: res.evidence };
+  let out: { reply: string; rule_ids: string[] };
+  try {
+    out = JSON.parse(res.text) as typeof out;
+  } catch {
+    return { text: LEASE_NOT_FOUND };
+  }
+  // Evidence behind every answer (enforced in code): the reply must rest on
+  // rules we actually gave it, or it is not sent.
+  const used = rules.filter((r) => out.rule_ids.includes(r.id));
+  if (!used.length || !out.reply.trim()) return { text: LEASE_NOT_FOUND };
+  const title = deps.leaseRules?.leaseVersion.title ?? "lease";
+  const evidence: Evidence[] = used.flatMap((r) => r.evidence.map((e) => ({ document: title, locator: e.locator, excerpt: e.excerpt })));
+  const pages = [...new Set(evidence.map((e) => e.locator).filter((l) => l.startsWith("p")))];
+  const ref = pages.length && !/\bp(p)?\. ?\d/.test(out.reply) ? ` (lease ${pages.slice(0, 2).join(", ")})` : "";
+  return { text: `${out.reply.trim()}${ref}`, evidence, ruleIds: used.map((r) => r.id) };
 }
 
 // ---------------------------------------------------------------- maintenance

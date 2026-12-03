@@ -36,7 +36,13 @@ export interface Evidence {
   excerpt: string;
 }
 
-export type LlmResult = { refused: false; text: string; evidence?: Evidence[] } | { refused: true };
+/** One piece of the answer and the passages it cites (none for uncited text). */
+export interface Segment {
+  text: string;
+  evidence: Evidence[];
+}
+
+export type LlmResult = { refused: false; text: string; evidence?: Evidence[]; segments?: Segment[] } | { refused: true };
 
 export interface LlmClient {
   complete(req: LlmRequest): Promise<LlmResult>;
@@ -100,18 +106,20 @@ export class AnthropicLlm implements LlmClient {
       .flatMap((b) => (b.type === "text" && b.text ? [b.text] : []))
       .join("")
       .trim();
-    const evidence: Evidence[] = blocks.flatMap((b) =>
-      (b.citations ?? []).map((c) => ({
-        document: c.document_title ?? "document",
-        locator:
-          c.type === "page_location"
-            ? c.start_page_number === (c.end_page_number ?? 0) - 1 || c.end_page_number === undefined
-              ? `p. ${c.start_page_number}`
-              : `pp. ${c.start_page_number}-${(c.end_page_number ?? 1) - 1}`
-            : `chars ${c.start_char_index ?? "?"}-${c.end_char_index ?? "?"}`,
-        excerpt: c.cited_text.trim(),
-      })),
+    const toEvidence = (c: NonNullable<Block["citations"]>[number]): Evidence => ({
+      document: c.document_title ?? "document",
+      locator:
+        c.type === "page_location"
+          ? c.start_page_number === (c.end_page_number ?? 0) - 1 || c.end_page_number === undefined
+            ? `p. ${c.start_page_number}`
+            : `pp. ${c.start_page_number}-${(c.end_page_number ?? 1) - 1}`
+          : `chars ${c.start_char_index ?? "?"}-${c.end_char_index ?? "?"}`,
+      excerpt: c.cited_text.trim(),
+    });
+    const segments: Segment[] = blocks.flatMap((b) =>
+      b.type === "text" && b.text ? [{ text: b.text, evidence: (b.citations ?? []).map(toEvidence) }] : [],
     );
-    return { refused: false, text, ...(evidence.length ? { evidence } : {}) };
+    const evidence = segments.flatMap((s) => s.evidence);
+    return { refused: false, text, ...(evidence.length ? { evidence, segments } : {}) };
   }
 }

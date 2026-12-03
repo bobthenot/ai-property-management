@@ -7,23 +7,23 @@
  *   npm run agents:try -- "the fridge is broken"   one message
  *
  * Reads CLAUDE_MODEL, DIRECTOR_MODEL, PROPERTY_CONTEXT_FILE and
- * LEASE_FILE from .env.sms. Needs Claude credentials (ANTHROPIC_API_KEY
+ * LEASE_RULES_FILE from .env.sms (made by npm run lease:extract). Needs Claude credentials (ANTHROPIC_API_KEY
  * or an `ant auth login` sign-in); Telnyx keys are not used.
  */
 import { createInterface } from "node:readline/promises";
-import { loadLeaseDocument } from "../src/intelligence/lease-document.js";
+import { loadLeaseRules } from "../src/intelligence/lease-rules.js";
 import { loadPropertyContext } from "../src/intelligence/property-context.js";
 import { TestLineResponder, type ResponderResult } from "../src/intelligence/test-line-responder.js";
 
 const property = loadPropertyContext(
   process.env.PROPERTY_CONTEXT_FILE ?? "tests/fixtures/integrations/property-context.co-living.v1.json",
 );
-const leaseFile = process.env.LEASE_FILE;
+const leaseRulesFile = process.env.LEASE_RULES_FILE;
 const responder = new TestLineResponder({
   model: process.env.CLAUDE_MODEL ?? "claude-opus-5-5",
   directorModel: process.env.DIRECTOR_MODEL ?? "claude-haiku-5-5",
   property,
-  ...(leaseFile ? { lease: loadLeaseDocument(leaseFile, process.env.LEASE_TITLE) } : {}),
+  ...(leaseRulesFile ? { leaseRules: loadLeaseRules(leaseRulesFile) } : {}),
 });
 const FROM = "+10000000000"; // one fake tenant; the conversation carries over between messages
 
@@ -32,11 +32,12 @@ function show(r: ResponderResult) {
   lines.push(`  hazard screen : ${r.responder === "safety" && !r.direction ? r.safetySignals.join(", ") : "clear"}`);
   if (r.direction) {
     const d = r.direction;
-    lines.push(`  director      : agent=${d.agent} hazard=${d.hazard} confidence=${d.confidence}`);
+    lines.push(`  director      : agent=${d.agent} hazard=${d.hazard}${d.agent === "lease" ? ` topic=${d.leaseTopic}` : ""} confidence=${d.confidence}`);
     lines.push(`                  "${d.summary}"`);
   }
   lines.push(`  answered by   : ${r.responder}`);
   lines.push(`  reply         : ${r.text}`);
+  if (r.ruleIds) lines.push(`  lease rules   : ${r.ruleIds.join(", ")}`);
   if (r.evidence) for (const e of r.evidence) lines.push(`  evidence      : ${e.document} ${e.locator}: "${e.excerpt.slice(0, 200)}"`);
   if (r.intake) lines.push(`  intake so far : ${JSON.stringify(r.intake)}`);
   if (r.proposal) lines.push(`  proposal      : ${JSON.stringify(r.proposal, null, 2).replace(/\n/g, "\n                  ")}`);
@@ -44,7 +45,7 @@ function show(r: ResponderResult) {
 }
 
 async function main() {
-  console.info(`Property: ${property.property.label} (${property.property.jurisdictionCode}). Lease: ${leaseFile ?? "none"}. Nothing is sent.`);
+  console.info(`Property: ${property.property.label} (${property.property.jurisdictionCode}). Lease rules: ${leaseRulesFile ?? "none"}. Nothing is sent.`);
   const oneShot = process.argv.slice(2).join(" ").trim();
   if (oneShot) {
     show(await responder.respond(FROM, oneShot));
