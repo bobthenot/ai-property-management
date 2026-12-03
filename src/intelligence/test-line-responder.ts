@@ -9,16 +9,16 @@ import { emergencyNumberFor, hazardSignals, safetyScript } from "./safety-screen
 /**
  * Replies for the SMS test line:
  *
- *   1. Hazard screen (code)       -> fixed safety script, no model call
- *   2. Director (small model)     -> second hazard check, legal flag, picks a sub-agent
- *   3. Legal or accommodation     -> fixed acknowledgement, a person follows up
- *   4. Sub-agent (agent model)    -> general, lease or maintenance
+ *   1. Hazard screen (code)       -> safety agent, no model call
+ *   2. Director (small model)     -> picks one sub-agent; never replies itself
+ *   3. Sub-agent                  -> safety or legal (fixed replies in code),
+ *                                    or maintenance, lease or general (agent model)
  *
  * The property comes from Property context v1 (M1). This stands in for the
  * shared inbound pipeline and the Intake agent until they are built.
  */
 
-export type Responder = "safety" | "legal_ack" | SubAgent;
+export type Responder = SubAgent;
 
 export interface TestLineResponderOptions {
   /** Model for the sub-agents. */
@@ -72,20 +72,17 @@ export class TestLineResponder {
       return this.finish(session, text, { text: safetyScript(this.emergencyNumber) }, "safety", signals);
     }
 
-    // 2. Director: second hazard check, legal flag, and routing in one call.
+    // 2. Director picks the sub-agent.
     const direction = await direct(this.llm, this.opts.directorModel, text, session.turns);
-    if (direction.hazard !== "none") {
-      const r = this.finish(session, text, { text: safetyScript(this.emergencyNumber) }, "safety", [`director_${direction.hazard}`]);
-      return { ...r, direction };
-    }
-
-    // 3. Legal and accommodation: fixed acknowledgement only.
-    if (direction.legalOrAccommodation) {
-      return { ...this.finish(session, text, { text: LEGAL_ACK }, "legal_ack", []), direction };
-    }
-
-    // 4. Sub-agent. An open repair keeps short follow-ups with maintenance.
     let agent: SubAgent = direction.agent;
+
+    // 3. safety and legal are fixed replies.
+    if (agent === "safety") {
+      return { ...this.finish(session, text, { text: safetyScript(this.emergencyNumber) }, "safety", [`director_${direction.hazard}`]), direction };
+    }
+    if (agent === "legal") return { ...this.finish(session, text, { text: LEGAL_ACK }, "legal", []), direction };
+
+    // An open repair keeps short follow-ups with maintenance.
     if (session.lastResponder === "maintenance" && session.repairOpen && agent === "general") agent = "maintenance";
 
     const deps: AgentDeps = {

@@ -4,9 +4,9 @@ import type { Evidence, LlmClient, LlmDocument } from "./llm.js";
 import { describePlaces, placesOf, type PropertyContextV1 } from "./property-context.js";
 
 /**
- * The three sub-agents the director hands texts to: general, lease and
- * maintenance. Each has one job. Legal and accommodation messages never reach
- * them: they get a fixed acknowledgement and go to a person.
+ * The sub-agents the director hands texts to. safety and legal are fixed
+ * replies written in code (no model), so they can't go wrong; maintenance,
+ * lease and general are model agents, each with one job.
  */
 
 export type Turn = { role: "user" | "assistant"; content: string };
@@ -34,7 +34,6 @@ export interface AgentDeps {
 const SMS_STYLE = `Write replies the way a helpful property manager would text:
 - Plain text only. No markdown, no bullet symbols, no emoji.
 - Short: aim for under 300 characters. One link at most.
-- If asked something that would need lease or account data, say that in the real product you would check the lease, and give a sensible example answer marked as an example.
 - Never promise money, waivers, rent changes or legal outcomes.
 - If asked, say plainly that you are an AI assistant.`;
 
@@ -43,9 +42,10 @@ const REFUSED = "Sorry, I can't help with that by text. The landlord will follow
 
 // ---------------------------------------------------------------- general
 
-export const GENERAL_PROMPT = `You are the SMS assistant a small landlord uses to answer their tenants. This is a test line: the only people texting are the builders, checking that texting works.
+export const GENERAL_PROMPT = `You are the SMS assistant a small landlord uses to answer their tenants.
 
-${SMS_STYLE}`;
+${SMS_STYLE}
+- Never make up facts about the lease, rent, the tenant's account or the property. If you don't know, say the landlord will follow up.`;
 
 export async function generalAgent(deps: AgentDeps, turns: Turn[]): Promise<AgentReply> {
   const res = await deps.llm.complete({ model: deps.model, system: GENERAL_PROMPT, messages: turns, effort: "low" });
@@ -55,7 +55,7 @@ export async function generalAgent(deps: AgentDeps, turns: Turn[]): Promise<Agen
 
 // ---------------------------------------------------------------- lease
 
-export const LEASE_PROMPT = `You answer tenants' "are we allowed to...?" and "what does the lease say about...?" questions by text, for a small landlord. This is a test line: the only people texting are the builders.
+export const LEASE_PROMPT = `You answer tenants' lease and account questions by text, for a small landlord: "are we allowed to...?", "what does the lease say about...?", rent, deposits and payments.
 
 Rules:
 - Answer only from the attached lease. Quote or closely paraphrase the clause you rely on, and name it (for example "Clause 7" or "section 12").
@@ -85,7 +85,7 @@ export async function leaseAgent(deps: AgentDeps, turns: Turn[]): Promise<AgentR
 
 // ---------------------------------------------------------------- maintenance
 
-export const MAINTENANCE_PROMPT = `You are the maintenance intake assistant a small landlord uses by text. Your only job is to collect what the landlord needs to arrange a repair, then confirm it is logged. This is a test line: the only people texting are the builders.
+export const MAINTENANCE_PROMPT = `You are the maintenance intake assistant a small landlord uses by text. Your only job is to collect what the landlord needs to arrange a repair, then confirm it is logged.
 
 Collect, one or two questions at a time, only what is still missing:
 1. What the problem is.

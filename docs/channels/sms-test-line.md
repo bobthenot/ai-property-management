@@ -6,14 +6,15 @@ A Telnyx number that Liam texts from his own phone, and the agent replies. No re
 
 - Texts to the number arrive at `POST /webhooks/telnyx/sms`. Unsigned or stale webhooks are rejected.
 - STOP, START and HELP are handled by the adapter. HELP says an AI assistant answers the number.
-- Anything else goes through four steps ([test-line-responder.ts](../../src/intelligence/test-line-responder.ts)):
-  1. **Hazard screen** (code, [safety-screen.ts](../../src/intelligence/safety-screen.ts)): gas, fire, flooding and similar get a fixed safety script and never reach a model. The emergency number comes from the property's jurisdiction (112 for the Madrid fixture); an unknown jurisdiction refuses to start.
-  2. **Director** ([director.ts](../../src/intelligence/director.ts)) on a small model (`DIRECTOR_MODEL`): one call that checks again for danger, flags legal or accommodation topics, and picks the sub-agent. A hazard it finds also gets the safety script. Legal words are matched in code as well.
-  3. **Legal or accommodation**: a fixed acknowledgement, and a person follows up. No model writes these replies.
-  4. **Sub-agents** ([agents.ts](../../src/intelligence/agents.ts)) on `CLAUDE_MODEL`:
-     - **general**: the original test-line prompt, unchanged;
-     - **lease**: "are we allowed to...?" questions, answered only from the lease (`LEASE_FILE`, a PDF or text file kept in `local-data/` until M2 lease versions exist). Every answer must cite a passage of the lease (shown as evidence, with page numbers for PDFs); with no lease or no citation it says it will check with the landlord;
-     - **maintenance**: collects the details, matches the problem to the property's rooms and assets from Property context v1 (M1), and produces a `maintenanceProposalV1` once it knows enough.
+- Anything else goes through three steps ([test-line-responder.ts](../../src/intelligence/test-line-responder.ts)). The prompts read as they would in production, with no test-line wording, so the test shows real behaviour.
+  1. **Hazard screen** (code, [safety-screen.ts](../../src/intelligence/safety-screen.ts)): gas, fire, flooding and similar go straight to the safety agent and never reach a model. The emergency number comes from the property's jurisdiction (112 for the Madrid fixture); an unknown jurisdiction refuses to start.
+  2. **Director** ([director.ts](../../src/intelligence/director.ts)) on a small model (`DIRECTOR_MODEL`): picks exactly one sub-agent, checking safety, then legal, then maintenance, lease, general. It never writes a reply. Code overrides it: any hazard goes to safety, and legal words matched in code go to legal.
+  3. **Sub-agents** ([agents.ts](../../src/intelligence/agents.ts)):
+     - **safety**: a fixed script with the emergency number (code, no model);
+     - **legal**: legal and accommodation topics get a fixed acknowledgement and a person follows up (code, no model);
+     - **maintenance** (`CLAUDE_MODEL`): collects the details, matches the problem to the property's rooms and assets from Property context v1 (M1), and produces a `maintenanceProposalV1` once it knows enough;
+     - **lease** (`CLAUDE_MODEL`): lease and account questions ("are we allowed to...?", rent, deposits, payments), answered only from the lease (`LEASE_FILE`, a PDF or text file kept in `local-data/` until M2 lease versions exist). Every answer must cite a passage of the lease (shown as evidence, with page numbers for PDFs); with no lease or no citation it says it will check with the landlord. Balances and payment history need the ledger, which doesn't exist yet, so for now those also go to the landlord;
+     - **general** (`CLAUDE_MODEL`): greetings, thanks and everything else. It never makes up lease, rent or account facts.
 - The property comes from a Property context v1 file (`PROPERTY_CONTEXT_FILE`, default: the co-living fixture modelled on T35). When the adapter identity and resolver exist, it will come from `GET /api/v1/workspaces/:wid/properties/:pid/context` instead.
 - `SHOW_ROUTE=true` adds the agent that answered, such as `[maintenance]`, to each reply, for testing from a phone.
 - **It only ever texts numbers on `SMS_ALLOWED_NUMBERS`.** Live sends are off unless `SMS_LIVE_SENDS=true`.

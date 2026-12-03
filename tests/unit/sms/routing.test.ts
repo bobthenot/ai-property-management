@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { maintenanceProposalV1 } from "../../../src/integrations/contracts/maintenance-proposal.js";
-import { GENERAL_PROMPT, LEASE_NOT_FOUND, LEGAL_ACK, MAINTENANCE_PROMPT } from "../../../src/intelligence/agents.js";
+import { GENERAL_PROMPT, LEASE_NOT_FOUND, LEASE_PROMPT, LEGAL_ACK, MAINTENANCE_PROMPT } from "../../../src/intelligence/agents.js";
 import { DIRECTOR_PROMPT, direct, hasLegalTrigger } from "../../../src/intelligence/director.js";
 import type { LlmClient, LlmRequest, LlmResult } from "../../../src/intelligence/llm.js";
 import type { PropertyContextV1 } from "../../../src/intelligence/property-context.js";
@@ -14,7 +14,7 @@ const property = JSON.parse(
 const KITCHEN = "00000000-0000-4000-8000-0000000000a4";
 const FRIDGE = "00000000-0000-4000-8000-0000000000d1";
 
-type Dir = { hazard?: string; legal?: boolean; agent: string; confidence?: number };
+type Dir = { hazard?: string; agent: string; confidence?: number };
 
 /** Fake Claude: answers by which prompt it was given. */
 class FakeLlm implements LlmClient {
@@ -31,7 +31,7 @@ class FakeLlm implements LlmClient {
       const d = this.director(last.split("New message from the tenant:\n").at(-1) ?? "");
       return {
         refused: false,
-        text: JSON.stringify({ hazard: d.hazard ?? "none", legal_or_accommodation: d.legal ?? false, agent: d.agent, confidence: d.confidence ?? 0.9, summary: "s" }),
+        text: JSON.stringify({ agent: d.agent, hazard: d.hazard ?? "none", confidence: d.confidence ?? 0.9, summary: "s" }),
       };
     }
     if (req.system.startsWith(MAINTENANCE_PROMPT.slice(0, 60))) {
@@ -67,13 +67,22 @@ class FakeLlm implements LlmClient {
 const byWords = (text: string): Dir =>
   /fridge|sink|broken|kitchen/.test(text) ? { agent: "maintenance" }
   : /allowed|pets?|guests?/.test(text) ? { agent: "lease" }
-  : /heater.*(off|out).*freezing/.test(text) ? { agent: "maintenance", hazard: "no_heat_in_cold" }
+  : /heater.*(off|out).*freezing/.test(text) ? { agent: "safety", hazard: "no_heat_in_cold" }
   : { agent: "general", confidence: 0.5 };
 
 const LEASE = { title: "Test lease", kind: "text" as const, data: "Clause 4. Guests may stay up to 3 nights." };
 
 const make = (llm: LlmClient, withLease = false) =>
   new TestLineResponder({ model: "agent-model", directorModel: "director-model", property, llm, ...(withLease ? { lease: LEASE } : {}) });
+
+describe("prompts", () => {
+  it("read like production: no test-line wording, no made-up example answers", () => {
+    for (const p of [DIRECTOR_PROMPT, GENERAL_PROMPT, LEASE_PROMPT, MAINTENANCE_PROMPT, safetyScript("112")]) {
+      expect(p).not.toMatch(/test line|builders|example answer/i);
+    }
+    expect(DIRECTOR_PROMPT).toMatch(/never reply/i);
+  });
+});
 
 describe("safety screen", () => {
   it("names hazard signals", () => {
@@ -102,12 +111,18 @@ describe("director", () => {
   it("flags legal words in code even if the model misses them", async () => {
     for (const t of ["I'm calling my lawyer", "this is discrimination", "I need a support animal", "I'm withholding rent"]) {
       expect(hasLegalTrigger(t)).toBe(true);
-      expect((await direct(new FakeLlm(() => ({ agent: "general" })), "m", t)).legalOrAccommodation).toBe(true);
+      expect((await direct(new FakeLlm(() => ({ agent: "general" })), "m", t)).agent).toBe("legal");
     }
   });
   it("falls back to the general agent when the director returns junk", async () => {
     const llm: LlmClient = { complete: async () => ({ refused: false, text: "not json" }) };
     expect(await direct(llm, "m", "hi")).toMatchObject({ agent: "general", hazard: "none" });
+  });
+  it("sends any hazard to the safety agent, whatever agent the model picked", async () => {
+    expect(await direct(new FakeLlm(() => ({ agent: "maintenance", hazard: "flooding" })), "m", "water everywhere")).toMatchObject({ agent: "safety", hazard: "flooding" });
+  });
+  it("picks the legal agent when the model does", async () => {
+    expect((await direct(new FakeLlm(() => ({ agent: "legal" })), "m", "I want to complain about my neighbour's comments")).agent).toBe("legal");
   });
 });
 
@@ -125,7 +140,7 @@ describe("TestLineResponder", () => {
     expect(r.safetySignals).toEqual(["director_no_heat_in_cold"]);
   });
   it("answers legal messages with the fixed acknowledgement", async () => {
-    expect(await make(new FakeLlm(byWords)).respond("+1", "I'm going to sue you")).toMatchObject({ responder: "legal_ack", text: LEGAL_ACK });
+    expect(await make(new FakeLlm(byWords)).respond("+1", "I'm going to sue you")).toMatchObject({ responder: "legal", text: LEGAL_ACK });
   });
   it("sends lease questions to the lease agent with the lease attached, and returns the evidence", async () => {
     const llm = new FakeLlm(byWords);

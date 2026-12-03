@@ -32,7 +32,7 @@ function show(r: ResponderResult) {
   lines.push(`  hazard screen : ${r.responder === "safety" && !r.direction ? r.safetySignals.join(", ") : "clear"}`);
   if (r.direction) {
     const d = r.direction;
-    lines.push(`  director      : agent=${d.agent} hazard=${d.hazard} legal=${d.legalOrAccommodation} confidence=${d.confidence}`);
+    lines.push(`  director      : agent=${d.agent} hazard=${d.hazard} confidence=${d.confidence}`);
     lines.push(`                  "${d.summary}"`);
   }
   lines.push(`  answered by   : ${r.responder}`);

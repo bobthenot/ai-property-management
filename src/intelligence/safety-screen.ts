@@ -33,5 +33,5 @@ export function emergencyNumberFor(jurisdictionCode: string): string | null {
 }
 
 export function safetyScript(emergencyNumber: string): string {
-  return `If anyone is in danger, call ${emergencyNumber} now. If you smell gas, leave the building and call from outside. This is a test line and is not monitored for emergencies.`;
+  return `If anyone is in danger, call ${emergencyNumber} now. If you smell gas, leave the building and call from outside.`;
 }
