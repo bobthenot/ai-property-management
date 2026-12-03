@@ -230,7 +230,7 @@
 
     "rate_limit": {
       // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-      "email_sent": 30,
+      "email_sent": 200,  // local only (e2e sign-ins); hosted limits are set in the dashboard
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
       "sms_sent": 30,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -284,13 +284,15 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // Property OS: sign-in emails carry a 6-digit code and no link, so mail
+      // scanners that prefetch links cannot consume it. Hosted staging must
+      // use the same template (docs/platform/staging.md).
+      "template": {
+        "magic_link": {
+          "subject": "Your Property OS sign-in code",
+          "content_path": "./supabase/templates/magic_link.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {

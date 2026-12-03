@@ -18,7 +18,12 @@ declare
   v_authority_id uuid := '00000000-0000-4000-8000-0000000000b1';
   v_correlation uuid := '00000000-0000-4000-8000-0000000000c1';
 begin
-  v_workspace := private.admin_create_workspace('Property OS development (synthetic)', 'property-os-dev', 'synthetic');
+  insert into public.workspaces (id, name, slug, data_classification)
+  values ('00000000-0000-4000-8000-000000000001', 'Property OS development (synthetic)', 'property-os-dev', 'synthetic')
+  returning * into v_workspace;
+  perform private.record_change(v_workspace.id, null, 'system', null,
+    'workspace.created', 'workspace', v_workspace.id, 1, v_correlation,
+    jsonb_build_object('data_classification', 'synthetic', 'source', 'local_seed'));
 
   insert into public.properties (
     id, workspace_id, label, jurisdiction_code, timezone, currency, management_mode, usage_mode
