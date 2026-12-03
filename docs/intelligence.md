@@ -1,5 +1,7 @@
 # Intelligence: property memory and the Property OS agents
 
+> Proposed foundation priority: first establish the evidence-backed digital property and scoped domain services; later agents consume them. [Deployment intelligence ADR](decisions/ADR-0010-open-source-voice-adaptive-deployment.md) describes future internal and customer configuration interfaces, not a new production agent.
+
 Property OS has two layers of intelligence:
 
 1. **Property memory**: a persistent, verified record of everything about each property (documents, people, lease terms, assets, money, cases, deadlines and their timeline) with the source of every fact. It survives a change of agent or tenant, and it is what makes the agents useful.

@@ -1,5 +1,7 @@
 # Docs
 
+**Proposed foundation-first update:** start with [Digital Property MVP](digital-property-mvp.md) and [channel reconciliation](channels/reconciliation.md). [ADR-0009](decisions/ADR-0009-digital-property-foundation.md) and [ADR-0010](decisions/ADR-0010-open-source-voice-adaptive-deployment.md) require founder acceptance.
+
 Read in this order:
 
 1. [plan.md](plan.md): what happens next: MVP scope, steps forward, checkpoints and backlog

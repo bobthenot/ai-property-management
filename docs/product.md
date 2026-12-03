@@ -1,5 +1,7 @@
 # Product
 
+> Proposed product milestone: [Digital Property MVP](digital-property-mvp.md) establishes a useful digital record before operational agents. Standard by default, optional governed customization later; no change to release permissions.
+
 ## 1. Thesis
 
 Individual NSW landlords carry legal obligations and a stream of small decisions (repairs, pet applications, rent reviews, strata issues, agency charges) with no system that makes sure nothing slips. Property OS gives each owner a verified, always-current record of their properties and turns every event into a tracked case with the right NSW deadline and a confirmed outcome. The owner stays responsible and decides; the software does the remembering, drafting, checking and chasing.

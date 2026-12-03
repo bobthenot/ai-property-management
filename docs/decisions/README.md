@@ -1,5 +1,7 @@
 # Decision records
 
+Additional proposals (2 December, not accepted): [ADR-0009 — Digital property foundation](ADR-0009-digital-property-foundation.md); [ADR-0010 — Open-source voice and deployment intelligence](ADR-0010-open-source-voice-adaptive-deployment.md).
+
 One file per decision. A record is **Proposed** until both founders add their names and the date under "Accepted by". Change a decision with a new record that supersedes the old one; do not rewrite history.
 
 | ID | Decision | Status |

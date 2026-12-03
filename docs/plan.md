@@ -1,5 +1,7 @@
 # Plan: steps forward
 
+> Proposed first implementation sequence: F0–F4 in [Digital Property MVP](digital-property-mvp.md), with discovery in parallel. The existing R1 scope and checkpoints remain the release baseline until both founders approve the reconciliation.
+
 Build the MVP and learn from NSW owners at the same time. The plan is a sequence of steps with checkpoints between them, not a calendar. Steps overlap: discovery runs alongside building from the start. A step is done when its checkpoint conditions are met, not when a date arrives. The paid pilot happens with NSW owners while the founders are in Sydney.
 
 ## 1. The MVP
