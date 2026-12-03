@@ -559,6 +559,72 @@ isOneToOne: false
       referencedColumns: ["workspace_id","id"]
     }
                   ]
+                },"maintenance_dispatch_events": {
+                  Row: {
+                    "created_at": string,"detail": NonNullable<Json>,"dispatch_id": string,"id": number,"kind": string,"property_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"detail"?: NonNullable<Json>,"dispatch_id": string,"id"?: never,"kind": string,"property_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"detail"?: NonNullable<Json>,"dispatch_id"?: string,"id"?: never,"kind"?: string,"property_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "maintenance_dispatch_events_dispatch_fkey"
+      columns: ["workspace_id","dispatch_id"]
+isOneToOne: false
+      referencedRelation: "maintenance_dispatches"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"maintenance_dispatches": {
+                  Row: {
+                    "address": string,"attempt_no": number,"contact_id": string | null,"contact_name": string,"created_at": string,"deadline_at": string | null,"id": string,"method": string,"notice_hours": number | null,"property_id": string,"reply_code": string,"request_id": string,"responded_at": string | null,"sent_at": string | null,"status": string,"token_hash": string | null,"updated_at": string,"version": number,"visit_end": string | null,"visit_start": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "address": string,"attempt_no": number,"contact_id"?: string | null,"contact_name": string,"created_at"?: string,"deadline_at"?: string | null,"id"?: string,"method": string,"notice_hours"?: number | null,"property_id": string,"reply_code": string,"request_id": string,"responded_at"?: string | null,"sent_at"?: string | null,"status": string,"token_hash"?: string | null,"updated_at"?: string,"version"?: number,"visit_end"?: string | null,"visit_start"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "address"?: string,"attempt_no"?: number,"contact_id"?: string | null,"contact_name"?: string,"created_at"?: string,"deadline_at"?: string | null,"id"?: string,"method"?: string,"notice_hours"?: number | null,"property_id"?: string,"reply_code"?: string,"request_id"?: string,"responded_at"?: string | null,"sent_at"?: string | null,"status"?: string,"token_hash"?: string | null,"updated_at"?: string,"version"?: number,"visit_end"?: string | null,"visit_start"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "maintenance_dispatches_contact_fkey"
+      columns: ["workspace_id","contact_id"]
+isOneToOne: false
+      referencedRelation: "maintenance_contacts"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "maintenance_dispatches_request_fkey"
+      columns: ["workspace_id","property_id","request_id"]
+isOneToOne: false
+      referencedRelation: "maintenance_requests"
+      referencedColumns: ["workspace_id","property_id","id"]
+    }
+                  ]
+                },"maintenance_photos": {
+                  Row: {
+                    "byte_size": number,"created_at": string,"evidence_ref": string,"id": string,"media_type": string,"object_key": string,"property_id": string,"request_id": string,"sha256": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "byte_size": number,"created_at"?: string,"evidence_ref": string,"id": string,"media_type": string,"object_key": string,"property_id": string,"request_id": string,"sha256": string,"workspace_id": string
+                  }
+                  Update: {
+                    "byte_size"?: number,"created_at"?: string,"evidence_ref"?: string,"id"?: string,"media_type"?: string,"object_key"?: string,"property_id"?: string,"request_id"?: string,"sha256"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "maintenance_photos_request_fkey"
+      columns: ["workspace_id","property_id","request_id"]
+isOneToOne: false
+      referencedRelation: "maintenance_requests"
+      referencedColumns: ["workspace_id","property_id","id"]
+    }
+                  ]
                 },"maintenance_proposals": {
                   Row: {
                     "created_at": string,"id": string,"property_id": string,"proposal": NonNullable<Json>,"proposal_version": number,"request_id": string,"workspace_id": string
@@ -1101,6 +1167,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"agent_find_dispatch":
+{ Args: { "p_lookup": Json,"p_property_id": string }; Returns: Json
+                           },
 "agent_finish_lease_extraction":
 { Args: { "p_extracted_by": Json,"p_rule_set_id": string,"p_run_id": string,"p_sections"?: Json,"p_terms": Json,"p_warnings"?: Json }; Returns: {
               "attempts": number,
@@ -1157,8 +1226,17 @@ isOneToOne: false
 "agent_maintenance_contacts_for":
 { Args: { "p_at"?: string,"p_category": string,"p_property_id": string,"p_urgency": string }; Returns: Json
                            },
+"agent_maintenance_dispatches":
+{ Args: { "p_property_id": string,"p_request_id"?: string }; Returns: Json
+                           },
+"agent_maintenance_photos":
+{ Args: { "p_property_id": string,"p_request_id": string }; Returns: Json
+                           },
 "agent_mark_inbound_seen":
 { Args: { "p_endpoint_id": string,"p_provider_message_id": string }; Returns: boolean
+                           },
+"agent_open_dispatch":
+{ Args: { "p_dispatch": Json,"p_property_id": string,"p_request_id": string }; Returns: Json
                            },
 "agent_property_context":
 { Args: { "p_property_id": string }; Returns: Json
@@ -1246,6 +1324,9 @@ isOneToOne: false
 "agent_save_maintenance_contact":
 { Args: { "p_contact": Json,"p_expected_version"?: number,"p_workspace_id": string }; Returns: Json
                            },
+"agent_save_maintenance_photo":
+{ Args: { "p_photo": Json,"p_property_id": string,"p_request_id": string }; Returns: Json
+                           },
 "agent_save_maintenance_request":
 { Args: { "p_contact": string,"p_conversation_id"?: string,"p_property_id": string,"p_request": Json }; Returns: number
                            },
@@ -1292,6 +1373,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"agent_update_dispatch":
+{ Args: { "p_deadline_at"?: string,"p_detail"?: Json,"p_dispatch_id": string,"p_event": string,"p_expected_version": number,"p_status": string,"p_visit"?: Json }; Returns: Json
+                           },
 "agent_verify_document":
 { Args: { "p_document_id": string,"p_ok": boolean,"p_rejection_code"?: string }; Returns: {
               "byte_size": number,

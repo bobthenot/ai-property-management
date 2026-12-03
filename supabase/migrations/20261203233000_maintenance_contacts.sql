@@ -586,20 +586,3 @@ begin
   end loop;
 end
 $$;
-
-------------------------------------------------------------------------------
--- Readiness probe: must live in the newest migration (see
--- 20261203044859 and scripts/check-schema-marker.ts). Taken over from the
--- previous newest migration; contract bumped for maintenance contacts.
-------------------------------------------------------------------------------
-create or replace function public.platform_readiness()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
-  select jsonb_build_object('status', 'ok', 'schema_version', '2026-12-03.m3-maintenance-contacts')
-$$;
-revoke all on function public.platform_readiness() from public, anon, authenticated, service_role;
-grant execute on function public.platform_readiness() to anon, authenticated;
