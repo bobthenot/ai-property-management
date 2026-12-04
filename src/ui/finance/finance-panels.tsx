@@ -24,7 +24,7 @@ export function RentBalancePanel({ balance, recentPeriods = 8 }: { balance: Tena
   const shown = [...due.slice(-recentPeriods), ...balance.charges.filter((x) => x.charge.dueOn > balance.asOf).slice(0, 2)];
   return (
     <Card title="Rent: expected and received" id="rent-balance">
-      <div className="grid grid-3">
+      <div className="grid grid-4">
         <Stat value={fmt(balance.expectedToDateMinor, c)} label="Expected to date" />
         <Stat value={fmt(balance.receivedMinor, c)} label="Received (recorded)" />
         <Stat value={fmt(balance.arrearsMinor, c)} label="Outstanding" />

@@ -51,6 +51,7 @@ export interface RequiredActionsInput {
 
 const fmt = (minor: number, currency: string) => new Intl.NumberFormat("en-AU", { style: "currency", currency }).format(minor / 100);
 const RANK: Record<ActionPriority, number> = { urgent: 0, soon: 1, routine: 2 };
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function requiredActions(input: RequiredActionsInput): RequiredAction[] {
   const out: RequiredAction[] = [];
@@ -62,7 +63,7 @@ export function requiredActions(input: RequiredActionsInput): RequiredAction[] {
       kind: "review_extracted_terms",
       priority: "soon",
       title: `Confirm the terms found in ${r.label}`,
-      detail: r.essentialsOutstanding > 0 ? `${r.essentialsOutstanding} essential term(s) still need you.` : "All essential terms are settled; finish the review.",
+      detail: r.essentialsOutstanding > 0 ? `${count(r.essentialsOutstanding, "essential term", "essential terms")} still need you.` : "All essential terms are settled; finish the review.",
       dueOn: null,
       link: { section: "documents", id: r.documentId },
     });
@@ -102,7 +103,7 @@ export function requiredActions(input: RequiredActionsInput): RequiredAction[] {
         id: `unallocated:${balance.tenancyId}`,
         kind: "payment_unallocated",
         priority: "routine",
-        title: `${balance.unallocatedPayments.length} payment(s) could not be matched`,
+        title: `${count(balance.unallocatedPayments.length, "payment", "payments")} could not be matched`,
         detail: "Another tenancy or currency. Check and reassign.",
         dueOn: null,
         link: { section: "finances", id: balance.tenancyId },
@@ -116,13 +117,13 @@ export function requiredActions(input: RequiredActionsInput): RequiredAction[] {
       out.push({ id: `case:${c.id}:emergency`, kind: "maintenance_emergency", priority: "urgent", title: `Emergency: ${c.title}`, detail: "Safety signals were reported. Make sure the occupants know what to do and arrange help yourself; nothing is sent automatically.", dueOn: today, link });
     }
     if (c.repairStatus === "reported") {
-      out.push({ id: `case:${c.id}:triage`, kind: c.locationCertainty === "unknown" ? "maintenance_location_unknown" : "maintenance_triage", priority: c.urgency === "routine" ? "soon" : "urgent", title: c.locationCertainty === "unknown" ? `Where is it? ${c.title}` : `New repair: ${c.title}`, detail: `${c.reports.length} report(s); ${c.affected.length} tenancy(ies) affected so far.`, dueOn: null, link });
+      out.push({ id: `case:${c.id}:triage`, kind: c.locationCertainty === "unknown" ? "maintenance_location_unknown" : "maintenance_triage", priority: c.urgency === "routine" ? "soon" : "urgent", title: c.locationCertainty === "unknown" ? `Where is it? ${c.title}` : `New repair: ${c.title}`, detail: `${count(c.reports.length, "report", "reports")}; ${count(c.affected.length, "tenancy", "tenancies")} affected so far.`, dueOn: null, link });
     }
     for (const q of c.quotes.filter((x) => x.status === "proposed")) {
       out.push({ id: `case:${c.id}:quote:${q.id}`, kind: "quote_approval", priority: c.urgency === "routine" ? "soon" : "urgent", title: `Approve or decline ${q.contractorName}'s quote (${fmt(q.amount.amountMinor, q.amount.currency)})`, detail: q.scope, dueOn: q.validUntil, link });
     }
     for (const d of c.dispatches.filter((x) => x.status === "awaiting_owner")) {
-      out.push({ id: `case:${c.id}:dispatch:${d.dispatchId}`, kind: "dispatch_awaiting_owner", priority: "urgent", title: `Approve contacting ${d.contactName}?`, detail: `For: ${c.title}. Nothing is sent until you approve.`, dueOn: null, link });
+      out.push({ id: `case:${c.id}:dispatch:${d.dispatchId}`, kind: "dispatch_awaiting_owner", priority: c.urgency === "routine" ? "soon" : "urgent", title: `Approve contacting ${d.contactName}?`, detail: `For: ${c.title}. Nothing is sent until you approve.`, dueOn: null, link });
     }
     if (c.responsibility.status === "disputed") {
       out.push({ id: `case:${c.id}:responsibility`, kind: "responsibility_disputed", priority: "routine", title: `Who pays is disputed: ${c.title}`, detail: `Disputed by the ${c.responsibility.disputedBy}. The repair status is unaffected.`, dueOn: null, link });
@@ -148,7 +149,7 @@ export function requiredActions(input: RequiredActionsInput): RequiredAction[] {
   }
 
   if ((input.expensesWithoutInvoice ?? 0) > 0) {
-    out.push({ id: "expenses:invoices", kind: "expense_missing_invoice", priority: "routine", title: `${input.expensesWithoutInvoice} expense(s) without an invoice`, detail: "Attach invoices so the records hold up.", dueOn: null, link: { section: "finances", id: null } });
+    out.push({ id: "expenses:invoices", kind: "expense_missing_invoice", priority: "routine", title: `${count(input.expensesWithoutInvoice ?? 0, "expense", "expenses")} without an invoice`, detail: "Attach invoices so the records hold up.", dueOn: null, link: { section: "finances", id: null } });
   }
 
   const seen = new Set<string>();

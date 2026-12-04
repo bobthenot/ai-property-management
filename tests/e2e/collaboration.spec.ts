@@ -81,7 +81,10 @@ test("unauthenticated visitors are sent to sign-in and the API refuses them", as
 test("founder A creates a co-living property with nested rooms and an asset", async ({ browser }) => {
   ({ context: contextA, page: pageA } = await signIn(browser, founderA));
   await pageA.getByRole("link", { name: /E2E .* \(synthetic\)/ }).first().click();
-  await expect(pageA.getByRole("heading", { name: "Portfolio" })).toBeVisible();
+  await expect(pageA.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(pageA.getByRole("link", { name: "Tenancies (not available yet)" })).toBeVisible();
+  await pageA.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Properties" }).click();
+  await expect(pageA.getByRole("heading", { name: "Properties" })).toBeVisible();
 
   await pageA.getByRole("button", { name: "Add a property" }).click();
   await pageA.getByLabel("Name").fill("E2E co-living fixture (fictional)");
@@ -221,6 +224,9 @@ test("an outsider cannot reach the property by URL or API", async ({ browser }) 
   ).toBe(404);
   const ctx = await page.request.get(`${propertyApi}/context`);
   expect(ctx.status()).toBe(404);
+  // Portable export and import dry run are scoped like every other route.
+  expect((await page.request.get(`${propertyApi}/export`)).status()).toBe(404);
+  expect((await page.request.post(`/api/v1/workspaces/${workspaceId}/property-imports/dry-run`, { data: { file: {} } })).status()).toBe(404);
   await context.close();
 });
 
@@ -246,7 +252,7 @@ test("T35 is an empty, labelled learning property", async () => {
   await expect(pageA.getByText("Not available yet — planned for milestone M2")).toBeVisible();
 });
 
-test("a member exports the property and dry-runs an import that writes nothing", async ({ browser }) => {
+test("a member exports the property and dry-runs an import that writes nothing", async () => {
   const exported = await pageA.request.get(`${propertyApi}/export`);
   expect(exported.status()).toBe(200);
   const doc = await exported.json();
@@ -268,9 +274,4 @@ test("a member exports the property and dry-runs an import that writes nothing",
 
   const crossOrigin = await pageA.request.post(`/api/v1/workspaces/${workspaceId}/property-imports/dry-run`, { data: { file: doc }, headers: { Origin: "https://attacker.example" } });
   expect(crossOrigin.status()).toBe(403);
-
-  const { context, page } = await signIn(browser, outsider);
-  expect((await page.request.get(`${propertyApi}/export`)).status()).toBe(404);
-  expect((await page.request.post(`/api/v1/workspaces/${workspaceId}/property-imports/dry-run`, { data: { file: doc } })).status()).toBe(404);
-  await context.close();
 });
