@@ -119,14 +119,16 @@ export async function issueLeaseUploadUrl(client: Client, workspaceId: string, p
 export async function finalizeLeaseUpload(
   client: Client,
   documentId: string,
-  input: { tenancyLabel: string; title?: string },
+  input: { tenancyLabel?: string; title?: string; intakeId?: string },
   meta: { correlationId: string },
 ): Promise<{ documentId: string; state: string }> {
+  // Phase 2: finalising records a DRAFT tenancy and a PROPOSED version only.
   const fin = await client.rpc("finalize_lease_document", {
     p_document_id: documentId,
-    p_tenancy_label: input.tenancyLabel,
+    ...(input.tenancyLabel ? { p_tenancy_label: input.tenancyLabel } : {}),
     p_title: input.title ?? null,
     p_correlation_id: meta.correlationId,
+    ...(input.intakeId ? { p_intake_id: input.intakeId } : {}),
   } as never);
   if (fin.error) {
     const err = fromDatabaseError(fin.error as { code?: string; message?: string; details?: string });

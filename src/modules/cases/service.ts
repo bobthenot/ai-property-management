@@ -327,10 +327,14 @@ export async function listInbox(client: Client, workspaceId: string): Promise<In
       .eq("workspace_id", workspaceId).order("updated_at", { ascending: false }).limit(50),
     client.from("safety_incidents").select("id, property_id, kinds, status, opened_at, properties(label)").eq("workspace_id", workspaceId).neq("status", "closed"),
     client.from("legal_cases").select("id, property_id, categories, status, opened_at, properties(label)").eq("workspace_id", workspaceId).neq("status", "closed"),
-    client.from("review_flags").select("id, property_id, reason, status, created_at, properties(label)").eq("workspace_id", workspaceId).eq("status", "open"),
+    // review_flags has no foreign key to properties: labels are looked up below.
+    client.from("review_flags").select("id, property_id, reason, status, created_at").eq("workspace_id", workspaceId).eq("status", "open"),
   ]);
   for (const r of [convs, safety, legal, flags]) if (r.error) fail(r.error);
-  const label = (row: unknown) => (row as { properties: { label: string } | null }).properties?.label ?? "";
+  const { data: props, error: propsError } = await client.from("properties").select("id, label").eq("workspace_id", workspaceId);
+  if (propsError) fail(propsError);
+  const labels = new Map((props ?? []).map((p) => [p.id, p.label]));
+  const label = (row: unknown) => labels.get((row as { property_id: string | null }).property_id ?? "") ?? "";
   const mask = (addr: string) => addr.replace(/.(?=.{4})/g, "•");
   const out: InboxEntry[] = [];
   for (const c of convs.data ?? []) {

@@ -82,7 +82,7 @@ test("founder A creates a co-living property with nested rooms and an asset", as
   ({ context: contextA, page: pageA } = await signIn(browser, founderA));
   await pageA.getByRole("link", { name: /E2E .* \(synthetic\)/ }).first().click();
   await expect(pageA.getByRole("heading", { name: "Overview" })).toBeVisible();
-  await expect(pageA.getByRole("link", { name: "Tenancies (not available yet)" })).toBeVisible();
+  await expect(pageA.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Tenancies" })).toBeVisible();
   await pageA.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Properties" }).click();
   await expect(pageA.getByRole("heading", { name: "Properties" })).toBeVisible();
 

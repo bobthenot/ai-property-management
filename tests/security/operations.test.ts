@@ -254,3 +254,19 @@ describe("review fixes: contractors must cover the property", () => {
     expect(q.error?.message).toBe("invalid_reference");
   });
 });
+
+describe("owner reads", () => {
+  it("the inbox, cases, requests and actions load for a member and are empty for an outsider", async () => {
+    const { listInbox, listCases, listLoggedRequests, listActions, ownerOverview } = await import("../../src/modules/cases");
+    for (const client of [owner, viewer]) {
+      expect(Array.isArray(await listInbox(client, workspaceId))).toBe(true);
+      expect((await listCases(client, workspaceId)).length).toBeGreaterThan(0);
+      expect((await listLoggedRequests(client, workspaceId)).length).toBeGreaterThan(0);
+      expect((await listActions(client, workspaceId)).length).toBeGreaterThan(0);
+    }
+    expect(await listCases(outsider, workspaceId)).toEqual([]);
+    expect(await listInbox(outsider, workspaceId)).toEqual([]);
+    const o = await ownerOverview(owner, workspaceId);
+    expect(o.openCases).toBeGreaterThan(0);
+  });
+});

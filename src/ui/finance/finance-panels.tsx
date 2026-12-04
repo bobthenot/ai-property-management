@@ -75,6 +75,7 @@ export function LedgerImportPreview({ result, currency }: { result: LedgerImport
     <Card title="Ledger import preview" id="ledger-import">
       <p>
         {result.totals.accepted} of {result.totals.rows} rows would be recorded as payments received ({fmt(result.totals.amountMinor, currency)}).{" "}
+        {result.totals.needsDecision > 0 && `${result.totals.needsDecision} need your decision. `}
         {result.totals.ignored > 0 && `${result.totals.ignored} rows would be skipped.`} Nothing is saved until you confirm.
       </p>
       {result.issues.length > 0 && (

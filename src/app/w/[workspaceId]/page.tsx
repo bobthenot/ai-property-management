@@ -3,44 +3,104 @@ import Link from "next/link";
 
 import { localReviewEnabled } from "@/lib/local-review";
 import { loadOrNotFound, requirePageSession, requireUuid } from "@/lib/page-session";
-import { getWorkspace, listProperties } from "@/modules/records";
+import { ownerOverview } from "@/modules/cases";
+import { getWorkspace } from "@/modules/records";
+import { actionHref } from "@/ui/operations/action-href";
+import { RequiredActionsList } from "@/ui/operations/operations-panels";
 import { Card, EmptyState, PageHeader, Stat } from "@/ui/primitives";
 
 export const metadata: Metadata = { title: "Overview" };
 
+const fmt = (minor: number, currency: string) => new Intl.NumberFormat("en-AU", { style: "currency", currency }).format(minor / 100);
+
 /**
- * The owner's starting point. Today it shows only what is stored (M1
- * properties). Required actions come from tenancies, rent, maintenance and
- * the inbox, which are not stored yet, so the list says so instead of
- * showing examples.
+ * The owner's starting point, computed from stored records only: expected
+ * rent from activated agreements, received rent from recorded payments.
  */
 export default async function WorkspaceOverview({ params }: { params: Promise<{ workspaceId: string }> }) {
   const { workspaceId } = await params;
   requireUuid(workspaceId);
   const { supabase, user } = await requirePageSession();
   const { workspace } = await loadOrNotFound(() => getWorkspace(supabase, workspaceId, user.id));
-  const properties = (await loadOrNotFound(() => listProperties(supabase, workspaceId))).filter((p) => p.status === "active");
-  const review = localReviewEnabled();
+  const o = await ownerOverview(supabase, workspaceId);
+  const empty = o.activeTenancies === 0 && o.draftIntakes === 0;
 
   return (
     <main id="main" className="page">
       <PageHeader title="Overview" subtitle={workspace.name} />
-      <div className="grid grid-2">
-        <Card title="What needs you">
-          <EmptyState title="Nothing to show yet">
-            <p>Rent due and overdue, repairs waiting for you, tenancies ending and new messages will appear here once tenancies are stored. That storage arrives with the consolidated schema.</p>
-            {review && (
-              <p>
-                <Link href="/local-review/owner-journey">See the synthetic owner journey (local review only)</Link>
+      {empty ? (
+        <Card>
+          <EmptyState
+            title="Start with a tenancy agreement"
+            action={
+              <Link className="btn btn-primary" href={`/w/${workspaceId}/tenancies/new`}>
+                Add a tenancy from its agreement
+              </Link>
+            }
+          >
+            <p>Upload an existing agreement. Property OS reads it, shows each term beside the passage it came from, and sets up the tenancy once you confirm the terms.</p>
+            {localReviewEnabled() && (
+              <p className="faint">
+                <Link href="/local-review/owner-journey">See the synthetic walk-through (local review only)</Link>
               </p>
             )}
           </EmptyState>
         </Card>
-        <Card title="Properties" actions={<Link href={`/w/${workspaceId}/properties`}>Open</Link>}>
-          <Stat value={properties.length} label={properties.length === 1 ? "property recorded" : "properties recorded"} />
-          <p className="muted">Each property keeps its rooms, shared spaces, assets and the people linked to it.</p>
-        </Card>
-      </div>
+      ) : (
+        <div className="stack">
+          <div className="metric-grid">
+            <Stat value={o.activeTenancies} label={o.activeTenancies === 1 ? "active tenancy" : "active tenancies"} />
+            {o.money.map((m) => (
+              <Stat key={`exp-${m.currency}`} value={fmt(m.expectedThisMonthMinor, m.currency)} label={`rent due this month (${m.currency})`} />
+            ))}
+            {o.money.map((m) => (
+              <Stat key={`rec-${m.currency}`} value={fmt(m.receivedThisMonthMinor, m.currency)} label={`received this month (${m.currency})`} />
+            ))}
+            {o.money.map((m) => (
+              <Stat key={`out-${m.currency}`} value={fmt(m.outstandingMinor, m.currency)} label={`outstanding (${m.currency})`} />
+            ))}
+            <Stat value={o.openCases} label={o.openCases === 1 ? "open repair" : "open repairs"} />
+            <Stat value={o.awaitingApproval} label="waiting for your approval" />
+          </div>
+          <div className="split">
+            <RequiredActionsList actions={o.actions} hrefFor={(a) => actionHref(workspaceId, a)} />
+            <div className="stack">
+              <Card title="Agreements ending soon">
+                {o.expiring.length === 0 ? (
+                  <p className="muted">No fixed term ends in the next 90 days.</p>
+                ) : (
+                  <ul className="action-list">
+                    {o.expiring.map((e) => (
+                      <li key={e.tenancyId}>
+                        <Link href={`/w/${workspaceId}/tenancies/${e.tenancyId}`}>{e.label}</Link>
+                        <span className="muted">
+                          {e.propertyLabel} · ends {e.endsOn} ({e.daysRemaining} days)
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+              <Card title="Next rent due">
+                {o.upcomingRent.length === 0 ? (
+                  <p className="muted">Nothing scheduled.</p>
+                ) : (
+                  <ul className="action-list">
+                    {o.upcomingRent.slice(0, 6).map((r) => (
+                      <li key={r.tenancyId}>
+                        <Link href={`/w/${workspaceId}/finances/${r.tenancyId}`}>{r.label}</Link>
+                        <span className="muted">
+                          {fmt(r.amountMinor, r.currency)} due {r.dueOn}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

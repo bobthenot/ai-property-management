@@ -51,9 +51,9 @@ test("an owner uploads a lease, the values are read with their source, and the o
     if (req.method() === "PUT" && url.pathname.includes("/storage/v1/object/upload/sign/")) storagePuts.push(url.pathname);
   });
   await page.getByLabel("Lease file").setInputFiles({ name: "synthetic-lease.txt", mimeType: "text/plain", buffer: Buffer.from(LEASE) });
-  await page.getByLabel("Tenancy").fill("Unit 3, 2026");
+  await page.getByLabel("Name for this tenancy (optional)").fill("Unit 3, 2026");
   await page.getByRole("button", { name: "Upload lease" }).click();
-  await expect(page.getByText("Uploaded. It will be checked and read next")).toBeVisible();
+  await expect(page.getByText("Uploaded. It is a draft: it will be checked and read next")).toBeVisible();
   expect(storagePuts).toHaveLength(1);
   expect(storagePuts[0]).toMatch(/\/property-documents\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/original$/);
   expect(Math.max(...appBodies)).toBeLessThan(1024);
