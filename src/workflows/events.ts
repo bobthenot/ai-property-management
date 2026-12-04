@@ -48,6 +48,16 @@ export const EMITTED_EVENT_TYPES = [
   "lease_version.superseded",
   "tenancy_participant.added",
   "tenancy_participant.ended",
+  // Tenancy records and finance (20261205010000).
+  "tenancy_bond.recorded",
+  "tenancy_notice.recorded",
+  "tenancy_notice.withdrawn",
+  "tenancy.ended",
+  "payment.recorded",
+  "payment.reversed",
+  "payment_import.recorded",
+  "expense.recorded",
+  "expense.updated",
 ] as const;
 
 /** Reserved names from architecture.md §7 and the contract; not emitted yet. */
@@ -61,7 +71,6 @@ export const RESERVED_EVENT_TYPES = [
   "action.proposed",
   "approval.recorded",
   "action.delivery_updated",
-  "expense.recorded",
   "policy.changed",
   "authority.changed",
 ] as const;

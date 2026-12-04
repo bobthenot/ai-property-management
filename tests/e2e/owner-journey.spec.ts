@@ -34,7 +34,7 @@ test("the owner journey runs end to end on synthetic data", async ({ page }) => 
 
   // 5. Reconcile
   await page.getByRole("button", { name: "Preview import" }).click();
-  await expect(page.getByText("duplicate in file")).toBeVisible();
+  await expect(page.getByText("possible duplicate")).toBeVisible();
   await expect(page.getByText("debit ignored")).toBeVisible();
   await page.getByRole("button", { name: /Record \d+ payments/ }).click();
   await expect(page.getByText("Paid to 2026-11-29")).toBeVisible();

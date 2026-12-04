@@ -10,3 +10,4 @@ export * from "./transactions";
 export * from "./allocation";
 export * from "./expenses";
 export * from "./agency-statement";
+export * from "./service";

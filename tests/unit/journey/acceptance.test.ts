@@ -37,7 +37,7 @@ describe("acceptance scenario: tenancy-first owner journey", () => {
     expect(s.charges.at(-1)).toMatchObject({ dueOn: "2026-11-30", amount: { amountMinor: 65000 } });
 
     // 5. Bank import and reconciliation: short last payment, duplicate and fee flagged.
-    expect(s.imported.issues.map((i) => i.code)).toEqual(["duplicate_in_file", "debit_ignored"]);
+    expect(s.imported.issues.map((i) => i.code)).toEqual(["possible_duplicate", "debit_ignored"]);
     expect(s.balance).toMatchObject({ arrearsMinor: 25000, creditMinor: 0, paidTo: "2026-11-29" });
 
     // 6. Simulated maintenance request becomes a case affecting the whole tenancy.

@@ -74,18 +74,27 @@ describe("rent ledger import", () => {
     expect(parseAmountMinor("(20.00)")).toBe(-2000);
   });
 
-  it("accepts receipts, reports every problem row, and is safe to re-import", () => {
+  it("accepts receipts, reports every problem row, and asks about rows that look alike", () => {
     const first = importLedgerCsv({ csv, currency: "AUD", tenancyId: "ten-nsw", source: "ledger_import", newId: ids() });
     expect(first.payments.map((p) => [p.receivedOn, p.amount.amountMinor])).toEqual([
       ["2026-02-02", 65000],
       ["2026-02-09", 130000],
     ]);
-    expect(first.issues.map((i) => i.code)).toEqual(["duplicate_in_file", "debit_ignored", "invalid_date", "invalid_amount"]);
-    expect(first.totals).toEqual({ rows: 6, accepted: 2, ignored: 4, amountMinor: 195000 });
-    const again = importLedgerCsv({ csv, currency: "AUD", tenancyId: "ten-nsw", source: "ledger_import", newId: ids(), knownSourceKeys: new Set(first.payments.map((p) => p.sourceKey)) });
+    // Two identical rows may be two real payments: the second is a decision, not a silent skip.
+    expect(first.rows.map((r) => [r.row, r.similarity])).toEqual([[1, "none"], [2, "none"], [3, "in_file"]]);
+    expect(first.issues.map((i) => [i.row, i.code])).toEqual([[3, "possible_duplicate"], [4, "debit_ignored"], [5, "invalid_date"], [6, "invalid_amount"]]);
+    expect(first.totals).toEqual({ rows: 6, accepted: 2, ignored: 3, needsDecision: 1, amountMinor: 195000 });
+    // Against recorded payments, every row that looks like one needs a decision.
+    const again = importLedgerCsv({ csv, currency: "AUD", tenancyId: "ten-nsw", source: "ledger_import", newId: ids(), knownSimilarityKeys: new Set(first.payments.map((p) => p.sourceKey)) });
     expect(again.payments).toEqual([]);
-    // Rows 2–4 are all already recorded (row 4 duplicates row 3).
-    expect(again.issues.filter((i) => i.code === "already_imported")).toHaveLength(3);
+    expect(again.rows.map((r) => r.similarity)).toEqual(["existing", "existing", "in_file"]);
+  });
+
+  it("treats a repeated bank transaction id as a definite duplicate", () => {
+    const withIds = ["Date,Description,Amount,Transaction ID", "02/02/2026,RENT,650.00,TX-1", "02/02/2026,RENT,650.00,TX-2", "03/02/2026,RENT,650.00,TX-1"].join("\n");
+    const r = importLedgerCsv({ csv: withIds, currency: "AUD", tenancyId: "t", source: "bank_import", newId: ids(), knownTransactionIds: new Set(["TX-9"]) });
+    expect(r.rows.map((x) => [x.row, x.transactionId, x.similarity])).toEqual([[1, "TX-1", "none"], [2, "TX-2", "in_file"]]);
+    expect(r.issues.map((i) => [i.row, i.code])).toEqual([[2, "possible_duplicate"], [3, "duplicate_transaction"]]);
   });
 
   it("requires date and amount columns", () => {

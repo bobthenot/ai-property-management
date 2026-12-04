@@ -81,7 +81,7 @@ export function LedgerImportPreview({ result, currency }: { result: LedgerImport
         <ul>
           {result.issues.map((i) => (
             <li key={`${i.row}-${i.code}`}>
-              <Badge tone={i.code === "debit_ignored" || i.code === "already_imported" ? "neutral" : "warning"}>{i.code.replaceAll("_", " ")}</Badge> {i.message}
+              <Badge tone={i.code === "debit_ignored" || i.code === "duplicate_transaction" ? "neutral" : "warning"}>{i.code.replaceAll("_", " ")}</Badge> {i.message}
             </li>
           ))}
         </ul>
