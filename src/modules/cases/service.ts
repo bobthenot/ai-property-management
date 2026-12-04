@@ -103,17 +103,21 @@ export interface CaseDetail {
  * rights are recorded.
  */
 async function caseContext(client: Client, workspaceId: string, propertyId: string): Promise<{ ctx: PropertyCaseContext; labels: Record<string, string>; scopes: Record<string, string> }> {
-  const [tenancies, spaces] = await Promise.all([
+  const [tenancies, spaces, rights] = await Promise.all([
     client.from("tenancies").select("id, label, scope").eq("workspace_id", workspaceId).eq("property_id", propertyId).eq("status", "active"),
     client.from("spaces").select("id, parent_space_id, label").eq("workspace_id", workspaceId).eq("property_id", propertyId),
+    // Room-level rights an owner recorded (co-living); empty for ordinary tenancies.
+    client.from("tenancy_space_rights").select("tenancy_id, space_id, kind").eq("workspace_id", workspaceId).eq("property_id", propertyId).eq("status", "active"),
   ]);
   if (tenancies.error) fail(tenancies.error);
   if (spaces.error) fail(spaces.error);
+  if (rights.error) fail(rights.error);
+  const active = new Set((tenancies.data ?? []).map((t) => t.id));
   return {
     ctx: {
       propertyId,
-      activeTenancyIds: (tenancies.data ?? []).map((t) => t.id),
-      spaceAccess: [],
+      activeTenancyIds: [...active],
+      spaceAccess: (rights.data ?? []).filter((r) => active.has(r.tenancy_id)).map((r) => ({ tenancyId: r.tenancy_id, spaceId: r.space_id, kind: r.kind as "exclusive" | "shared" })),
       spaceParents: Object.fromEntries((spaces.data ?? []).map((s) => [s.id, s.parent_space_id])),
       spaceLabels: Object.fromEntries((spaces.data ?? []).map((s) => [s.id, s.label])),
     },
@@ -140,8 +144,13 @@ export async function getCase(client: Client, workspaceId: string, caseId: strin
   // as a whole, and an agreement for a room is listed as "location to confirm".
   const derived = deriveImpact(ctx.ctx, c.space_ids, []);
   const byId = new Map(derived.map((a) => [a.tenancyId, a]));
+  const located = c.space_ids.length > 0 && ctx.ctx.spaceAccess.length > 0;
   for (const id of ctx.ctx.activeTenancyIds) {
-    if (!byId.has(id)) byId.set(id, { tenancyId: id, basis: ctx.scopes[id] === "part" ? "location_unknown" : "whole_premises" });
+    if (byId.has(id)) continue;
+    // A whole-property agreement covers every space; a room agreement is
+    // affected only through its recorded rights once the location is known.
+    if (ctx.scopes[id] !== "part") byId.set(id, { tenancyId: id, basis: "whole_premises" });
+    else if (!located) byId.set(id, { tenancyId: id, basis: "location_unknown" });
   }
   const affected = [...byId.values()].map((a) => ({
     ...a,

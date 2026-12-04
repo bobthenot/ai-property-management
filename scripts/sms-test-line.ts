@@ -27,6 +27,7 @@ import { SupabaseOutboundApprovals } from "../src/intelligence/outbound-approval
 import { renderJobPage } from "../src/intelligence/maintenance/job-page.js";
 import { HttpMediaFetcher, SupabasePhotoStore } from "../src/intelligence/maintenance/photos.js";
 import { AnthropicLlm } from "../src/intelligence/llm.js";
+import { governedLlm } from "../src/intelligence/governed-llm.js";
 import { assertLiveChannelsAllowed } from "../src/integrations/policy.js";
 import { call } from "../src/integrations/supabase/agent-db.js";
 import { startAgentRuntime } from "./lib/agent-runtime.js";
@@ -97,7 +98,7 @@ const email = process.env.RESEND_API_KEY && process.env.EMAIL_FROM
     })
   : undefined;
 const photoStore = new SupabasePhotoStore(db, property.workspaceId, propertyId);
-const llm = new AnthropicLlm();
+const llm = governedLlm(new AnthropicLlm(), db, "sms-test-line");
 const dispatcher: Dispatcher = new Dispatcher({
   property,
   store: new SupabaseDispatchStore(db, propertyId),

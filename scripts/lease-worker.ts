@@ -15,6 +15,7 @@ import { createAgentClient } from "../src/integrations/supabase/agent-db.js";
 import { processNextLeaseExtraction } from "../src/intelligence/lease-intake-worker.js";
 import { FAKE_LEASE_MODEL, assertFakeLeaseModelAllowed, fakeLeaseModel } from "../src/intelligence/fake-lease-model.js";
 import { AnthropicLlm } from "../src/intelligence/llm.js";
+import { governedLlm } from "../src/intelligence/governed-llm.js";
 import { readLocalStack } from "./lib/local-stack.js";
 
 const watch = process.argv.includes("--watch");
@@ -27,7 +28,8 @@ async function main() {
   const db = fake
     ? (() => { const s = readLocalStack(); return createAgentClient({ url: s.apiUrl, secretKey: s.secretKey }); })()
     : createAgentClient();
-  const llm = fake ? fakeLeaseModel() : new AnthropicLlm();
+  // Paid calls go through the governed client: durable budget, timeout, usage.
+  const llm = fake ? fakeLeaseModel() : governedLlm(new AnthropicLlm(), db, "lease-extraction");
   console.info(`Lease worker using ${model}${watch ? ", watching for uploads" : ""}.`);
   for (;;) {
     const out = await processNextLeaseExtraction({ db, llm, model, worker: `lease-worker@${process.pid}` });

@@ -18,6 +18,8 @@ import type { OwnerNotifier } from "../src/intelligence/owner-notifier.js";
 import { loadLeaseRulesFromDb, loadLeaseSectionsFromDb } from "../src/intelligence/supabase-stores.js";
 import { startAgentRuntime } from "./lib/agent-runtime.js";
 import { TestLineResponder, type ResponderResult } from "../src/intelligence/test-line-responder.js";
+import { governedLlm } from "../src/intelligence/governed-llm.js";
+import { AnthropicLlm } from "../src/intelligence/llm.js";
 
 const runtime = await startAgentRuntime();
 const property = runtime.property.context;
@@ -37,6 +39,8 @@ const responder = new TestLineResponder({
   ...(leaseRules ? { leaseRules } : {}),
   ...(leaseSections ? { leaseSections } : {}),
   ownerNotifier,
+  // Paid calls only through the governed client (durable budget, timeout, usage).
+  llm: governedLlm(new AnthropicLlm(), runtime.db, "agent-playground"),
 });
 const FROM = "+10000000000"; // one fake tenant; the conversation carries over between messages
 

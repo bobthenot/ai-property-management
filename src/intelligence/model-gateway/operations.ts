@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { LEASE_TERM_KEYS, leaseTerm } from "../../integrations/contracts/lease-terms";
+
 import { excerptInSources } from "./evidence";
 import type { OperationDefinition } from "./types";
 import { UNTRUSTED_SYSTEM_RULE, fenceUntrusted } from "./untrusted";
@@ -12,36 +14,10 @@ import { UNTRUSTED_SYSTEM_RULE, fenceUntrusted } from "./untrusted";
 
 // ---------------------------------------------------------------- extractLeaseTerms
 
-export const LEASE_TERM_KEYS = [
-  "tenant_names",
-  "landlord_names",
-  "managing_agent",
-  "premises_address",
-  "term_type",
-  "lease_start",
-  "lease_end",
-  "rent_amount",
-  "rent_frequency",
-  "rent_due_day",
-  "payment_methods",
-  "grace_period_days",
-  "late_fee",
-  "late_fee_amount",
-  "security_deposit",
-] as const;
-
-const termValue = z.union([z.string().max(500), z.number(), z.array(z.string().max(200)).max(10), z.object({ amount_minor: z.number().int().nonnegative(), currency: z.string().regex(/^[A-Z]{3}$/) }).strict(), z.null()]);
-
-/** Structurally the same as the onboarding review's ExtractedTermLike and leaseTermsV1 terms. */
-export const extractedLeaseTerm = z
-  .object({
-    key: z.enum(LEASE_TERM_KEYS),
-    status: z.enum(["found", "unclear", "not_stated"]),
-    value: termValue,
-    evidence: z.array(z.object({ locator: z.string().max(80), excerpt: z.string().min(1).max(600) }).strict()).max(4),
-    note: z.string().max(300).nullable(),
-  })
-  .strict();
+// One lease-term contract: the canonical leaseTermsV1 terms
+// (src/integrations/contracts/lease-terms.ts). The gateway does not keep its own copy.
+export { LEASE_TERM_KEYS };
+export const extractedLeaseTerm = leaseTerm;
 
 export const extractLeaseTermsOutput = z.object({ terms: z.array(extractedLeaseTerm).max(LEASE_TERM_KEYS.length) }).strict();
 export type ExtractLeaseTermsOutput = z.infer<typeof extractLeaseTermsOutput>;

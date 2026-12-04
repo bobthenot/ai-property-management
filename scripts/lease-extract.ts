@@ -13,6 +13,7 @@
 import { TOPIC_GROUPS, extractLeaseRules } from "../src/intelligence/lease-rules.js";
 import { currentLeaseVersion, loadLeaseFromStorage, saveLeaseRules } from "../src/intelligence/lease-storage.js";
 import { AnthropicLlm } from "../src/intelligence/llm.js";
+import { governedLlm } from "../src/intelligence/governed-llm.js";
 import { startAgentRuntime } from "./lib/agent-runtime.js";
 
 async function main() {
@@ -26,7 +27,7 @@ async function main() {
   const doc = await loadLeaseFromStorage(db, lease);
 
   console.info(`Reading "${lease.title}" (lease version ${lease.version_no}) with ${model} for ${property.context.property.label}, in ${TOPIC_GROUPS.length} passes...`);
-  const { result, skipped, truncatedGroups } = await extractLeaseRules(new AnthropicLlm(), model, doc, {
+  const { result, skipped, truncatedGroups } = await extractLeaseRules(governedLlm(new AnthropicLlm(), db, "lease-rules"), model, doc, {
     propertyId,
     sourceSha256: lease.source_sha256,
   });

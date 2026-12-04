@@ -1,27 +1,20 @@
 import { z } from "zod";
 
+import type { EXTRACTION_STATUSES, LeaseTerm } from "@/integrations/contracts/lease-terms";
+
 import { WEEKDAYS, type TermEvidence } from "./terms";
 
 /**
  * Onboarding review over an extracted lease (Priority 1).
  *
- * Input is the term list produced by the lease extractor (contract
- * `leaseTermsV1`, src/integrations/contracts/lease-terms.ts in the
- * consolidation stack, PR #18). It is declared here structurally, so this
- * branch does not copy that module; at integration the import switches to the
- * real contract (see docs/platform/tenancy-onboarding.md).
+ * Input is the term list produced by the lease extractor: the canonical
+ * contract `leaseTermsV1` (src/integrations/contracts/lease-terms.ts).
  */
 
-export type ExtractionStatus = "found" | "unclear" | "not_stated";
+export type ExtractionStatus = (typeof EXTRACTION_STATUSES)[number];
 
-/** Structural mirror of leaseTermsV1["terms"][number]. */
-export interface ExtractedTermLike {
-  key: string;
-  status: ExtractionStatus;
-  value: string | number | string[] | { amount_minor: number; currency: string } | null;
-  evidence: { locator: string; excerpt: string }[];
-  note: string | null;
-}
+/** One extracted term, as in leaseTermsV1["terms"]. Keys stay strings so a review can be built over stored data. */
+export type ExtractedTermLike = Omit<LeaseTerm, "key"> & { key: string };
 
 export type TermNeed = "essential" | "essential_if_fixed" | "recommended" | "optional";
 

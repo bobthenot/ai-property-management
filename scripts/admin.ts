@@ -7,6 +7,8 @@
  *     npm run admin -- create-workspace --name "Property OS (synthetic)" --slug property-os --confirm-project-ref <ref>
  *   ... npm run admin -- invite --workspace <uuid> --email a@example.com --role owner --display-name "Founder A" --confirm-project-ref <ref>
  *   ... npm run admin -- revoke --workspace <uuid> --email a@example.com --confirm-project-ref <ref>
+ *   ... npm run admin -- model-budget --daily-usd 2.00 --per-request-usd 0.25 --authorized-by "Founder name" --local
+ *       (paid model calls need this AND MODEL_GATEWAY_PRICES_JSON; --withdraw stops them)
  *
  * For the local stack use --local instead of the two environment variables.
  * The secret key is read from the environment only; never pass it as an
@@ -35,8 +37,19 @@ const { positionals, values } = parseArgs({
     email: { type: "string" },
     role: { type: "string" },
     "display-name": { type: "string" },
+    "daily-usd": { type: "string" },
+    "per-request-usd": { type: "string" },
+    "authorized-by": { type: "string" },
+    budget: { type: "string" },
+    withdraw: { type: "boolean", default: false },
   },
 });
+
+/** "2.50" -> 2_500_000 micro-USD; anything else -> null. */
+function usdToMicros(v: string | undefined): number | null {
+  if (!v || !/^[0-9]+(\.[0-9]{1,6})?$/.test(v)) return null;
+  return Math.round(Number(v) * 1_000_000);
+}
 
 function connection(): { url: string; key: string } {
   if (values.local) {
@@ -89,8 +102,25 @@ async function main() {
       console.info(`Revoked membership ${membership.id}. Access ends on the next request.`);
       return;
     }
+    case "model-budget": {
+      // The only way to allow paid model calls: an explicit, named, bounded budget.
+      const id = values.budget ?? "default";
+      if (values.withdraw) {
+        const r = await admin.rpc("admin_set_model_budget" as never, { p_budget_id: id, p_daily_limit_micros: 1, p_per_request_limit_micros: 1, p_authorized_by: values["authorized-by"] ?? "withdrawn", p_active: false } as never);
+        if (r.error) fail(r.error.message);
+        console.info(`Model budget ${id} withdrawn: no paid model calls.`);
+        return;
+      }
+      const daily = usdToMicros(values["daily-usd"]);
+      const perRequest = usdToMicros(values["per-request-usd"]);
+      if (!daily || !perRequest || !values["authorized-by"]) fail("model-budget needs --daily-usd, --per-request-usd and --authorized-by (or --withdraw).");
+      const r = await admin.rpc("admin_set_model_budget" as never, { p_budget_id: id, p_daily_limit_micros: daily, p_per_request_limit_micros: perRequest, p_authorized_by: values["authorized-by"] } as never);
+      if (r.error) fail(r.error.message);
+      console.info(`Model budget ${id}: up to $${values["daily-usd"]} a day and $${values["per-request-usd"]} a call, authorised by ${values["authorized-by"]}.`);
+      return;
+    }
     default:
-      fail("usage: npm run admin -- <create-workspace|invite|revoke> [options] (--local | --confirm-project-ref <ref>)");
+      fail("usage: npm run admin -- <create-workspace|invite|revoke|model-budget> [options] (--local | --confirm-project-ref <ref>)");
   }
 }
 
