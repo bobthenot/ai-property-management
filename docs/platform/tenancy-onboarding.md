@@ -1,5 +1,7 @@
 # Tenancy-first onboarding and tenancy domain (Priorities 1–2)
 
+> **Phase 2 (3 December 2026):** persisted and integrated. Intakes, drafts, term review, activation, participants and amendments are database commands (`20261205000000_tenancy_lifecycle.sql`), used by the owner UI and covered by the acceptance scenario. The status line below describes the pre-integration branch. See [phase-2.md](phase-2.md).
+
 **Status (3 December 2026):** domain logic, contracts, evaluation harness, synthetic fixtures, UI components and tests on `feature/tenancy-onboarding`. **Not persisted.** Tenancy commands need the consolidated schema (Phase 2). Code: `src/modules/records/tenancy/`; UI: `src/ui/tenancy/`; tests: `tests/unit/tenancy/` (22).
 
 ## Flow

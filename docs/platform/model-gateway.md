@@ -1,5 +1,7 @@
 # Model gateway (WP-D)
 
+> **Phase 2 (3 December 2026):** every paid model client in the agent runtime is built through `src/intelligence/governed-llm.ts`, which reserves against a durable, row-locked budget before each call and settles afterwards. No budget exists until an admin runs `npm run admin -- model-budget …`. The gateway now uses the canonical `leaseTermsV1` term schema. Still no paid call has been made. See [phase-2.md](phase-2.md).
+
 Module: `src/intelligence/model-gateway/` (exported as `modelGateway` from `@/intelligence`). Tests: `tests/unit/model-gateway/`. The M1 interface in `src/intelligence/gateway.ts` (`unavailableGateway`) is unchanged.
 
 **Status:** working, tested with the fake provider only. No paid model call was made: there is no authorised budget. No agent entry point was changed.

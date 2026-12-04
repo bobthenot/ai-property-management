@@ -46,8 +46,21 @@ Open <http://localhost:3000>, enter one of those addresses, and read the 6-digit
 | `npm run test:e2e` | Playwright against `next start` on port 3000; run `npm run build` first |
 | `npm run test:prototype` | The original `prototype/digital-property` tests (unchanged) |
 | `npm run admin -- … --local` | Named admin operations against the local stack (see [staging.md](staging.md)) |
+| `npm run test:acceptance` | The integrated owner scenario (22 steps, restart in the middle) against a production build on `E2E_PORT` (default 3300); restarts the stack's API container, so disposable stack only |
+| `npm run lease:worker -- --fake` | Read uploaded agreements with the controlled fake reader (no model calls) |
+| `npm run actions:execute` | Send approved outbound actions through the fake provider (nothing leaves the machine) |
+| `npm run admin -- model-budget …` | Authorise or withdraw a model budget; no paid call is possible without one |
 
 The security and e2e suites create their own random synthetic users and workspaces on every run and refuse to run against a non-loopback Supabase URL.
+
+## Running a second, disposable stack
+
+Use this to keep an existing local database untouched (for example, one holding a founder's records) while you test with another.
+
+1. Copy `supabase/` to a scratch directory and change `project_id` and every port in its `config.jsonc` (for example `55321`, `55322`, `55324`). Disable Studio. Copy the files rather than symlinking them; the CLI rejects symlinks.
+2. Run the CLI with `--workdir <scratch>`, or export `SUPABASE_WORKDIR=<scratch>`, which `db:check-migrations`/`db:check-upgrade` honour.
+3. Run the app on another port with `APP_PORT` (bootstrap) or `E2E_PORT` (e2e and acceptance), for example `3300`.
+4. Before every `db reset`, check that the target is the scratch stack, never `54321`/`54322`. To stop a stray server, kill only the PID listening on your port, not every `next-server`.
 
 ## Changing the schema
 

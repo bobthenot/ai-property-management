@@ -1,5 +1,7 @@
 # Finance (Priority 3): expected rent, received payments, expenses
 
+> **Phase 2 (3 December 2026):** persisted and integrated. Payments, imports, reversals, bonds, notices and expenses are tables and commands (`20261205010000_tenancy_records_and_finance.sql`); expected rent is derived from the confirmed terms. Agency statements remain domain-only. The status line below describes the pre-integration branch. See [phase-2.md](phase-2.md).
+
 Module: `src/modules/money/` (pure, deterministic TypeScript). Presentational panels: `src/ui/finance/finance-panels.tsx`. Tests: `tests/unit/finance/`.
 
 **Status: domain logic and fixtures only.** There are no finance tables yet, and nothing here is persisted or deployed. Rent schedules are built from the tenancy domain (`@/modules/records` → `tenancy`), which itself waits for Liam's `tenancies` / `lease_versions` tables (Phase 2 consolidation).

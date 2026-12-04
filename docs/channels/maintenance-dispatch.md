@@ -2,6 +2,8 @@
 
 Once the SMS maintenance agent logs a request, the agent gets a maintenance person to come and books the visit. The tenant is asked nothing more until they're told the time. Code lives in `src/intelligence/maintenance/` (`dispatch.ts`, `dispatch-store.ts`, `scheduling.ts`, `photos.ts`, `job-page.ts`). Migration: [`20261204000000_maintenance_dispatch.sql`](../../supabase/migrations/20261204000000_maintenance_dispatch.sql) (schema contract `2026-12-04.m3-maintenance-dispatch`). Tests: `tests/unit/sms/maintenance-dispatch.test.ts`, the photo cases in `tests/unit/sms/maintenance.test.ts`, and [`08_maintenance_dispatch.test.sql`](../../supabase/tests/database/08_maintenance_dispatch.test.sql).
 
+> **Retired in Phase 2 (3 December 2026):** a contractor is contacted only after an owner or admin approves the exact message (`outbound_actions`, [phase-2.md](../platform/phase-2.md)). The paragraph below is the earlier decision, kept for history.
+
 Decision (Liam, 2026-12-03): **never ask, always send.** Every logged request goes straight to the matching contact, and the owner gets a copy of each step. The table keeps an `awaiting_owner` status for a future per-property "ask me first" setting.
 
 ## The flow

@@ -1,5 +1,7 @@
 # Integration ledger: parallel product build (tenancy-first MVP)
 
+> **Phase 2 (3 December 2026):** superseded for status by the Phase 2 ledger (five categories: fixture-backed, domain, persisted, integrated, release-ready). This page records the parallel feature-branch build. See [phase-2.md](phase-2.md).
+
 **Updated 4 December 2026.** One row per work package. All branches start from `main` at `8083d3a` (PR #8 and PR #4 merged). None of them modifies Liam's branches, agent entry points, historical migrations or any database. All data is synthetic.
 
 | Branch @ commit | Milestone / feature | Depends on | Acceptance tests completed | Outstanding blockers | Next integration action |

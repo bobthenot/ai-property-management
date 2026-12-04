@@ -1,5 +1,7 @@
 # Operations (Priority 4): maintenance cases, approvals, inbox, deadlines, required actions
 
+> **Phase 2 (3 December 2026):** persisted and integrated. Cases, reports, quotes and one outbound-action approval lifecycle are tables and commands (`20261205020000_operations_and_approvals.sql`, `20261205030000_review_fixes.sql`). Nothing is sent without an owner or admin approving the exact payload, and sending uses the fake provider only. The status line below describes the pre-integration branch. See [phase-2.md](phase-2.md).
+
 Module: `src/modules/cases/`. Panels: `src/ui/operations/operations-panels.tsx`. Tests: `tests/unit/cases/` (the seven maintenance scenarios, deadlines, inbox and required actions).
 
 **Status: domain logic and synthetic fixtures only.** Nothing is persisted. No message is sent, no contractor is contacted, nothing is paid. Inbox items are simulated.

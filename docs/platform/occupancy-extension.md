@@ -1,5 +1,7 @@
 # Optional room-level occupancy (M2 extension)
 
+> **Phase 2 (3 December 2026):** room-level rights are persisted (`tenancy_space_rights`, `20261205040000`) and decide who a case affects; `tests/security/coliving.test.ts` covers three room agreements, a private bathroom and a shared kitchen. There is no UI to record rights yet, and day-to-day occupancy remains domain-only. See [phase-2.md](phase-2.md).
+
 **Status:** domain logic, contracts, fixture adapter, presentational components and tests. Not persisted. **Optional:** after the tenancy-first redirection (3 December), general onboarding never requires rooms, rights or occupancy. This extension serves co-living properties such as Triana, where several agreements share one property.
 
 | Concept | Record | Shape |

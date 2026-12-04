@@ -1,5 +1,7 @@
 # Handoff for the channel workstream (SMS, email, voicemail)
 
+> **Phase 2 (3 December 2026):** contractor dispatch now goes through `outbound_actions`. `agent_open_dispatch` refuses `sent`; the dispatcher proposes an action, and `npm run actions:execute` (or the SMS line's `executeApproved`) sends it once the owner approves. Paid model clients must be built with `governedLlm`. See [phase-2.md](phase-2.md).
+
 **For Liam, 3 December 2026.** This is what now exists on `foundation/connected-platform`, what your adapters can build against today, and what has to change before anything connects for real. Nothing on your branches was modified.
 
 ## The canonical model in one paragraph
