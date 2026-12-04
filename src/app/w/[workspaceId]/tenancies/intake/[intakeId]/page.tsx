@@ -71,7 +71,7 @@ export default async function IntakePage({ params }: { params: Promise<{ workspa
         badges={
           <>
             <Badge tone="info">{property.label}</Badge>
-            {intake.createsProperty && <Badge tone="accent">New property</Badge>}
+            {intake.createsProperty && <Badge tone="accent">Created for this agreement</Badge>}
             <Badge tone={intake.status === "activated" ? "success" : intake.status === "discarded" ? "neutral" : "warning"}>
               {{ awaiting_upload: "Waiting for the file", awaiting_review: "Draft · not in force", activated: "Activated", discarded: "Discarded" }[intake.status] ?? intake.status}
             </Badge>

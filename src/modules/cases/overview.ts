@@ -38,7 +38,6 @@ export interface OwnerOverview {
 
 export async function ownerOverview(client: Client, workspaceId: string, opts: { today?: string } = {}): Promise<OwnerOverview> {
   const today = opts.today ?? localDate("UTC");
-  const month = today.slice(0, 7);
   const [tenancies, intakes, cases, actions, requests, inbox] = await Promise.all([
     listTenancies(client, workspaceId),
     listOpenIntakes(client, workspaceId),
@@ -54,8 +53,8 @@ export async function ownerOverview(client: Client, workspaceId: string, opts: {
   for (const f of finances) {
     if (!f.balance) continue;
     const m = money.get(f.balance.currency) ?? { currency: f.balance.currency, expectedThisMonthMinor: 0, receivedThisMonthMinor: 0, outstandingMinor: 0, creditMinor: 0 };
-    m.expectedThisMonthMinor += f.charges.filter((c) => c.dueOn.startsWith(month)).reduce((s, c) => s + c.amount.amountMinor, 0);
-    m.receivedThisMonthMinor += f.payments.filter((p) => p.status === "recorded" && p.receivedOn.startsWith(month)).reduce((s, p) => s + p.amountMinor, 0);
+    m.expectedThisMonthMinor += f.scheduled.filter((c) => c.dueOn.startsWith(f.asOf.slice(0, 7))).reduce((s, c) => s + c.amount.amountMinor, 0);
+    m.receivedThisMonthMinor += f.payments.filter((p) => p.status === "recorded" && p.receivedOn.startsWith(f.asOf.slice(0, 7))).reduce((s, p) => s + p.amountMinor, 0);
     m.outstandingMinor += f.balance.arrearsMinor;
     m.creditMinor += f.balance.creditMinor;
     money.set(m.currency, m);

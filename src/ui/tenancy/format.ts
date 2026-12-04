@@ -10,7 +10,7 @@ export function displayTermValue(value: tenancy.ExtractedTermLike["value"] | und
 }
 
 export function describeRent(r: tenancy.RentTerms): string {
-  const due = typeof r.dueDay === "number" ? `due on day ${r.dueDay} of each month` : `due every ${r.dueDay}`;
+  const due = typeof r.dueDay === "number" ? `due on day ${r.dueDay} of each month` : `due every ${r.dueDay.charAt(0).toUpperCase()}${r.dueDay.slice(1)}`;
   return `${tenancy.formatMoney(r.amount)} ${r.frequency}, ${due}`;
 }
 

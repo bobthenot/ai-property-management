@@ -88,6 +88,8 @@ export interface TenancyFinance {
   conventions: string;
   /** Expected rent up to asOf plus the next two periods; empty for a draft. */
   charges: RentCharge[];
+  /** Every charge due on or before asOf + 70 days (for "this month" and upcoming views). */
+  scheduled: RentCharge[];
   balance: TenancyBalance | null;
   payments: PaymentRecord[];
   upcoming: RentCharge[];
@@ -102,7 +104,7 @@ export async function tenancyFinance(client: Client, workspaceId: string, tenanc
   const tenancy = await getTenancy(client, workspaceId, tenancyId);
   const today = asOf ?? localDate(tenancy.timezone);
   const payments = await listPayments(client, workspaceId, [tenancyId]);
-  if (!tenancy.record) return { tenancy, asOf: today, conventions: SCHEDULE_CONVENTIONS, charges: [], balance: null, payments, upcoming: [] };
+  if (!tenancy.record) return { tenancy, asOf: today, conventions: SCHEDULE_CONVENTIONS, charges: [], scheduled: [], balance: null, payments, upcoming: [] };
   const horizon = addDays(today, 70);
   const all = scheduleForTenancy(tenancy.record, horizon);
   const charges = all.filter((c) => c.dueOn <= today);
@@ -114,7 +116,7 @@ export async function tenancyFinance(client: Client, workspaceId: string, tenanc
     payments: payments.filter((p) => p.status === "recorded").map(toDomainPayment),
     asOf: today,
   });
-  return { tenancy, asOf: today, conventions: SCHEDULE_CONVENTIONS, charges, balance, payments, upcoming };
+  return { tenancy, asOf: today, conventions: SCHEDULE_CONVENTIONS, charges, scheduled: all, balance, payments, upcoming };
 }
 
 // ---------------------------------------------------------------- payment commands

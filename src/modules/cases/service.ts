@@ -135,8 +135,15 @@ export async function getCase(client: Client, workspaceId: string, caseId: strin
     caseContext(client, workspaceId, c.property_id),
   ]);
   for (const r of [reports, quotes, expenses]) if (r.error) fail(r.error);
-  const reporters: string[] = [];
-  const affected = deriveImpact(ctx.ctx, c.space_ids, reporters).map((a) => ({
+  // With rooms recorded, the domain derives impact from the location. With no
+  // location (or no room-level rights), a whole-property agreement is affected
+  // as a whole, and an agreement for a room is listed as "location to confirm".
+  const derived = deriveImpact(ctx.ctx, c.space_ids, []);
+  const byId = new Map(derived.map((a) => [a.tenancyId, a]));
+  for (const id of ctx.ctx.activeTenancyIds) {
+    if (!byId.has(id)) byId.set(id, { tenancyId: id, basis: ctx.scopes[id] === "part" ? "location_unknown" : "whole_premises" });
+  }
+  const affected = [...byId.values()].map((a) => ({
     ...a,
     basis: ctx.scopes[a.tenancyId] === "part" && a.basis === "whole_premises" ? ("location_unknown" as const) : a.basis,
     label: ctx.labels[a.tenancyId] ?? "",
