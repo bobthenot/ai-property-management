@@ -21,9 +21,9 @@ export type CaseCategory = (typeof CASE_CATEGORIES)[number];
 /** Same vocabulary as Liam's request urgency. */
 export type Urgency = "routine" | "urgent" | "emergency";
 
-/** Mirrors Liam's DISPATCH_STATUSES (maintenance-dispatch contract); read-only input here. */
-export const DISPATCH_STATUSES = ["awaiting_owner", "sent", "accepted", "scheduled", "declined", "timed_out", "failed", "owner_declined", "cancelled"] as const;
-export type DispatchStatus = (typeof DISPATCH_STATUSES)[number];
+/** Dispatch statuses come from the canonical maintenance-dispatch contract; read-only input here. */
+export { DISPATCH_STATUSES, type DispatchStatus } from "@/integrations/contracts/maintenance-dispatch";
+import type { DispatchStatus } from "@/integrations/contracts/maintenance-dispatch";
 
 export type RepairStatus = "reported" | "triaged" | "awaiting_quote" | "awaiting_approval" | "approved" | "scheduled" | "completed" | "closed" | "cancelled";
 

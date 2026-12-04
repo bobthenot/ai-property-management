@@ -105,7 +105,9 @@ test("founder A creates a co-living property with nested rooms and an asset", as
   // Validation error is shown, nothing is created.
   await pageA.getByRole("button", { name: "Add space" }).first().click();
   await pageA.getByRole("button", { name: "Add space" }).last().click();
-  await expect(pageA.getByText("Required")).toBeVisible();
+  // Wait for the server's answer (the form is "Saving…" until then), not just any "Required" text.
+  await expect(pageA.getByText("Please correct the highlighted fields.")).toBeVisible();
+  await expect(pageA.getByText("Required", { exact: true })).toBeVisible();
 
   const addSpace = async (name: string, kind: string, access: string, parent?: string) => {
     await pageA.getByLabel("Name").fill(name);

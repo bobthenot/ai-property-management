@@ -26,6 +26,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import pg from "pg";
 
@@ -74,7 +75,9 @@ if (!process.argv.includes("--runtime")) process.exit(0);
 
 const env = { ...process.env, DO_NOT_TRACK: "1", SUPABASE_TELEMETRY_DISABLED: "1" };
 const supabase = (args: string[]) => execFileSync("npx", ["supabase", ...args], { env, stdio: "ignore" });
-const projectId = /"project_id":\s*"([^"]+)"/.exec(readFileSync("supabase/config.jsonc", "utf8"))?.[1] ?? "property-os";
+// The CLI honours SUPABASE_WORKDIR (a separate, disposable stack); read the project id from the same config it uses.
+const configPath = join(process.env.SUPABASE_WORKDIR ?? ".", "supabase", "config.jsonc");
+const projectId = /"project_id":\s*"([^"]+)"/.exec(readFileSync(configPath, "utf8"))?.[1] ?? "property-os";
 
 async function probe(): Promise<{ status: number; version: unknown }> {
   const stack = readLocalStack();
@@ -175,7 +178,11 @@ async function main() {
   supabase(["db", "reset", "--version", stamp(releasePoint)]);
   const atRelease = await probe();
   if (atRelease.version !== release.schema_version) fail(`at ${releasePoint} the probe answered ${String(atRelease.version)}, expected ${release.schema_version}`);
-  execFileSync("psql", ["-q", "-v", "ON_ERROR_STOP=1", "-f", "tests/fixtures/db/m1-populated-workspace.sql", readLocalStack().dbUrl], { stdio: "ignore" });
+  // psql inside the stack's own database container (no host psql needed).
+  execFileSync("docker", ["exec", "-i", `supabase_db_${projectId}`, "psql", "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"], {
+    input: readFileSync("tests/fixtures/db/m1-populated-workspace.sql"),
+    stdio: ["pipe", "ignore", "inherit"],
+  });
   const before = await fixtureFingerprint();
   if (before.properties?.startsWith("0:")) fail("the M1 fixture loaded no property");
   console.info(`released: ${release.name} (${releasePoint}) reports ${release.schema_version}; fixture loaded: ${Object.entries(before).map(([k, v]) => `${k}=${v.split(":")[0]}`).join(", ")}`);

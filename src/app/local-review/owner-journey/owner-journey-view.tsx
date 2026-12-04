@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 
-import type { modelGateway } from "@/intelligence";
 import type { RentPayment } from "@/modules/money";
 import { tenancy } from "@/modules/records";
 import {
@@ -33,7 +32,7 @@ function StepCard({ n, current, children, title }: { n: number; current: number;
   );
 }
 
-export function OwnerJourney({ leaseText, extracted, provenance }: { leaseText: string; extracted: tenancy.ExtractedTermLike[]; provenance: modelGateway.Provenance }) {
+export function OwnerJourney({ leaseText, extracted }: { leaseText: string; extracted: tenancy.ExtractedTermLike[] }) {
   const [step, setStep] = useState(0);
   const [uploaded, setUploaded] = useState(false);
   const [terms, setTerms] = useState<tenancy.TenancyTerms | null>(null);
@@ -82,8 +81,7 @@ export function OwnerJourney({ leaseText, extracted, provenance }: { leaseText: 
               <pre className="pre-wrap">{leaseText}</pre>
             </details>
             <p>
-              <Badge tone="info">Proposal, not a record</Badge> {extracted.filter((t) => t.status === "found").length} terms found, {extracted.filter((t) => t.status !== "found").length} not stated or unclear. Gateway:{" "}
-              <code>{provenance.operation}</code> · prompt <code>{provenance.promptVersion}</code> · provider <code>{provenance.provider}</code> · evidence problems {provenance.evidenceProblems.length}.
+              <Badge tone="info">Proposal, not a record</Badge> {extracted.filter((t) => t.status === "found").length} terms found, {extracted.filter((t) => t.status !== "found").length} not stated or unclear. Source: recorded answer for the synthetic agreement (no model called).
             </p>
             {step === 0 && (
               <button type="button" className="btn btn-primary" onClick={() => next(1)}>

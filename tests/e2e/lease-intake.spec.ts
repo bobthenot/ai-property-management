@@ -32,13 +32,15 @@ test.beforeAll(async ({ browser }) => {
 
 test("an owner uploads a lease, the values are read with their source, and the owner confirms and corrects them", async () => {
   await page.getByRole("link", { name: /E2E lease .* \(synthetic\)/ }).first().click();
+  // The workspace opens on Overview; properties are one click away.
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Properties" }).click();
   await page.getByRole("button", { name: "Add a property" }).click();
   await page.getByLabel("Name").fill("E2E lease fixture (fictional)");
   await page.getByLabel("Jurisdiction").selectOption("ES-MD");
   await page.getByRole("button", { name: "Create property" }).click();
   await page.waitForURL(/\/properties\/[0-9a-f-]{36}$/);
 
-  await page.getByRole("link", { name: "Documents" }).click();
+  await page.getByRole("navigation", { name: "Property sections" }).getByRole("link", { name: "Documents" }).click();
   await expect(page.getByText("Real document intake is disabled")).toBeVisible();
   // The bytes go straight to Supabase Storage with a signed URL; the app only sees JSON.
   const appBodies: number[] = [];

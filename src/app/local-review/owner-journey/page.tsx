@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 
 import { localReviewEnabled } from "@/lib/local-review";
 import { tenancy } from "@/modules/records";
-import { extractSyntheticLease } from "@/preview/extract-synthetic-lease";
 import { Badge, Notice, PageHeader } from "@/ui/primitives";
 
 import { OwnerJourney } from "./owner-journey-view";
@@ -14,9 +13,8 @@ export const metadata: Metadata = { title: "Owner journey (local review)" };
  * Local review surface for the first acceptance scenario. Synthetic data,
  * real domain modules, nothing saved. Not available outside local and CI.
  */
-export default async function OwnerJourneyPage() {
+export default function OwnerJourneyPage() {
   if (!localReviewEnabled()) notFound();
-  const extraction = await extractSyntheticLease();
   return (
     <main id="main" className="page">
       <PageHeader
@@ -31,9 +29,9 @@ export default async function OwnerJourneyPage() {
       />
       <Notice tone="warning" title="Fixture-backed: this is not deployed functionality">
         Every step runs the real onboarding, tenancy, finance and maintenance code in your browser, but nothing is saved: the tenancy tables arrive with the consolidated schema. The lease
-        &ldquo;extraction&rdquo; runs the real gateway pipeline with a fake provider replaying a recorded answer; no model is called. Nothing is sent to anyone.
+        &ldquo;extraction&rdquo; is a recorded answer for the synthetic agreement; no model is called (the gateway pipeline itself is tested in the agent runtime). Nothing is sent to anyone.
       </Notice>
-      <OwnerJourney leaseText={tenancy.NSW_LEASE_TEXT} extracted={extraction.terms} provenance={extraction.provenance} />
+      <OwnerJourney leaseText={tenancy.NSW_LEASE_TEXT} extracted={tenancy.nswLeaseExtraction()} />
     </main>
   );
 }

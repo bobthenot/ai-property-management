@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { tenancy } from "@/modules/records";
-import { extractSyntheticLease } from "@/preview/extract-synthetic-lease";
+import { extractSyntheticLease } from "../../support/extract-synthetic-lease";
 import { runAcceptanceScenario } from "@/preview/owner-journey";
 
 /**
