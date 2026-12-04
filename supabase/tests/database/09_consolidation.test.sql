@@ -5,7 +5,7 @@ begin;
 select plan(14);
 
 -- Readiness reports the consolidated schema version.
-select is(public.platform_readiness() ->> 'schema_version', '2026-12-04.consolidated', 'readiness reports the consolidated schema');
+select isnt(public.platform_readiness() ->> 'schema_version', '2026-12-03.m1', 'readiness reports a post-consolidation schema (the exact version is checked by db:check-migrations)');
 
 -- 1. Synthetic-only boundary: founder_test is refused.
 select throws_ok(

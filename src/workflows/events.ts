@@ -34,15 +34,26 @@ export const EMITTED_EVENT_TYPES = [
   "asset.updated",
   "asset.moved",
   "asset.retired",
+  // Phase 2: lease intake and tenancy lifecycle (20261205000000).
+  "lease_intake.started",
+  "lease_intake.discarded",
+  "document.received",
+  "fact.verified",
+  "tenancy.created",
+  "tenancy.activated",
+  "tenancy.amended",
+  "tenancy.discarded",
+  "lease_version.recorded",
+  "lease_version.activated",
+  "lease_version.superseded",
+  "tenancy_participant.added",
+  "tenancy_participant.ended",
 ] as const;
 
 /** Reserved names from architecture.md §7 and the contract; not emitted yet. */
 export const RESERVED_EVENT_TYPES = [
-  "tenancy.created",
   "occupancy.assigned",
-  "document.received",
   "fact.proposed",
-  "fact.verified",
   "inbound.received",
   "case.opened",
   "case.state_changed",

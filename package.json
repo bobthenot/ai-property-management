@@ -13,7 +13,7 @@
     "lint": "eslint --max-warnings=0 .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --project unit",
-    "test:security": "vitest run --project security",
+    "test:security": "vitest run --project security --no-file-parallelism",
     "test:prototype": "node --test prototype/digital-property/test/*.test.mjs",
     "test:e2e": "playwright test --trace off",
     "db:start": "supabase start",

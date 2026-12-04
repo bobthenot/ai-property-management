@@ -148,6 +148,9 @@ async function fixtureFingerprint(): Promise<Record<string, string>> {
   return out;
 }
 
+/** The consolidated candidate (PR #19), the base the Phase 2 migrations upgrade. */
+const CONSOLIDATED_POINT = "20261204010000_consolidated_platform.sql";
+
 async function main() {
   const last = names.at(-1)!;
   const previous = names.at(-2)!;
@@ -204,6 +207,48 @@ async function main() {
   }
   if ((await storageSnapshot()) !== freshStorage) fail("upgraded storage buckets/policies differ from a fresh install");
   console.info(`upgrade: ${release.name} + ${names.length - names.indexOf(releasePoint) - 1} migrations -> probe reports ${expected}; fixture rows unchanged; schema and storage identical to fresh install`);
+
+  // 4. Upgrade from the consolidated candidate (PR #19), with lease-intake rows
+  //    as that schema recorded them: nothing may be activated, rewritten or lost.
+  if (names.includes(CONSOLIDATED_POINT) && names.at(-1) !== CONSOLIDATED_POINT) {
+    supabase(["db", "reset", "--version", stamp(CONSOLIDATED_POINT)]);
+    const atConsolidated = await probe();
+    if (atConsolidated.version !== versionAt(files, CONSOLIDATED_POINT)) fail(`at ${CONSOLIDATED_POINT} the probe answered ${String(atConsolidated.version)}`);
+    for (const fixture of ["tests/fixtures/db/m1-populated-workspace.sql", "tests/fixtures/db/consolidated-lease-intake.sql"]) {
+      execFileSync("docker", ["exec", "-i", `supabase_db_${projectId}`, "psql", "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"], {
+        input: readFileSync(fixture),
+        stdio: ["pipe", "ignore", "inherit"],
+      });
+    }
+    const leaseRows = async () =>
+      JSON.stringify(
+        await query(`select
+          (select json_agg(t order by t.id) from (select id, status, label, start_on, end_on, version from public.tenancies) t) as tenancies,
+          (select json_agg(l order by l.id) from (select id, tenancy_id, status, version_no, source_document_id, effective_from, version from public.lease_versions) l) as leases,
+          (select md5(string_agg(f::text, '|' order by f.id)) from public.fact_proposals f) as proposals,
+          (select md5(string_agg(v::text, '|' order by v.id)) from public.verified_facts v) as facts,
+          (select md5(string_agg(e::text, '|' order by e.id)) from public.evidence e) as evidence,
+          (select md5(string_agg(d::text, '|' order by d.id)) from public.documents d) as documents`),
+      );
+    const beforeLease = await leaseRows();
+    const m1Before = await fixtureFingerprint();
+    supabase(["migration", "up", "--local"]);
+    const up = await probe();
+    if (up.status !== 200 || up.version !== expected) fail(`after the consolidated upgrade the probe answered ${up.status} ${String(up.version)}`);
+    if ((await leaseRows()) !== beforeLease) fail("the upgrade from the consolidated schema changed existing tenancy, lease, fact, evidence or document rows");
+    const m1After = await fixtureFingerprint();
+    for (const [table, fp] of Object.entries(m1Before)) {
+      if (table.startsWith("private.")) continue;
+      if (m1After[table] !== fp) fail(`the consolidated upgrade changed fixture rows in ${table}`);
+    }
+    const [intakes] = await query<{ n: string; s: string | null }>("select count(*)::text as n, string_agg(distinct status, ',') as s from public.lease_intakes");
+    if (intakes?.n !== "1" || intakes.s !== "awaiting_review") fail(`expected one backfilled intake awaiting review, found ${intakes?.n} (${intakes?.s})`);
+    const [active] = await query<{ n: string }>("select count(*)::text as n from public.tenancies where status = 'active'");
+    if (active?.n !== "0") fail("the upgrade activated a tenancy");
+    if (schemaSnapshot() !== freshSchema) fail("the schema upgraded from the consolidated candidate differs from a fresh install");
+    if ((await storageSnapshot()) !== freshStorage) fail("storage after the consolidated upgrade differs from a fresh install");
+    console.info(`consolidated: ${CONSOLIDATED_POINT} + populated lease intake -> ${expected}; existing rows unchanged, nothing activated, 1 intake backfilled; schema identical to fresh install`);
+  }
 }
 
 main().catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)));

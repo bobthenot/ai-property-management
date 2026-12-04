@@ -24,6 +24,7 @@ import {
 } from "../../src/intelligence/supabase-stores";
 import { TestLineResponder } from "../../src/intelligence/test-line-responder";
 import { admin, anonClient, createTestUser, createWorkspace, grant, runId, signIn, stack, type UserClient } from "../support/local";
+import { activate, enterTerms } from "../support/tenancy";
 
 /**
  * The agent records and agent commands (migrations 20261203220000 and
@@ -250,10 +251,17 @@ describe("leases", () => {
     const doc = (reserved.data as { document: { id: string; object_key: string } }).document;
     expect((await editor.storage.from(LEASE_BUCKET).upload(doc.object_key, bytes, { contentType: "text/plain" })).error).toBeNull();
     expect((await editor.rpc("finalize_lease_document", { p_document_id: doc.id, p_tenancy_label: "Synthetic tenancy" })).error).toBeNull();
-    const pending = await currentLeaseVersion(db, propertyId);
-    expect(pending?.document.ingestion_state).toBe("verifying");
-    await expect(loadLeaseFromStorage(db, pending!)).rejects.toThrow(/not ready/);
+    // A draft (unverified, not activated) lease is invisible to agents.
+    expect(await currentLeaseVersion(db, propertyId)).toBeUndefined();
     await call(db, "agent_verify_document", { p_document_id: doc.id, p_ok: true });
+    // Phase 2: an uploaded lease is a draft with no operational effect until an owner activates it.
+    expect(await currentLeaseVersion(db, propertyId)).toBeUndefined();
+    const { data: proposed } = await editor.from("lease_versions").select("id").eq("source_document_id", doc.id).single();
+    await enterTerms(editor, proposed!.id, {
+      tenantNames: ["Agent Test Tenant"], premises: "1 Synthetic Way", termType: "periodic", start: "2026-01-01",
+      rentMinor: 100000, currency: "USD", frequency: "monthly", dueDay: "1",
+    });
+    expect((await activate(editor, proposed!.id)).error).toBeNull();
     const lease = (await currentLeaseVersion(db, propertyId))!;
     expect(lease.source_document_id).toBe(doc.id);
     expect((await loadLeaseFromStorage(db, lease)).data).toContain("Clause 7");
