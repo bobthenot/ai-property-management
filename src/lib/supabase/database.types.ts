@@ -83,6 +83,70 @@ isOneToOne: false
       referencedColumns: ["workspace_id","property_id","id"]
     }
                   ]
+                },"case_quotes": {
+                  Row: {
+                    "amount_minor": number,"case_id": string,"contractor_party_id": string,"created_at": string,"created_by": string | null,"currency": string,"decided_at": string | null,"decided_by": string | null,"decision_note": string | null,"document_id": string | null,"expense_id": string | null,"id": string,"property_id": string,"received_on": string,"scope": string,"status": string,"updated_at": string,"updated_by": string | null,"valid_until": string | null,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_minor": number,"case_id": string,"contractor_party_id": string,"created_at"?: string,"created_by"?: string | null,"currency": string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"document_id"?: string | null,"expense_id"?: string | null,"id"?: string,"property_id": string,"received_on": string,"scope": string,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"valid_until"?: string | null,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "amount_minor"?: number,"case_id"?: string,"contractor_party_id"?: string,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"document_id"?: string | null,"expense_id"?: string | null,"id"?: string,"property_id"?: string,"received_on"?: string,"scope"?: string,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"valid_until"?: string | null,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "case_quotes_case_fkey"
+      columns: ["workspace_id","property_id","case_id"]
+isOneToOne: false
+      referencedRelation: "maintenance_cases"
+      referencedColumns: ["workspace_id","property_id","id"]
+    },{
+      foreignKeyName: "case_quotes_document_fkey"
+      columns: ["workspace_id","property_id","document_id"]
+isOneToOne: false
+      referencedRelation: "documents"
+      referencedColumns: ["workspace_id","property_id","id"]
+    },{
+      foreignKeyName: "case_quotes_expense_fkey"
+      columns: ["workspace_id","property_id","expense_id"]
+isOneToOne: false
+      referencedRelation: "expenses"
+      referencedColumns: ["workspace_id","property_id","id"]
+    },{
+      foreignKeyName: "case_quotes_party_fkey"
+      columns: ["workspace_id","contractor_party_id"]
+isOneToOne: false
+      referencedRelation: "parties"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"case_reports": {
+                  Row: {
+                    "case_id": string,"created_at": string,"created_by": string | null,"id": string,"maintenance_request_id": string | null,"property_id": string,"received_at": string,"summary": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "case_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"maintenance_request_id"?: string | null,"property_id": string,"received_at": string,"summary": string,"workspace_id": string
+                  }
+                  Update: {
+                    "case_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"maintenance_request_id"?: string | null,"property_id"?: string,"received_at"?: string,"summary"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "case_reports_case_fkey"
+      columns: ["workspace_id","property_id","case_id"]
+isOneToOne: false
+      referencedRelation: "maintenance_cases"
+      referencedColumns: ["workspace_id","property_id","id"]
+    },{
+      foreignKeyName: "case_reports_request_fkey"
+      columns: ["workspace_id","property_id","maintenance_request_id"]
+isOneToOne: false
+      referencedRelation: "maintenance_requests"
+      referencedColumns: ["workspace_id","property_id","id"]
+    }
+                  ]
                 },"channel_contacts": {
                   Row: {
                     "address": string,"channel": string,"created_at": string,"created_by": string | null,"id": string,"label": string | null,"party_id": string | null,"property_id": string,"role": string,"status": string,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
@@ -575,6 +639,26 @@ isOneToOne: false
       referencedColumns: ["workspace_id","id"]
     }
                   ]
+                },"maintenance_cases": {
+                  Row: {
+                    "category": string,"completed_on": string | null,"created_at": string,"created_by": string | null,"id": string,"location_certainty": string,"property_id": string,"repair_status": string,"responsibility_note": string | null,"responsibility_party": string | null,"responsibility_status": string,"space_ids": (string)[],"title": string,"updated_at": string,"updated_by": string | null,"urgency": string,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category": string,"completed_on"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"location_certainty": string,"property_id": string,"repair_status"?: string,"responsibility_note"?: string | null,"responsibility_party"?: string | null,"responsibility_status"?: string,"space_ids"?: (string)[],"title": string,"updated_at"?: string,"updated_by"?: string | null,"urgency": string,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "category"?: string,"completed_on"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"location_certainty"?: string,"property_id"?: string,"repair_status"?: string,"responsibility_note"?: string | null,"responsibility_party"?: string | null,"responsibility_status"?: string,"space_ids"?: (string)[],"title"?: string,"updated_at"?: string,"updated_by"?: string | null,"urgency"?: string,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "maintenance_cases_property_fkey"
+      columns: ["workspace_id","property_id"]
+isOneToOne: false
+      referencedRelation: "properties"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
                 },"maintenance_contact_methods": {
                   Row: {
                     "address": string,"availability": string,"contact_id": string,"created_at": string,"created_by": string | null,"id": string,"label": string | null,"method": string,"rank": number,"status": string,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
@@ -785,6 +869,26 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "conversations"
       referencedColumns: ["workspace_id","property_id","id"]
+    }
+                  ]
+                },"outbound_actions": {
+                  Row: {
+                    "created_at": string,"decided_at": string | null,"decided_by": string | null,"decision_note": string | null,"delivery_evidence": Json | null,"execution_key": string,"execution_started_at": string | null,"expires_at": string,"failure_code": string | null,"id": string,"kind": string,"outcome_at": string | null,"payload": NonNullable<Json>,"payload_sha256": string,"property_id": string,"proposed_at": string,"proposed_by": string | null,"proposed_by_kind": string,"provider": string | null,"provider_ref": string | null,"status": string,"subject_id": string,"subject_kind": string,"summary": string,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"delivery_evidence"?: Json | null,"execution_key"?: string,"execution_started_at"?: string | null,"expires_at": string,"failure_code"?: string | null,"id"?: string,"kind": string,"outcome_at"?: string | null,"payload": NonNullable<Json>,"payload_sha256": string,"property_id": string,"proposed_at"?: string,"proposed_by"?: string | null,"proposed_by_kind": string,"provider"?: string | null,"provider_ref"?: string | null,"status"?: string,"subject_id": string,"subject_kind": string,"summary": string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"delivery_evidence"?: Json | null,"execution_key"?: string,"execution_started_at"?: string | null,"expires_at"?: string,"failure_code"?: string | null,"id"?: string,"kind"?: string,"outcome_at"?: string | null,"payload"?: NonNullable<Json>,"payload_sha256"?: string,"property_id"?: string,"proposed_at"?: string,"proposed_by"?: string | null,"proposed_by_kind"?: string,"provider"?: string | null,"provider_ref"?: string | null,"status"?: string,"subject_id"?: string,"subject_kind"?: string,"summary"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "outbound_actions_property_fkey"
+      columns: ["workspace_id","property_id"]
+isOneToOne: false
+      referencedRelation: "properties"
+      referencedColumns: ["workspace_id","id"]
     }
                   ]
                 },"parties": {
@@ -1335,6 +1439,12 @@ isOneToOne: false
 "agent_append_legal_event":
 { Args: { "p_event": Json,"p_property_id": string }; Returns: string
                            },
+"agent_approved_outbound_actions":
+{ Args: { "p_property_id": string }; Returns: Json
+                           },
+"agent_begin_outbound_action":
+{ Args: { "p_action_id": string,"p_payload_sha256": string,"p_provider": string }; Returns: Json
+                           },
 "agent_claim_extraction":
 { Args: { "p_worker": string }; Returns: Json
                            },
@@ -1411,6 +1521,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"agent_finish_outbound_action":
+{ Args: { "p_action_id": string,"p_evidence"?: Json,"p_failure_code"?: string,"p_outcome": string,"p_provider_ref"?: string }; Returns: Json
+                           },
 "agent_flag_for_review":
 { Args: { "p_address": string,"p_endpoint_id": string,"p_provider_message_id"?: string,"p_reason": string }; Returns: string
                            },
@@ -1449,6 +1562,9 @@ isOneToOne: false
                            },
 "agent_property_context":
 { Args: { "p_property_id": string }; Returns: Json
+                           },
+"agent_propose_outbound_action":
+{ Args: { "p_expires_at"?: string,"p_kind": string,"p_payload": Json,"p_property_id": string,"p_subject_id": string,"p_subject_kind": string,"p_summary": string }; Returns: Json
                            },
 "agent_purge_raw_payloads":
 { Args: { "p_older_than_days"?: number }; Returns: number
@@ -1714,6 +1830,46 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"decide_case_quote":
+{ Args: { "p_correlation_id"?: string,"p_decision": string,"p_expected_version": number,"p_note"?: string,"p_quote_id": string }; Returns: Json
+                           },
+"decide_outbound_action":
+{ Args: { "p_action_id": string,"p_correlation_id"?: string,"p_decision": string,"p_expected_version": number,"p_note"?: string,"p_payload_sha256"?: string }; Returns: {
+              "created_at": string,
+"decided_at": string | null,
+"decided_by": string | null,
+"decision_note": string | null,
+"delivery_evidence": Json | null,
+"execution_key": string,
+"execution_started_at": string | null,
+"expires_at": string,
+"failure_code": string | null,
+"id": string,
+"kind": string,
+"outcome_at": string | null,
+"payload": NonNullable<Json>,
+"payload_sha256": string,
+"property_id": string,
+"proposed_at": string,
+"proposed_by": string | null,
+"proposed_by_kind": string,
+"provider": string | null,
+"provider_ref": string | null,
+"status": string,
+"subject_id": string,
+"subject_kind": string,
+"summary": string,
+"updated_at": string,
+"updated_by": string | null,
+"version": number,
+"workspace_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "outbound_actions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "discard_lease_intake":
 { Args: { "p_correlation_id"?: string,"p_expected_version": number,"p_intake_id": string }; Returns: {
               "amends_tenancy_id": string | null,
@@ -1797,9 +1953,67 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"link_request_to_case":
+{ Args: { "p_case_id": string,"p_correlation_id"?: string,"p_maintenance_request_id": string }; Returns: {
+              "case_id": string,
+"created_at": string,
+"created_by": string | null,
+"id": string,
+"maintenance_request_id": string | null,
+"property_id": string,
+"received_at": string,
+"summary": string,
+"workspace_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "case_reports"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"open_maintenance_case":
+{ Args: { "p_category"?: string,"p_correlation_id"?: string,"p_maintenance_request_id"?: string,"p_property_id": string,"p_space_ids"?: (string)[],"p_summary"?: string,"p_title"?: string,"p_urgency"?: string }; Returns: Json
+                           },
 "platform_readiness":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"propose_contractor_contact":
+{ Args: { "p_case_id": string,"p_contact_id": string,"p_correlation_id"?: string,"p_message": string,"p_method": string }; Returns: {
+              "created_at": string,
+"decided_at": string | null,
+"decided_by": string | null,
+"decision_note": string | null,
+"delivery_evidence": Json | null,
+"execution_key": string,
+"execution_started_at": string | null,
+"expires_at": string,
+"failure_code": string | null,
+"id": string,
+"kind": string,
+"outcome_at": string | null,
+"payload": NonNullable<Json>,
+"payload_sha256": string,
+"property_id": string,
+"proposed_at": string,
+"proposed_by": string | null,
+"proposed_by_kind": string,
+"provider": string | null,
+"provider_ref": string | null,
+"status": string,
+"subject_id": string,
+"subject_kind": string,
+"summary": string,
+"updated_at": string,
+"updated_by": string | null,
+"version": number,
+"workspace_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "outbound_actions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "record_authority_version":
 { Args: { "p_correlation_id"?: string,"p_effective_from"?: string,"p_expected_current_version_no": number,"p_mode": string,"p_note"?: string,"p_property_id": string }; Returns: {
               "created_at": string,
@@ -1845,6 +2059,36 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "tenancy_bonds"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"record_case_quote":
+{ Args: { "p_amount_minor": number,"p_case_id": string,"p_contractor_party_id": string,"p_correlation_id"?: string,"p_document_id"?: string,"p_received_on": string,"p_scope": string,"p_valid_until"?: string }; Returns: {
+              "amount_minor": number,
+"case_id": string,
+"contractor_party_id": string,
+"created_at": string,
+"created_by": string | null,
+"currency": string,
+"decided_at": string | null,
+"decided_by": string | null,
+"decision_note": string | null,
+"document_id": string | null,
+"expense_id": string | null,
+"id": string,
+"property_id": string,
+"received_on": string,
+"scope": string,
+"status": string,
+"updated_at": string,
+"updated_by": string | null,
+"valid_until": string | null,
+"version": number,
+"workspace_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "case_quotes"
         isOneToOne: true
         isSetofReturn: false
       } },
@@ -2003,6 +2247,33 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"set_case_responsibility":
+{ Args: { "p_case_id": string,"p_correlation_id"?: string,"p_expected_version": number,"p_note"?: string,"p_party"?: string,"p_status": string }; Returns: {
+              "category": string,
+"completed_on": string | null,
+"created_at": string,
+"created_by": string | null,
+"id": string,
+"location_certainty": string,
+"property_id": string,
+"repair_status": string,
+"responsibility_note": string | null,
+"responsibility_party": string | null,
+"responsibility_status": string,
+"space_ids": (string)[],
+"title": string,
+"updated_at": string,
+"updated_by": string | null,
+"urgency": string,
+"version": number,
+"workspace_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "maintenance_cases"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "start_lease_intake":
 { Args: { "p_amends_tenancy_id"?: string,"p_correlation_id"?: string,"p_currency"?: string,"p_idempotency_key"?: string,"p_jurisdiction_code"?: string,"p_label"?: string,"p_property_id"?: string,"p_timezone"?: string,"p_workspace_id": string }; Returns: {
               "amends_tenancy_id": string | null,
@@ -2079,6 +2350,33 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "expenses"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"update_maintenance_case":
+{ Args: { "p_case_id": string,"p_completed_on"?: string,"p_correlation_id"?: string,"p_expected_version": number,"p_repair_status"?: string,"p_space_ids"?: (string)[],"p_title"?: string,"p_urgency"?: string }; Returns: {
+              "category": string,
+"completed_on": string | null,
+"created_at": string,
+"created_by": string | null,
+"id": string,
+"location_certainty": string,
+"property_id": string,
+"repair_status": string,
+"responsibility_note": string | null,
+"responsibility_party": string | null,
+"responsibility_status": string,
+"space_ids": (string)[],
+"title": string,
+"updated_at": string,
+"updated_by": string | null,
+"urgency": string,
+"version": number,
+"workspace_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "maintenance_cases"
         isOneToOne: true
         isSetofReturn: false
       } },

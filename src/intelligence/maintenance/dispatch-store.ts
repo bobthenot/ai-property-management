@@ -22,7 +22,8 @@ export interface OpenDispatchInput {
   contactName: string;
   method: "sms" | "email";
   address: string;
-  status: "sent" | "failed";
+  /** Phase 2: an attempt opens awaiting the owner; "sent" comes only from an approved action. */
+  status: "awaiting_owner" | "failed";
   replyCode: string;
   tokenHash: string;
   deadlineAt: string | null;
@@ -142,7 +143,7 @@ export class InMemoryDispatchStore implements DispatchStore {
       replyCode: input.replyCode,
       tokenHash: input.tokenHash,
       deadlineAt: input.deadlineAt,
-      sentAt: input.status === "sent" ? t : null,
+      sentAt: null,
       respondedAt: null,
       visitStart: null,
       visitEnd: null,
@@ -153,7 +154,7 @@ export class InMemoryDispatchStore implements DispatchStore {
     };
     this.rows.push(row);
     this.events.push({ dispatchId: row.dispatchId, kind: "created", detail: {} });
-    this.events.push({ dispatchId: row.dispatchId, kind: input.status === "sent" ? "sent" : "send_failed", detail: input.detail ?? {} });
+    this.events.push({ dispatchId: row.dispatchId, kind: input.status === "failed" ? "send_failed" : "approval_requested", detail: input.detail ?? {} });
     return this.view(row);
   }
 

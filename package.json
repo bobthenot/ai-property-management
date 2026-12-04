@@ -38,7 +38,8 @@
     "contacts:maintenance": "tsx --env-file-if-exists=.env.sms scripts/maintenance-contacts.ts",
     "db:check-migrations": "tsx scripts/check-migrations.ts",
     "db:check-upgrade": "tsx scripts/check-migrations.ts --runtime",
-    "property:dry-run": "tsx scripts/property-dry-run.ts"
+    "property:dry-run": "tsx scripts/property-dry-run.ts",
+    "actions:execute": "tsx scripts/execute-approved-actions.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",

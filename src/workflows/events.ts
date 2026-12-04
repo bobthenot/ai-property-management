@@ -58,6 +58,17 @@ export const EMITTED_EVENT_TYPES = [
   "payment_import.recorded",
   "expense.recorded",
   "expense.updated",
+  // Operations and approvals (20261205020000).
+  "action.proposed",
+  "action.executing",
+  "action.expired",
+  "action.delivery_updated",
+  "approval.recorded",
+  "case.opened",
+  "case.report_linked",
+  "case.state_changed",
+  "case.responsibility_recorded",
+  "case.quote_recorded",
 ] as const;
 
 /** Reserved names from architecture.md §7 and the contract; not emitted yet. */
@@ -65,12 +76,7 @@ export const RESERVED_EVENT_TYPES = [
   "occupancy.assigned",
   "fact.proposed",
   "inbound.received",
-  "case.opened",
-  "case.state_changed",
   "maintenance.proposed",
-  "action.proposed",
-  "approval.recorded",
-  "action.delivery_updated",
   "policy.changed",
   "authority.changed",
 ] as const;

@@ -19,12 +19,28 @@ select public.agent_save_maintenance_request(tests.id('prop_a1'), '+15555550201'
   'requestId', tests.id('req_open'), 'status', 'collecting', 'version', 0, 'category', 'other', 'urgency', 'routine',
   'summary', '', 'language', 'en', 'openedAt', '2026-12-07T08:00:00Z', 'updatedAt', '2026-12-07T08:00:00Z'));
 
+-- Phase 2 (20261205020000): an attempt opens awaiting the owner and is sent
+-- only through an approved outbound action. This helper walks that path:
+-- open -> propose the action -> an owner's approval (written directly here;
+-- the member command is tested in 10_outbound_actions) -> the executor
+-- begins it -> the attempt is sent.
 create function tests.open(p_request text, p_code text, p_extra jsonb default '{}') returns jsonb
-language sql set search_path = '' as $$
-  select public.agent_open_dispatch(tests.id('prop_a1'), tests.id(p_request), jsonb_build_object(
+language plpgsql set search_path = '' as $$
+declare
+  v_d jsonb;
+  v_a jsonb;
+begin
+  v_d := public.agent_open_dispatch(tests.id('prop_a1'), tests.id(p_request), jsonb_build_object(
     'attemptNo', 1, 'contactName', 'Fixture Plumbing', 'method', 'sms', 'address', '+15555550101',
-    'status', 'sent', 'replyCode', p_code, 'tokenHash', encode(extensions.digest(p_code, 'sha256'), 'hex'),
-    'deadlineAt', now() + interval '1 day') || p_extra)
+    'status', 'awaiting_owner', 'replyCode', p_code, 'tokenHash', encode(extensions.digest(p_code, 'sha256'), 'hex'),
+    'deadlineAt', now() + interval '1 day') || p_extra);
+  v_a := public.agent_propose_outbound_action(tests.id('prop_a1'), 'contractor_dispatch', 'maintenance_dispatch',
+    (v_d ->> 'dispatchId')::uuid, jsonb_build_object('dispatchId', v_d ->> 'dispatchId', 'text', 'Fixture job'), 'Fixture job');
+  update public.outbound_actions set status = 'approved', decided_by = tests.id('user:founder_a'), decided_at = now()
+   where id = (v_a ->> 'id')::uuid;
+  perform public.agent_begin_outbound_action((v_a ->> 'id')::uuid, v_a ->> 'payload_sha256', 'fake');
+  return public.agent_update_dispatch((v_d ->> 'dispatchId')::uuid, (v_d ->> 'version')::integer, 'sent', 'sent');
+end;
 $$;
 
 ------------------------------------------------------------------------------
@@ -82,7 +98,7 @@ select throws_ok(
   $$ select tests.open('req', 'B2C3') $$, 'PT409', 'dispatch_open', 'only one open attempt per request');
 select is(
   (select array_agg(kind order by created_at, kind) from public.maintenance_dispatch_events where dispatch_id = tests.id('d1')),
-  array['created', 'sent'], 'opening records created and sent');
+  array['approval_requested', 'created', 'sent'], 'opening records created, approval requested, then sent');
 select is(
   public.agent_find_dispatch(tests.id('prop_a1'), '{"replyCode":"k4x9"}') ->> 'dispatchId', tests.id('d1')::text,
   'a reply code finds the attempt, any case');
@@ -102,41 +118,41 @@ select is(
 -- Answers and the visit
 ------------------------------------------------------------------------------
 select throws_ok(
-  format($$ select public.agent_update_dispatch(%L, 1, 'scheduled', 'scheduled', '{}', null,
+  format($$ select public.agent_update_dispatch(%L, 2, 'scheduled', 'scheduled', '{}', null,
     jsonb_build_object('start', now() + interval '2 days', 'end', now() + interval '2 days 2 hours', 'noticeHours', 24)) $$, tests.id('d1')),
   'PT409', 'invalid_transition', 'a visit can''t be booked before the job is accepted');
 select is(
-  public.agent_update_dispatch(tests.id('d1'), 1, 'accepted', 'accepted', '{}', now() + interval '1 day') ->> 'status',
+  public.agent_update_dispatch(tests.id('d1'), 2, 'accepted', 'accepted', '{}', now() + interval '1 day') ->> 'status',
   'accepted', 'YES moves it to accepted');
 select throws_ok(
-  format($$ select public.agent_update_dispatch(%L, 1, 'accepted', 'time_requested') $$, tests.id('d1')),
+  format($$ select public.agent_update_dispatch(%L, 2, 'accepted', 'time_requested') $$, tests.id('d1')),
   'PT409', 'version_conflict', 'a stale version is a conflict');
 select isnt(
-  public.agent_update_dispatch(tests.id('d1'), 2, 'accepted', 'time_requested', '{"noticeHours":24}', now() + interval '1 day') ->> 'deadlineAt',
+  public.agent_update_dispatch(tests.id('d1'), 3, 'accepted', 'time_requested', '{"noticeHours":24}', now() + interval '1 day') ->> 'deadlineAt',
   null, 'an event-only update can keep the deadline');
 select is(
   jsonb_array_length(public.agent_maintenance_dispatches(tests.id('prop_a1'))), 1, 'an accepted attempt waiting for a time is still in play');
 select throws_ok(
-  format($$ select public.agent_update_dispatch(%L, 3, 'accepted', 'time_proposed', '{}', null,
+  format($$ select public.agent_update_dispatch(%L, 4, 'accepted', 'time_proposed', '{}', null,
     jsonb_build_object('start', now(), 'end', now() + interval '1 hour', 'noticeHours', 24)) $$, tests.id('d1')),
   'PT422', 'invalid_field', 'a visit only goes with scheduled');
 select throws_ok(
-  format($$ select public.agent_update_dispatch(%L, 3, 'scheduled', 'scheduled', '{}', null,
+  format($$ select public.agent_update_dispatch(%L, 4, 'scheduled', 'scheduled', '{}', null,
     jsonb_build_object('start', now() + interval '2 days', 'end', now() + interval '1 day', 'noticeHours', 24)) $$, tests.id('d1')),
   'PT422', 'invalid_field', 'the visit must end after it starts');
 select is(
-  public.agent_update_dispatch(tests.id('d1'), 3, 'scheduled', 'scheduled', '{"noticeHours":24,"noticeSource":"lease"}', null,
+  public.agent_update_dispatch(tests.id('d1'), 4, 'scheduled', 'scheduled', '{"noticeHours":24,"noticeSource":"lease"}', null,
     jsonb_build_object('start', '2026-12-09T08:00:00Z', 'end', '2026-12-09T10:00:00Z', 'noticeHours', 24)) ->> 'noticeHours',
   '24', 'a time is booked with the notice it gave');
 select is(
   (select visit_start from public.maintenance_dispatches where id = tests.id('d1')), '2026-12-09T08:00:00Z'::timestamptz,
   'the visit start is stored');
 select is(
-  public.agent_update_dispatch(tests.id('d1'), 4, null, 'tenant_notified', '{"sent":true}') ->> 'status',
+  public.agent_update_dispatch(tests.id('d1'), 5, null, 'tenant_notified', '{"sent":true}') ->> 'status',
   'scheduled', 'the tenant notice is recorded without moving the status');
 select is(
   (select count(*)::int from private.domain_events where aggregate_id = tests.id('d1') and event_type like 'maintenance_dispatch.%'),
-  6, 'each step is a domain event');
+  7, 'each step is a domain event (now including the approval request)');
 select is(
   (select count(*)::int from public.audit_events where entity_id = tests.id('d1') and safe_metadata::text like '%5555550101%'),
   0, 'the contact''s number never goes in the audit log');
