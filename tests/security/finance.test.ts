@@ -190,3 +190,16 @@ describe("expenses and summaries", () => {
     expect((await owner.rpc("update_expense", { p_expense_id: e.data!.id, p_expected_version: v.data!.version, p_status: "recorded" })).error?.message).toBe("expense_void");
   });
 });
+
+describe("review fixes", () => {
+  it("a skipped look-alike row still marks its bank transaction id", async () => {
+    const day = "2026-12-02";
+    await recordPayment(owner, tenancyId, { receivedOn: day, amountMinor: 1234, reference: "LOOKALIKE" }, meta());
+    const rows = [
+      { row: 1, receivedOn: day, amountMinor: 1234, reference: "LOOKALIKE", transactionId: `TX-L-${runId}`, similarity: "existing" as const },
+      { row: 2, receivedOn: "2026-12-03", amountMinor: 999, reference: "OTHER", transactionId: `TX-L-${runId}`, similarity: "none" as const },
+    ];
+    const done = await importPayments(owner, tenancyId, { fileName: "lookalike.csv", fileSha256: "a".repeat(63) + "b", rowCount: 2, rows, decisions: [{ row: 1, resolution: "skip" }] }, meta());
+    expect(done).toMatchObject({ recorded: 0, skipped: 2 });
+  });
+});

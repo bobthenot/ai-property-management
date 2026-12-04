@@ -103,8 +103,11 @@ export function parseLedgerDate(s: string): string | null {
 /** "$1,234.50", "1234.5", "(20.00)" → integer minor units (negative for debits). */
 export function parseAmountMinor(s: string): number | null {
   const v = s.trim().replace(/[$€£\s]/g, "").replace(/,/g, "");
-  const negative = /^\(.*\)$/.test(v) || v.startsWith("-");
-  const digits = v.replace(/[()-]/g, "");
+  // Only a leading minus or surrounding parentheses mean negative; a hyphen
+  // anywhere else (a date, "1-2.50") is not an amount.
+  const paren = /^\((.*)\)$/.exec(v);
+  const negative = Boolean(paren) || v.startsWith("-");
+  const digits = paren ? paren[1]! : v.startsWith("-") ? v.slice(1) : v;
   if (!/^\d+(\.\d{1,2})?$/.test(digits)) return null;
   const [whole, frac = ""] = digits.split(".");
   const minor = Number(whole) * 100 + Number(frac.padEnd(2, "0"));
@@ -133,7 +136,10 @@ export function importLedgerCsv(input: {
   const cols = (header ?? []).map((h) => h.trim().toLowerCase());
   const find = (...names: string[]) => cols.findIndex((c) => names.some((n) => c === n || c.includes(n)));
   const dateCol = find("date");
-  const amountCol = find("credit", "amount", "paid");
+  // Amount: an exact header first, then one containing a money word but never a date column.
+  const exact = (...names: string[]) => cols.findIndex((c) => names.includes(c));
+  const amountCol = [exact("credit", "amount", "paid", "paid in", "deposit", "credit amount"),
+    cols.findIndex((c, i) => i !== dateCol && !c.includes("date") && ["credit", "amount", "paid"].some((n) => c.includes(n)))].find((i) => i >= 0) ?? -1;
   const refCol = find("reference", "description", "details", "memo");
   const txnCol = cols.findIndex((c) => /^(transaction|txn|bank)[ _]?(id|ref|reference|number)$|^id$/.test(c));
   if (dateCol < 0 || amountCol < 0) {

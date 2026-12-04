@@ -70,7 +70,8 @@ beforeAll(async () => {
 
   const [m, o, e] = await Promise.all([createTestUser("agent-member"), createTestUser("agent-outsider"), createTestUser("agent-editor")]);
   await grant(workspaceId, m, "viewer", "Member (test)");
-  await grant(workspaceId, e, "editor", "Editor (test)");
+  // Admin: Phase 2 activation is an owner or admin decision (the same member uploads, reviews and activates here).
+  await grant(workspaceId, e, "admin", "Editor (test)");
   editor = await signIn(e);
   const other = await createWorkspace("Agent other");
   await grant(other.id, o, "owner", "Outsider (test)");

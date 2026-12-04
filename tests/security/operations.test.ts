@@ -141,7 +141,13 @@ describe("contractor dispatch cannot be sent without a recorded owner approval",
       payload: { dispatchId: d3.dispatchId, text: "y" }, summary: "Send", expiresAt: new Date(Date.now() + 1500).toISOString() });
     await new Promise((r) => setTimeout(r, 2000));
     const late = await owner.rpc("decide_outbound_action", { p_action_id: a3.id, p_expected_version: 1, p_decision: "approve", p_payload_sha256: a3.payload_sha256 });
-    expect(late.error?.message).toBe("action_expired");
+    // The expiry is recorded (not rolled back), and the attempt is cancelled so the request can move on.
+    expect(late.error).toBeNull();
+    expect(late.data).toMatchObject({ status: "expired" });
+    const { data: persisted } = await owner.from("outbound_actions").select("status").eq("id", a3.id).single();
+    expect(persisted?.status).toBe("expired");
+    const { data: d3row } = await owner.from("maintenance_dispatches").select("status").eq("id", d3.dispatchId).single();
+    expect(d3row?.status).toBe("cancelled");
   });
 
   it("a lost provider answer is recorded as unknown and never sent again", async () => {
@@ -152,9 +158,29 @@ describe("contractor dispatch cannot be sent without a recorded owner approval",
       payload: { dispatchId: d4.dispatchId, text: "z" }, summary: "Send" });
     await owner.rpc("decide_outbound_action", { p_action_id: a4.id, p_expected_version: 1, p_decision: "approve", p_payload_sha256: a4.payload_sha256 });
     const ex = await approvals.begin(a4, "fake");
-    expect((await approvals.finish(ex, "unknown", { failureCode: "provider_no_answer" })).status).toBe("unknown");
+    const unknown = await approvals.finish(ex, "unknown", { failureCode: "provider_no_answer" });
+    expect(unknown.status).toBe("unknown");
     expect((await approvals.approved()).map((a) => a.id)).not.toContain(a4.id);
-    expect((await approvals.finish(ex, "confirmed", { providerRef: "reconciled" })).status).toBe("confirmed");
+    // The owner settles it: confirmed sent moves the attempt to sent in the same transaction.
+    const { data: row } = await owner.from("outbound_actions").select("version").eq("id", a4.id).single();
+    expect((await editor.rpc("decide_outbound_action", { p_action_id: a4.id, p_expected_version: row!.version, p_decision: "confirm_sent" })).error).toBeTruthy();
+    const settled = await owner.rpc("decide_outbound_action", { p_action_id: a4.id, p_expected_version: row!.version, p_decision: "confirm_sent", p_note: "The plumber confirmed by phone" });
+    expect(settled.data).toMatchObject({ status: "confirmed" });
+    const { data: d4row } = await owner.from("maintenance_dispatches").select("status").eq("id", d4.dispatchId).single();
+    expect(d4row?.status).toBe("sent");
+  });
+
+  it("an approved action whose attempt closes before execution is never sent", async () => {
+    const r5 = await logRequest("Light switch sparking");
+    const d5 = await openDispatch(r5);
+    const approvals = new SupabaseOutboundApprovals(admin() as never, propertyId);
+    const a5 = await approvals.propose({ kind: "contractor_dispatch", subjectKind: "maintenance_dispatch", subjectId: d5.dispatchId,
+      payload: { dispatchId: d5.dispatchId, text: "w" }, summary: "Send" });
+    await owner.rpc("decide_outbound_action", { p_action_id: a5.id, p_expected_version: 1, p_decision: "approve", p_payload_sha256: a5.payload_sha256 });
+    await call(db(), "agent_update_dispatch", { p_dispatch_id: d5.dispatchId, p_expected_version: d5.version, p_status: "cancelled", p_event: "cancelled" } as never);
+    const { data } = await owner.from("outbound_actions").select("status").eq("id", a5.id).single();
+    expect(data?.status).toBe("revoked");
+    await expect(approvals.begin(a5, "fake")).rejects.toThrow(/action_not_approved/);
   });
 });
 
@@ -215,5 +241,16 @@ describe("maintenance cases", () => {
     expect(resp.error).toBeNull();
     const done = await editor.rpc("update_maintenance_case", { p_case_id: caseId, p_expected_version: resp.data!.version, p_repair_status: "completed", p_completed_on: "2026-12-04" });
     expect(done.data).toMatchObject({ repair_status: "completed", responsibility_status: "disputed" });
+  });
+});
+
+describe("review fixes: contractors must cover the property", () => {
+  it("a quote from a party that is not a contractor for this property is refused", async () => {
+    const r = await logRequest("Window stuck");
+    const opened = await owner.rpc("open_maintenance_case", { p_property_id: propertyId, p_maintenance_request_id: r });
+    const caseId = (opened.data as { case: { id: string } }).case.id;
+    const stranger = await owner.rpc("create_party", { p_workspace_id: workspaceId, p_kind: "organization", p_display_name: `Not a contractor ${runId}` });
+    const q = await owner.rpc("record_case_quote", { p_case_id: caseId, p_contractor_party_id: stranger.data!.id, p_amount_minor: 100, p_scope: "x", p_received_on: "2026-12-03" });
+    expect(q.error?.message).toBe("invalid_reference");
   });
 });

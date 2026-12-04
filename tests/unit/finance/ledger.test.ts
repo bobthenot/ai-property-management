@@ -101,3 +101,15 @@ describe("rent ledger import", () => {
     expect(importLedgerCsv({ csv: "Foo,Bar\n1,2", currency: "AUD", tenancyId: null, source: "bank_import", newId: ids() }).issues[0]?.code).toBe("missing_column");
   });
 });
+
+describe("ledger import column and amount safety (review fixes)", () => {
+  it("never reads a 'Paid Date' column as the amount, and rejects hyphenated non-numbers", () => {
+    const csv = ["Paid Date,Reference,Amount", "2026-12-05,RENT,650.00"].join("\n");
+    const r = importLedgerCsv({ csv, currency: "AUD", tenancyId: "t", source: "bank_import", newId: () => "x" });
+    expect(r.rows.map((x) => [x.receivedOn, x.amountMinor])).toEqual([["2026-12-05", 65000]]);
+    expect(parseAmountMinor("2026-12-05")).toBeNull();
+    expect(parseAmountMinor("1-2.50")).toBeNull();
+    expect(parseAmountMinor("-2.50")).toBe(-250);
+    expect(parseAmountMinor("(20.00)")).toBe(-2000);
+  });
+});

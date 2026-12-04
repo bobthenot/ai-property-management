@@ -252,17 +252,17 @@ function pageOf(locator: string): number | null {
 }
 
 /** The live lease of a property with what was extracted and what the owner decided. */
-export async function getLeaseReview(client: Client, workspaceId: string, propertyId: string, currency: string): Promise<LeaseReview> {
+export async function getLeaseReview(client: Client, workspaceId: string, propertyId: string, currency: string, leaseVersionId?: string): Promise<LeaseReview> {
   const empty: LeaseReview = { leaseVersion: null, run: null, currency, terms: [], rules: null, sections: 0 };
-  const { data: lease, error } = await client
+  // Phase 2: a property can have an agreement in force and drafts or amendments
+  // under review; callers name the version, otherwise the newest one under review.
+  let q = client
     .from("lease_versions")
     .select("id, title, version_no, source_document_id, tenancies(label)")
     .eq("workspace_id", workspaceId)
-    .eq("property_id", propertyId)
-    .neq("status", "superseded")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .eq("property_id", propertyId);
+  q = leaseVersionId ? q.eq("id", leaseVersionId) : q.neq("status", "superseded").order("status", { ascending: true }).order("created_at", { ascending: false });
+  const { data: lease, error } = await q.limit(1).maybeSingle();
   if (error) fail(error);
   if (!lease) return empty;
 

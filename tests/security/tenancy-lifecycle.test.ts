@@ -312,3 +312,48 @@ describe("concurrent activation", () => {
     });
   }
 });
+
+describe("review fixes", () => {
+  it("only an owner or admin activates; owner-entered terms need a real reason", async () => {
+    const e = await createTestUser("life-editor");
+    await grant(workspaceId, e, "editor", "Editor (test)");
+    const editor = await signIn(e);
+    const property = await newProperty("Fixes house");
+    const res = await upload(owner, property, `${LEASE}\nFixes ${runId}`);
+    await runWorker();
+    const lv = res.data!.lease_version.id;
+    const short = await editor.rpc("enter_lease_term", { p_lease_version_id: lv, p_field_key: "term_type", p_value: "fixed", p_reason: "ok" });
+    expect(short.error?.message).toBe("reason_required");
+    await enterTerms(editor, lv, { tenantNames: ["Editor Entered"], premises: "3 Fix Street", termType: "periodic", start: "2026-02-01", rentMinor: 100000, currency: "USD", frequency: "monthly", dueDay: "1" });
+    expect((await activate(editor, lv)).error).toBeTruthy();
+    expect((await activate(owner, lv)).error).toBeNull();
+  });
+
+  it("discarding an amendment frees the slot for the next one", async () => {
+    const property = await newProperty("Amend fix house");
+    const first = await upload(owner, property, `${LEASE}\nAmend base ${runId}`);
+    await runWorker();
+    await enterTerms(owner, first.data!.lease_version.id, { tenantNames: ["Base Tenant"], premises: "4 Fix Street", termType: "periodic", start: "2026-01-01", rentMinor: 100000, currency: "USD", frequency: "monthly", dueDay: "1" });
+    expect((await activate(owner, first.data!.lease_version.id)).error).toBeNull();
+    const tenancy = first.data!.lease_version.tenancy_id;
+    const i1 = await owner.rpc("start_lease_intake", { p_workspace_id: workspaceId, p_property_id: property, p_amends_tenancy_id: tenancy });
+    const a1 = await upload(owner, property, `${LEASE}\nAmend one ${runId}`, { intakeId: i1.data!.id });
+    expect(a1.error).toBeNull();
+    const { data: intake } = await owner.from("lease_intakes").select("id, version").eq("id", i1.data!.id).single();
+    expect((await owner.rpc("discard_lease_intake", { p_intake_id: intake!.id, p_expected_version: intake!.version })).error).toBeNull();
+    const { data: withdrawn } = await owner.from("lease_versions").select("status").eq("id", a1.data!.lease_version.id).single();
+    expect(withdrawn?.status).toBe("withdrawn");
+    const { data: t } = await owner.from("tenancies").select("status").eq("id", tenancy).single();
+    expect(t?.status).toBe("active");
+    const i2 = await owner.rpc("start_lease_intake", { p_workspace_id: workspaceId, p_property_id: property, p_amends_tenancy_id: tenancy });
+    const a2 = await upload(owner, property, `${LEASE}\nAmend two ${runId}`, { intakeId: i2.data!.id });
+    expect(a2.error).toBeNull();
+  });
+
+  it("a tenancy cannot be ended with a future date (a notice records a future end)", async () => {
+    const { data: t } = await owner.from("tenancies").select("version").eq("id", (await owner.from("tenancies").select("id").eq("workspace_id", workspaceId).eq("status", "active").limit(1).single()).data!.id).single();
+    const { data: row } = await owner.from("tenancies").select("id").eq("workspace_id", workspaceId).eq("status", "active").limit(1).single();
+    const r = await owner.rpc("end_tenancy", { p_tenancy_id: row!.id, p_expected_version: t!.version, p_ended_on: "2099-01-01", p_reason: "vacated" });
+    expect(r.error?.message).toBe("invalid_field");
+  });
+});

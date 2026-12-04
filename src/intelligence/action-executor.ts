@@ -44,6 +44,10 @@ export async function executeApprovedActions(opts: {
       continue;
     }
     const executing = await opts.approvals.begin(action, opts.provider);
+    if (executing.status !== "executing") {
+      report.skipped.push(action.id);   // expired or its subject closed: never sent
+      continue;
+    }
     let result: { sent: boolean; providerRef?: string; reason?: string };
     try {
       result = await opts.send(p.channel, p.to, p.text, { executionKey: action.execution_key });

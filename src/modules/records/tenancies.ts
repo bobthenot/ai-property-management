@@ -376,3 +376,17 @@ export async function endTenancy(client: Client, tenancyId: string, input: { exp
   if (r.error) fail(r.error);
   return r.data;
 }
+
+// ---------------------------------------------------------------- URL scope
+
+type ScopedTable = "tenancies" | "lease_versions" | "lease_intakes" | "tenancy_notices" | "payments_received" | "expenses" | "maintenance_cases" | "case_quotes" | "outbound_actions";
+
+/** 404 unless the row exists in this workspace (and property, when given). The database checks roles. */
+export async function assertInWorkspace(client: Client, table: ScopedTable, id: string, workspaceId: string, propertyId?: string): Promise<{ propertyId: string }> {
+  let q = client.from(table).select("id, property_id").eq("id", id).eq("workspace_id", workspaceId);
+  if (propertyId) q = q.eq("property_id", propertyId);
+  const { data, error } = await q.maybeSingle();
+  if (error) fail(error);
+  if (!data) throw new DomainError(404, "not_found");
+  return { propertyId: (data as { property_id: string }).property_id };
+}

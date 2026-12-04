@@ -1454,6 +1454,9 @@ isOneToOne: false
 "agent_current_lease":
 { Args: { "p_property_id": string }; Returns: Json
                            },
+"agent_expire_outbound_actions":
+{ Args: { "p_property_id": string }; Returns: number
+                           },
 "agent_fail_extraction":
 { Args: { "p_error_code": string,"p_run_id": string }; Returns: {
               "attempts": number,

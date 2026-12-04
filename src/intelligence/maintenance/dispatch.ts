@@ -216,6 +216,8 @@ export class Dispatcher {
       if (!d || d.status !== "awaiting_owner") continue;
       const job = this.jobFromDispatch(d);
       const executing = await this.opts.approvals.begin(action, p.method === "sms" ? "sms" : "email");
+      // Expired or revoked (the attempt closed after approval): not started, nothing sent.
+      if (executing.status !== "executing") continue;
       let result: { sent: boolean; reason?: string };
       try {
         result = await this.deliver(p);
@@ -227,13 +229,23 @@ export class Dispatcher {
       }
       if (!result.sent) {
         await this.opts.approvals.finish(executing, "failed", { failureCode: "send_failed" });
-        const failed = await this.opts.store.update(d, { status: "failed", event: "send_failed", detail: { reason: (result.reason ?? "send failed").slice(0, 200) } });
+        // The database moves the attempt with the action's outcome; an in-memory store needs it here.
+        const after = (await this.opts.store.forRequest(job.requestId)).find((x) => x.dispatchId === d.dispatchId) ?? d;
+        const failed = after.status === "awaiting_owner"
+          ? await this.opts.store.update(after, { status: "failed", event: "send_failed", detail: { reason: (result.reason ?? "send failed").slice(0, 200) } })
+          : after;
         await this.offerNext(job, [...(await this.opts.store.forRequest(job.requestId)).filter((x) => x.dispatchId !== failed.dispatchId), failed]);
         continue;
       }
       await this.opts.approvals.finish(executing, "confirmed", { evidence: { channel: p.method } });
       const deadline = new Date(this.now().getTime() + REPLY_WAIT_MS[job.urgency]);
-      await this.opts.store.update(d, { status: "sent", event: "sent", deadlineAt: deadline.toISOString(), detail: { actionId: action.id } });
+      // The database moved the attempt to sent with the outcome (one transaction); set the reply deadline from now.
+      const after = (await this.opts.store.forRequest(job.requestId)).find((x) => x.dispatchId === d.dispatchId) ?? d;
+      if (after.status === "awaiting_owner") {
+        await this.opts.store.update(after, { status: "sent", event: "sent", deadlineAt: deadline.toISOString(), detail: { actionId: action.id } });
+      } else if (after.status === "sent") {
+        await this.opts.store.update(after, { event: "owner_notified", deadlineAt: deadline.toISOString(), detail: { reason: "reply_deadline_set" } });
+      }
       sent += 1;
       await this.toOwner(job, "maintenance_sent", `Job ${job.ref} (${urgencyWord(job.urgency)}${job.summary}) sent to ${d.contactName} by ${d.method === "sms" ? "text" : "email"}. If they don't answer by ${formatWhen(deadline, this.tz)}, I'll ask you about the next contact.`);
     }
@@ -505,6 +517,8 @@ export class Dispatcher {
 
   /** Run every minute: unanswered offers go to the next contact; accepted jobs with no time are flagged to the owner. */
   async tick(): Promise<void> {
+    // Expired approvals are recorded and their attempts cancelled (database sweeper).
+    await this.opts.approvals.expire().catch((err: unknown) => this.log("expiry sweep failed:", err));
     const now = this.now().getTime();
     for (const d of await this.opts.store.inPlay()) {
       if (!d.deadlineAt || Date.parse(d.deadlineAt) > now) continue;

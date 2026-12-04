@@ -49,6 +49,8 @@ export interface OutboundApprovals {
   approved(): Promise<OutboundActionV1[]>;
   begin(action: OutboundActionV1, provider: string): Promise<OutboundActionV1>;
   finish(action: OutboundActionV1, outcome: "confirmed" | "failed" | "unknown", detail?: { providerRef?: string; evidence?: Record<string, unknown>; failureCode?: string }): Promise<OutboundActionV1>;
+  /** Records expiry of open actions past their expiry and cancels their attempts. */
+  expire(): Promise<number>;
 }
 
 export class SupabaseOutboundApprovals implements OutboundApprovals {
@@ -73,6 +75,10 @@ export class SupabaseOutboundApprovals implements OutboundApprovals {
 
   async approved(): Promise<OutboundActionV1[]> {
     return z.array(outboundActionV1).parse(await call(this.db, "agent_approved_outbound_actions", { p_property_id: this.propertyId }));
+  }
+
+  async expire(): Promise<number> {
+    return Number(await call(this.db, "agent_expire_outbound_actions", { p_property_id: this.propertyId }));
   }
 
   async begin(action: OutboundActionV1, provider: string): Promise<OutboundActionV1> {
@@ -136,6 +142,17 @@ export class InMemoryOutboundApprovals implements OutboundApprovals {
 
   async approved(): Promise<OutboundActionV1[]> {
     return this.actions.filter((a) => a.status === "approved");
+  }
+
+  async expire(): Promise<number> {
+    let n = 0;
+    for (const a of this.actions) {
+      if (["awaiting_approval", "approved"].includes(a.status) && Date.parse(a.expires_at) <= Date.now()) {
+        a.status = "expired";
+        n += 1;
+      }
+    }
+    return n;
   }
 
   async begin(action: OutboundActionV1, _provider: string): Promise<OutboundActionV1> {
