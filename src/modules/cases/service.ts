@@ -107,7 +107,7 @@ async function caseContext(client: Client, workspaceId: string, propertyId: stri
     client.from("tenancies").select("id, label, scope").eq("workspace_id", workspaceId).eq("property_id", propertyId).eq("status", "active"),
     client.from("spaces").select("id, parent_space_id, label").eq("workspace_id", workspaceId).eq("property_id", propertyId),
     // Room-level rights an owner recorded (co-living); empty for ordinary tenancies.
-    client.from("tenancy_space_rights").select("tenancy_id, space_id, kind").eq("workspace_id", workspaceId).eq("property_id", propertyId).eq("status", "active"),
+    client.from("tenancy_space_rights").select("tenancy_id, space_id, kind").eq("workspace_id", workspaceId).eq("property_id", propertyId).eq("status", "active").lte("effective_from", new Date().toISOString().slice(0, 10)),
   ]);
   if (tenancies.error) fail(tenancies.error);
   if (spaces.error) fail(spaces.error);
@@ -144,13 +144,14 @@ export async function getCase(client: Client, workspaceId: string, caseId: strin
   // as a whole, and an agreement for a room is listed as "location to confirm".
   const derived = deriveImpact(ctx.ctx, c.space_ids, []);
   const byId = new Map(derived.map((a) => [a.tenancyId, a]));
-  const located = c.space_ids.length > 0 && ctx.ctx.spaceAccess.length > 0;
+  const withRights = new Set(ctx.ctx.spaceAccess.map((r) => r.tenancyId));
   for (const id of ctx.ctx.activeTenancyIds) {
     if (byId.has(id)) continue;
-    // A whole-property agreement covers every space; a room agreement is
-    // affected only through its recorded rights once the location is known.
+    // A whole-property agreement covers every space. A room agreement is
+    // ruled out only by its own recorded rights at a known location;
+    // otherwise the owner is told to confirm.
     if (ctx.scopes[id] !== "part") byId.set(id, { tenancyId: id, basis: "whole_premises" });
-    else if (!located) byId.set(id, { tenancyId: id, basis: "location_unknown" });
+    else if (c.space_ids.length === 0 || !withRights.has(id)) byId.set(id, { tenancyId: id, basis: "location_unknown" });
   }
   const affected = [...byId.values()].map((a) => ({
     ...a,

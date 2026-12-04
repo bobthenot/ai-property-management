@@ -149,7 +149,30 @@ Two independent adversarial reviews ran, using a separate reviewer agent that ha
   - the CSV parser selects amount columns more safely and rejects internal hyphens.
 - Contractors must cover the property; a quote cannot be decided on a closed case.
 
-**Review 2** (after the owner UI, co-living, budget and claim work): see the PR #20 description for the findings and their outcomes.
+**Review 2** (after the owner UI, co-living, budget and claim work). It found nothing critical or high. Fixed:
+
+- **Model spend:**
+  - the ledger now records the reserved worst case (the response does not report usage, and hidden thinking tokens are billed);
+  - the worst case covers images, PDF pages, cache writes and the most expensive configured model (fallbacks);
+  - a failed settle no longer discards a paid answer;
+  - the default timeout is 15 minutes;
+  - every budget change is logged append-only.
+- **Co-living:**
+  - a room agreement without recorded rights is shown as "location to confirm" rather than omitted;
+  - rights that start in the future are ignored;
+  - an exclusive right now also excludes another agreement's shared right, and the reverse.
+- **Activation label:** only the generic label is replaced, and an empty tenant list keeps the old label.
+- **Acceptance harness:**
+  - refuses to run unless a stack is chosen explicitly;
+  - refuses a port that is already in use;
+  - stops the whole app process group and checks the port is free.
+
+Open, as release gates:
+
+- `admin_set_model_budget` is callable with the same secret key the agent runtime uses. Changes are logged, but a separate admin credential is needed before any shared deployment.
+- `governedLlm` does not apply the environment gate (`APP_ENV`); the database budget still bounds spend.
+- The timeout does not abort the HTTP request, because `LlmClient` has no abort signal.
+- Hierarchy is not checked: an exclusive right on a room does not conflict with a right on its ensuite.
 
 **Accepted for now** (none can be exploited from the web runtime; each is listed for a later pass):
 

@@ -46,7 +46,7 @@ Open <http://localhost:3000>, enter one of those addresses, and read the 6-digit
 | `npm run test:e2e` | Playwright against `next start` on port 3000; run `npm run build` first |
 | `npm run test:prototype` | The original `prototype/digital-property` tests (unchanged) |
 | `npm run admin -- … --local` | Named admin operations against the local stack (see [staging.md](staging.md)) |
-| `npm run test:acceptance` | The integrated owner scenario (22 steps, restart in the middle) against a production build on `E2E_PORT` (default 3300); restarts the stack's API container, so disposable stack only |
+| `npm run test:acceptance` | The integrated owner scenario (22 steps, restart in the middle) against a production build on `E2E_PORT` (default 3300); restarts the stack's API container, so it requires `SUPABASE_WORKDIR` (or `ACCEPTANCE_ALLOW_DEFAULT_STACK=1` for a disposable repository stack) |
 | `npm run lease:worker -- --fake` | Read uploaded agreements with the controlled fake reader (no model calls) |
 | `npm run actions:execute` | Send approved outbound actions through the fake provider (nothing leaves the machine) |
 | `npm run admin -- model-budget …` | Authorise or withdraw a model budget; no paid call is possible without one |

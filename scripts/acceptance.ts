@@ -21,20 +21,36 @@ readLocalStack(); // refuses a non-loopback stack
 const configPath = join(process.env.SUPABASE_WORKDIR ?? ".", "supabase", "config.jsonc");
 const projectId = /"project_id":\s*"([^"]+)"/.exec(readFileSync(configPath, "utf8"))?.[1] ?? "property-os";
 
+// The scenario restarts the stack's API container and drains its extraction
+// queue: only on an explicitly chosen stack.
+if (!process.env.SUPABASE_WORKDIR && process.env.ACCEPTANCE_ALLOW_DEFAULT_STACK !== "1") {
+  throw new Error("Set SUPABASE_WORKDIR to a disposable stack (or ACCEPTANCE_ALLOW_DEFAULT_STACK=1 if the repository stack is disposable).");
+}
+
+const healthy = () => fetch(`${baseURL}/api/v1/health`).then((r) => r.ok).catch(() => false);
+
 async function startApp(): Promise<ChildProcess> {
-  const child = spawn("npx", ["next", "start", "-p", String(port)], { stdio: ["ignore", "inherit", "inherit"], env: process.env });
+  if (await healthy()) throw new Error(`Port ${port} is already serving something; stop it first.`);
+  // Spawn next directly in its own process group, so stopping it stops everything it started.
+  const child = spawn(join("node_modules", ".bin", "next"), ["start", "-p", String(port)], { stdio: ["ignore", "inherit", "inherit"], env: process.env, detached: true });
   for (let i = 0; i < 60; i += 1) {
-    const ok = await fetch(`${baseURL}/api/v1/health`).then((r) => r.ok).catch(() => false);
-    if (ok) return child;
+    if (await healthy()) return child;
     await new Promise((r) => setTimeout(r, 1000));
   }
-  child.kill();
+  await stopApp(child);
   throw new Error("The app did not start.");
 }
 
 async function stopApp(child: ChildProcess) {
-  child.kill("SIGTERM");
-  await new Promise((r) => setTimeout(r, 1500));
+  if (child.pid) {
+    try {
+      process.kill(-child.pid, "SIGTERM");
+    } catch {
+      // already gone
+    }
+  }
+  for (let i = 0; i < 20 && (await healthy()); i += 1) await new Promise((r) => setTimeout(r, 500));
+  if (await healthy()) throw new Error(`The app on port ${port} did not stop.`);
 }
 
 function phase(file: string) {

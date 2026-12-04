@@ -82,6 +82,8 @@ describe("co-living: several room agreements on one property", () => {
     }
     const clash = await owner.rpc("record_space_right", { p_tenancy_id: tenancies["Room B"]!, p_space_id: spaces["Room A"]!, p_kind: "exclusive" });
     expect(clash.error?.message).toBe("space_exclusively_held");
+    const shared = await owner.rpc("record_space_right", { p_tenancy_id: tenancies["Room B"]!, p_space_id: spaces["Room A"]!, p_kind: "shared" });
+    expect(shared.error?.message).toBe("space_exclusively_held");
   });
 
   it("a leak in Room A's private bathroom affects only Room A's agreement", async () => {

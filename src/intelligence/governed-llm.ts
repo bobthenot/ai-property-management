@@ -14,10 +14,12 @@ import { costMicros, policyFromEnv, type ModelPrice } from "./model-gateway/poli
  *                                                per-request limit, or past
  *                                                today's limit (row-locked)
  *   call with a timeout
- *   agent_settle_model_budget(estimated cost)    released if nothing was used
+ *   agent_settle_model_budget(worst case)        the response does not report
+ *                                                usage, so the worst case is
+ *                                                recorded
  *
- * Usage is estimated from characters (the SDK response used here does not
- * report tokens) and marked as such in the log; the estimate errs high.
+ * The worst case covers images, PDF pages, cache writes, hidden thinking
+ * (the whole maxTokens) and the most expensive configured model (fallbacks).
  * No budget exists by default, so nothing here can spend money until a
  * founder authorises one (scripts/admin.ts).
  */
@@ -35,8 +37,20 @@ export interface GovernedOptions {
   log?: (...parts: unknown[]) => void;
 }
 
-const chars = (req: LlmRequest) =>
-  req.system.length + req.messages.reduce((n, m) => n + m.content.length, 0) + (req.documents ?? []).reduce((n, d) => n + (d.kind === "text" ? d.data.length : d.data.length * 0.75), 0);
+const IMAGE_TOKENS = 1_600;
+/** A scanned or image-heavy PDF page can bill ~3k tokens; budget for one per 20 KB of decoded bytes. */
+const PDF_TOKENS_PER_KB = 150;
+const CACHE_WRITE = 1.25;
+
+/** Worst-case input tokens: text at 3 chars/token, images and PDFs generously, documents as cache writes. */
+function inputTokensUpperBound(req: LlmRequest): number {
+  const text = req.system.length + req.messages.reduce((n, m) => n + m.content.length, 0);
+  let docs = 0;
+  for (const d of req.documents ?? []) {
+    docs += d.kind === "text" ? d.data.length / 3 : ((d.data.length * 0.75) / 1024) * PDF_TOKENS_PER_KB;
+  }
+  return Math.ceil(text / 3 + docs * CACHE_WRITE + (req.images?.length ?? 0) * IMAGE_TOKENS);
+}
 
 export class GovernedLlm implements LlmClient {
   constructor(
@@ -45,10 +59,11 @@ export class GovernedLlm implements LlmClient {
   ) {}
 
   async complete(req: LlmRequest): Promise<LlmResult> {
-    const price = this.opts.prices[req.model];
-    if (!price) throw new ModelBudgetError(`budget_not_authorized: no price is configured for ${req.model}`);
-    const inputTokens = Math.ceil(chars(req) / 3);
-    const worst = Math.max(1, costMicros(price, { inputTokens, outputTokens: req.maxTokens ?? 1024 }));
+    if (!this.opts.prices[req.model]) throw new ModelBudgetError(`budget_not_authorized: no price is configured for ${req.model}`);
+    // Server-side fallbacks may bill another model: price at the most expensive configured one.
+    const price = Object.values(this.opts.prices).reduce((hi, p) => (costMicros(p, { inputTokens: 1e6, outputTokens: 1e6 }) > costMicros(hi, { inputTokens: 1e6, outputTokens: 1e6 }) ? p : hi));
+    // Output includes hidden thinking, so the reservation assumes the whole maxTokens.
+    const worst = Math.max(1, costMicros(price, { inputTokens: inputTokensUpperBound(req), outputTokens: req.maxTokens ?? 1024 }));
     let reservation: string;
     try {
       reservation = String(await call(this.opts.db, "agent_reserve_model_budget", { p_budget_id: this.opts.budgetId, p_operation: this.opts.operation, p_model: req.model, p_estimate_micros: worst }));
@@ -56,24 +71,35 @@ export class GovernedLlm implements LlmClient {
       throw new ModelBudgetError(String(err instanceof Error ? err.message : err));
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let result: LlmResult;
     try {
-      const result = await Promise.race([
+      result = await Promise.race([
         this.inner.complete(req),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new Error("model_timeout")), this.opts.timeoutMs);
         }),
       ]);
-      const outputTokens = result.refused ? 0 : Math.ceil(result.text.length / 4);
-      const actual = costMicros(price, { inputTokens: Math.ceil(chars(req) / 4), outputTokens });
-      await call(this.opts.db, "agent_settle_model_budget", { p_reservation_id: reservation, p_actual_micros: Math.min(actual, worst) });
-      this.opts.log?.("model", this.opts.operation, req.model, `~${actual} micro-USD (estimated)`);
-      return result;
     } catch (err) {
-      // The call may have been billed: settle at the reserved worst case.
-      await call(this.opts.db, "agent_settle_model_budget", { p_reservation_id: reservation, p_actual_micros: worst }).catch(() => undefined);
+      // The call may have been billed (a timeout does not cancel the request).
+      await this.settle(reservation, worst);
       throw err;
     } finally {
       clearTimeout(timer);
+    }
+    // The response does not report usage (thinking tokens are invisible in the
+    // text), so the ledger records the reserved worst case: spend is never
+    // under-counted. Replace with the provider's usage when llm.ts exposes it.
+    await this.settle(reservation, worst);
+    this.opts.log?.("model", this.opts.operation, req.model, `<= ${worst} micro-USD (worst case recorded)`);
+    return result;
+  }
+
+  /** A failed settle must not discard a paid answer; the reservation still counts against today's limit. */
+  private async settle(reservation: string, micros: number): Promise<void> {
+    try {
+      await call(this.opts.db, "agent_settle_model_budget", { p_reservation_id: reservation, p_actual_micros: micros });
+    } catch (err) {
+      this.opts.log?.("model budget settle failed (reservation stays counted)", reservation, err instanceof Error ? err.message : String(err));
     }
   }
 }
@@ -86,7 +112,8 @@ export function governedLlm(inner: LlmClient, db: AgentClient, operation: string
     operation,
     budgetId: env.MODEL_BUDGET_ID ?? "default",
     prices: policy.prices,
-    timeoutMs: Number(env.MODEL_TIMEOUT_MS ?? 180_000),
+    // Long streamed extractions (32k output tokens) can take several minutes.
+    timeoutMs: Number(env.MODEL_TIMEOUT_MS ?? 900_000),
     log: (...parts) => console.info(...parts),
   });
 }

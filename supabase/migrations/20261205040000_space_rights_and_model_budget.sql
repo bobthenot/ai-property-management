@@ -92,10 +92,12 @@ begin
   v_from := coalesce(p_effective_from, v_tenancy.start_on, private.property_local_date(v_tenancy.property_id));
   -- One exclusive right per space at a time (serialised per property).
   perform pg_advisory_xact_lock(hashtextextended('space-rights:' || v_tenancy.property_id::text, 0));
-  if p_kind = 'exclusive' and exists (
+  -- Exclusive use excludes any other agreement's right to the same space;
+  -- shared use is refused where another agreement holds it exclusively.
+  if exists (
        select 1 from public.tenancy_space_rights r join public.tenancies t on t.id = r.tenancy_id
-        where r.space_id = p_space_id and r.status = 'active' and r.kind = 'exclusive' and r.tenancy_id <> v_tenancy.id
-          and t.status = 'active') then
+        where r.space_id = p_space_id and r.status = 'active' and r.tenancy_id <> v_tenancy.id
+          and t.status = 'active' and (p_kind = 'exclusive' or r.kind = 'exclusive')) then
     perform private.raise_error(409, 'space_exclusively_held');
   end if;
   begin
@@ -179,16 +181,28 @@ create table private.model_usage (
   constraint model_usage_model_check check (private.is_clean_text(model, 1, 120))
 );
 create index model_usage_day_idx on private.model_usage (budget_id, day);
+-- Every authorisation or change of a budget, append-only.
+create table private.model_budget_changes (
+  id bigint generated always as identity primary key,
+  budget_id text not null,
+  daily_limit_micros bigint not null,
+  per_request_limit_micros bigint not null,
+  active boolean not null,
+  authorized_by text not null,
+  note text,
+  changed_at timestamptz not null default now()
+);
 do $$
 declare
   t text;
 begin
-  foreach t in array array['model_budgets', 'model_usage'] loop
+  foreach t in array array['model_budgets', 'model_usage', 'model_budget_changes'] loop
     execute format('alter table private.%I enable row level security', t);
     execute format('revoke all on table private.%I from public, anon, authenticated, service_role', t);
     execute format('grant select, insert, update on table private.%I to property_os_command_owner', t);
     execute format('create policy %I on private.%I for all to property_os_command_owner using (true) with check (true)', t || '_command_owner', t);
   end loop;
+  execute 'revoke update, delete on table private.model_budget_changes from property_os_command_owner';
 end
 $$;
 
@@ -248,8 +262,10 @@ begin
 end;
 $$;
 
--- Admin operation only (scripts/admin.ts with the secret key): authorise or
--- withdraw a budget. Nothing creates one by default.
+-- Admin operation (scripts/admin.ts with the secret key): authorise or
+-- withdraw a budget. Nothing creates one by default. Every change is logged
+-- in private.model_budget_changes. Known limit: the agent runtime holds the
+-- same key, so a separate admin credential is a release gate (phase-2.md).
 create function private.admin_set_model_budget(p_budget_id text, p_daily_limit_micros bigint, p_per_request_limit_micros bigint,
   p_authorized_by text, p_active boolean, p_note text)
 returns private.model_budgets
@@ -266,6 +282,8 @@ begin
   on conflict (id) do update set daily_limit_micros = excluded.daily_limit_micros, per_request_limit_micros = excluded.per_request_limit_micros,
     authorized_by = excluded.authorized_by, authorized_at = now(), active = excluded.active, note = excluded.note
   returning * into v_row;
+  insert into private.model_budget_changes (budget_id, daily_limit_micros, per_request_limit_micros, active, authorized_by, note)
+  values (v_row.id, v_row.daily_limit_micros, v_row.per_request_limit_micros, v_row.active, v_row.authorized_by, v_row.note);
   return v_row;
 end;
 $$;
@@ -367,8 +385,9 @@ begin
   update public.tenancies
      set status = 'active', start_on = coalesce(start_on, v_start), end_on = v_end,
          -- A generic upload label becomes the confirmed tenants' names.
-         label = case when label = 'Tenancy agreement' or label like 'Agreement: %'
-                      then left((select string_agg(n, ' & ') from jsonb_array_elements_text(v_terms -> 'tenant_names' -> 'value') n), 120)
+         label = case when label = 'Tenancy agreement'
+                      then coalesce(nullif(btrim(left((select string_agg(btrim(n), ' & ') from jsonb_array_elements_text(
+                             case when jsonb_typeof(v_terms -> 'tenant_names' -> 'value') = 'array' then v_terms -> 'tenant_names' -> 'value' else '[]'::jsonb end) n), 120)), ''), label)
                       else label end,
          activated_at = coalesce(activated_at, now()), activated_by = coalesce(activated_by, v_actor), updated_by = v_actor
    where id = v_tenancy.id returning * into v_tenancy;
