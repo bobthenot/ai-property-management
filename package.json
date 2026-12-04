@@ -13,7 +13,7 @@
     "lint": "eslint --max-warnings=0 .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --project unit",
-    "test:security": "vitest run --project security",
+    "test:security": "vitest run --project security --no-file-parallelism",
     "test:prototype": "node --test prototype/digital-property/test/*.test.mjs",
     "test:e2e": "playwright test --trace off",
     "db:start": "supabase start",
@@ -37,7 +37,10 @@
     "agents:eval:maintenance": "tsx --env-file-if-exists=.env.sms scripts/maintenance-eval.ts",
     "contacts:maintenance": "tsx --env-file-if-exists=.env.sms scripts/maintenance-contacts.ts",
     "db:check-migrations": "tsx scripts/check-migrations.ts",
-    "db:check-upgrade": "tsx scripts/check-migrations.ts --runtime"
+    "db:check-upgrade": "tsx scripts/check-migrations.ts --runtime",
+    "property:dry-run": "tsx scripts/property-dry-run.ts",
+    "actions:execute": "tsx scripts/execute-approved-actions.ts",
+    "test:acceptance": "tsx scripts/acceptance.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",

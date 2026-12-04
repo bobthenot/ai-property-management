@@ -47,3 +47,6 @@ __pycache__/
 .vscode/*
 !.vscode/extensions.json
 eval-results/
+
+# Integrated acceptance scenario state and screenshots (local runs)
+acceptance-results/

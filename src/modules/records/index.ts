@@ -10,3 +10,7 @@ export * from "./types";
 export * from "./tree";
 export * from "./service";
 export * from "./documents";
+export * as tenancy from "./tenancy";
+export * as occupancy from "./occupancy";
+export * as portability from "./portability";
+export * from "./tenancies";

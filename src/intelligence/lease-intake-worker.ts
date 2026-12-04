@@ -51,6 +51,7 @@ export async function processNextLeaseExtraction(opts: {
   const claimed = (await call(db, "agent_claim_extraction", { p_worker: opts.worker ?? "lease-worker" })) as unknown as Claimed | null;
   if (!claimed) return { status: "idle" };
   const runId = claimed.run.id;
+  const attempt = claimed.run.attempts;
   try {
     const lease = claimed.lease_version;
     const document = claimed.document;
@@ -95,8 +96,9 @@ export async function processNextLeaseExtraction(opts: {
       p_extracted_at: rules.result.extractedAt,
       p_rules: rules.result.rules,
     });
-    await call(db, "agent_finish_lease_extraction", {
+    await call(db, "agent_finish_claimed_extraction", {
       p_run_id: runId,
+      p_attempt: attempt,
       p_rule_set_id: ruleSetId as string,
       p_extracted_by: terms.result.extractedBy,
       p_terms: terms.result.terms,
@@ -115,7 +117,7 @@ export async function processNextLeaseExtraction(opts: {
   } catch (err) {
     const code = err instanceof RunError ? err.code : "save_failed";
     const message = err instanceof Error ? err.message : String(err);
-    await call(db, "agent_fail_extraction", { p_run_id: runId, p_error_code: code }).catch(() => undefined);
+    await call(db, "agent_fail_claimed_extraction", { p_run_id: runId, p_attempt: attempt, p_error_code: code }).catch(() => undefined);
     return { status: "failed", runId, errorCode: code, message };
   }
 }

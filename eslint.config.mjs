@@ -31,7 +31,7 @@ export default defineConfig([
   {
     // The web runtime (Vercel) never reaches the agent runtime: no model
     // client, provider adapters or secret-key database client.
-    files: ["src/app/**", "src/lib/**", "src/modules/**", "src/ui/**"],
+    files: ["src/app/**", "src/lib/**", "src/modules/**", "src/ui/**", "src/preview/**"],
     rules: {
       "no-restricted-imports": [
         "error",

@@ -25,7 +25,7 @@ export default async function WorkspacesPage() {
         ) : (
           <div className="grid grid-2">
             {workspaces.map((w) => (
-              <Link key={w.id} href={`/w/${w.id}/properties`} className="card property-card">
+              <Link key={w.id} href={`/w/${w.id}`} className="card property-card">
                 <div className="row">
                   <h2>{w.name}</h2>
                 </div>
