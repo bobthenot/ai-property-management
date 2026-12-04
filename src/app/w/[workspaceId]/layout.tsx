@@ -4,6 +4,8 @@ import { loadOrNotFound, requirePageSession, requireUuid } from "@/lib/page-sess
 import { getWorkspace } from "@/modules/records";
 import { Topbar } from "@/ui/topbar";
 
+import { WORKSPACE_SECTIONS } from "./sections";
+
 export default async function WorkspaceLayout({
   children,
   params,
@@ -19,10 +21,12 @@ export default async function WorkspaceLayout({
     <>
       <Topbar
         userEmail={user.email}
-        context={{ href: `/w/${workspace.id}/properties`, label: workspace.name }}
+        context={{ href: `/w/${workspace.id}`, label: workspace.name }}
         nav={[
-          { href: `/w/${workspace.id}/properties`, label: "Portfolio" },
-          { href: `/w/${workspace.id}/settings`, label: "Members" },
+          { href: `/w/${workspace.id}`, label: "Overview", exact: true },
+          ...WORKSPACE_SECTIONS.map((s) => ({ href: `/w/${workspace.id}/${s.slug}`, label: s.label, unavailable: true })),
+          { href: `/w/${workspace.id}/properties`, label: "Properties" },
+          { href: `/w/${workspace.id}/settings`, label: "Settings" },
         ]}
       />
       {children}

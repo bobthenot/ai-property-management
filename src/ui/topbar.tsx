@@ -1,12 +1,14 @@
 import Link from "next/link";
 
+import { TopbarNav, type TopbarNavItem } from "./topbar-nav";
+
 export function Topbar({
   userEmail,
   nav,
   context,
 }: {
   userEmail: string | null;
-  nav?: { href: string; label: string; current?: boolean }[];
+  nav?: TopbarNavItem[];
   context?: { href: string; label: string };
 }) {
   return (
@@ -20,15 +22,7 @@ export function Topbar({
             {context.label}
           </Link>
         )}
-        {nav && (
-          <nav aria-label="Workspace" className="topbar-nav">
-            {nav.map((item) => (
-              <Link key={item.href} href={item.href} aria-current={item.current ? "page" : undefined}>
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-        )}
+        {nav && <TopbarNav items={nav} />}
         <span className="topbar-spacer" />
         <div className="topbar-user">
           {userEmail && <span>{userEmail}</span>}

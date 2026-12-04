@@ -33,7 +33,7 @@ export default async function PropertyLayout({
       <PageHeader
         breadcrumbs={
           <>
-            <Link href={`/w/${workspaceId}/properties`}>Portfolio</Link>
+            <Link href={`/w/${workspaceId}/properties`}>Properties</Link>
             <span aria-hidden="true">›</span>
             <span>{property.label}</span>
           </>

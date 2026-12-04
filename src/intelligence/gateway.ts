@@ -1,6 +1,9 @@
 /**
  * Provider-neutral model gateway interface (architecture.md §8,
- * intelligence.md). Interface only in M1: no model provider, keys or calls.
+ * intelligence.md). The M1 interface, kept for compatibility. The working
+ * implementation (operations, policy, minimisation, evidence checks,
+ * providers and evaluation) is in ./model-gateway; see
+ * docs/platform/model-gateway.md.
  * The platform is fully usable without it; the default gateway reports
  * "unavailable" rather than inventing output.
  *
