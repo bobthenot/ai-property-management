@@ -206,12 +206,20 @@ export interface TenancyAttention {
   dueOn: string | null;
 }
 
+/** A confirmed version that starts after this date (an accepted renewal or amendment), if any. */
+export function renewalAfter(t: TenancyRecord, date: string): TenancyRecord["versions"][number] | null {
+  return t.versions.filter((v) => v.effectiveFrom > date).sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))[0] ?? null;
+}
+
 /** Deterministic attention items for the owner's inbox (no legal conclusions). */
 export function tenancyAttention(t: TenancyRecord, date: string, opts: { expiryWindowDays?: number } = {}): TenancyAttention[] {
   const out: TenancyAttention[] = [];
   const window = opts.expiryWindowDays ?? 60;
   const s = tenancyStateAt(t, date);
-  if (s.state === "fixed_term" && s.daysRemaining <= window) {
+  const next = renewalAfter(t, date);
+  if (s.state === "fixed_term" && s.daysRemaining <= window && next) {
+    out.push({ tenancyId: t.id, kind: "fixed_term_ending", severity: "info", message: `Renewed: the new agreement (version ${next.versionNo}) starts on ${next.effectiveFrom}.`, dueOn: next.effectiveFrom });
+  } else if (s.state === "fixed_term" && s.daysRemaining <= window) {
     out.push({ tenancyId: t.id, kind: "fixed_term_ending", severity: "action", message: `Fixed term ends in ${s.daysRemaining} days. Decide whether to renew, continue periodically or end it.`, dueOn: s.endsOn });
   }
   if (s.state === "fixed_term_ended_unresolved") {

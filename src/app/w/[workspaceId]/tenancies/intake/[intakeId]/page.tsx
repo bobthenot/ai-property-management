@@ -44,7 +44,7 @@ export default async function IntakePage({ params }: { params: Promise<{ workspa
   const [{ role }, intake] = await loadOrNotFound(() => Promise.all([getWorkspace(supabase, workspaceId, user.id), getIntake(supabase, workspaceId, intakeId)]));
   const property = await loadOrNotFound(() => getProperty(supabase, workspaceId, intake.propertyId));
   const editable = canEdit(role) && intake.status !== "discarded" && intake.status !== "activated";
-  const canActivate = role === "owner" || role === "admin";
+  const canActivate = role === "owner" || role === "admin" || role === "editor";
   const base = `/w/${workspaceId}`;
   const api = `/api/v1/workspaces/${workspaceId}`;
 
@@ -153,7 +153,7 @@ export default async function IntakePage({ params }: { params: Promise<{ workspa
                     )}
                   </>
                 ) : (
-                  <Notice tone="info">An owner or admin activates tenancies.</Notice>
+                  <Notice tone="info">Viewers cannot activate tenancies.</Notice>
                 )}
               </div>
             )}

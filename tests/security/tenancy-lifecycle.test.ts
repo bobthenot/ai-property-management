@@ -314,7 +314,7 @@ describe("concurrent activation", () => {
 });
 
 describe("review fixes", () => {
-  it("only an owner or admin activates; owner-entered terms need a real reason", async () => {
+  it("an editor or above activates (not a viewer); owner-entered terms need a real reason", async () => {
     const e = await createTestUser("life-editor");
     await grant(workspaceId, e, "editor", "Editor (test)");
     const editor = await signIn(e);
@@ -325,8 +325,8 @@ describe("review fixes", () => {
     const short = await editor.rpc("enter_lease_term", { p_lease_version_id: lv, p_field_key: "term_type", p_value: "fixed", p_reason: "ok" });
     expect(short.error?.message).toBe("reason_required");
     await enterTerms(editor, lv, { tenantNames: ["Editor Entered"], premises: "3 Fix Street", termType: "periodic", start: "2026-02-01", rentMinor: 100000, currency: "USD", frequency: "monthly", dueDay: "1" });
-    expect((await activate(editor, lv)).error).toBeTruthy();
-    expect((await activate(owner, lv)).error).toBeNull();
+    expect((await activate(viewer, lv)).error).toBeTruthy();
+    expect((await activate(editor, lv)).error).toBeNull();
   });
 
   it("discarding an amendment frees the slot for the next one", async () => {

@@ -150,10 +150,12 @@ describe("CSV import", () => {
   });
 
   it("a decided import is recorded atomically with row identity; the same file again changes nothing", async () => {
-    const preview = importLedgerCsv({ csv, currency: "USD", tenancyId, source: "bank_import", newId: () => crypto.randomUUID() });
-    const done = await importPayments(owner, tenancyId, { fileName: "bank.csv", fileSha256: fileSha, rowCount: 12, rows: preview.rows, decisions: [{ row: 11, resolution: "skip" }] }, meta());
+    // The server parses and hashes the file itself.
+    const done = await importPayments(owner, tenancyId, { fileName: "bank.csv", csv, decisions: [{ row: 11, resolution: "skip" }] }, meta());
     expect(done).toMatchObject({ recorded: 10, skipped: 1, alreadyImported: false });
-    const again = await importPayments(owner, tenancyId, { fileName: "bank.csv", fileSha256: fileSha, rowCount: 12, rows: preview.rows, decisions: [{ row: 11, resolution: "skip" }] }, meta());
+    const { data: batch } = await owner.from("payment_import_batches").select("source_sha256").eq("id", done.batchId).single();
+    expect(batch?.source_sha256).toBe(fileSha);
+    const again = await importPayments(owner, tenancyId, { fileName: "bank.csv", csv, decisions: [{ row: 11, resolution: "skip" }] }, meta());
     expect(again).toMatchObject({ batchId: done.batchId, alreadyImported: true });
     const { data } = await owner.from("payments_received").select("source_row_number, source_transaction_id").eq("import_batch_id", done.batchId).order("source_row_number");
     expect(data?.map((r) => r.source_row_number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
@@ -192,14 +194,20 @@ describe("expenses and summaries", () => {
 });
 
 describe("review fixes", () => {
+  it("a payment cannot be dated in the future or more than a year before the tenancy", async () => {
+    const future = await owner.rpc("record_payment", { p_tenancy_id: tenancyId, p_received_on: "2099-01-01", p_amount_minor: 100, p_reference: "FUTURE" });
+    expect(future.error?.message).toBe("invalid_field");
+    const ancient = await owner.rpc("record_payment", { p_tenancy_id: tenancyId, p_received_on: "2001-01-01", p_amount_minor: 100, p_reference: "OLD" });
+    expect(ancient.error?.message).toBe("invalid_field");
+  });
+
   it("a skipped look-alike row still marks its bank transaction id", async () => {
     const day = "2026-12-02";
     await recordPayment(owner, tenancyId, { receivedOn: day, amountMinor: 1234, reference: "LOOKALIKE" }, meta());
-    const rows = [
-      { row: 1, receivedOn: day, amountMinor: 1234, reference: "LOOKALIKE", transactionId: `TX-L-${runId}`, similarity: "existing" as const },
-      { row: 2, receivedOn: "2026-12-03", amountMinor: 999, reference: "OTHER", transactionId: `TX-L-${runId}`, similarity: "none" as const },
-    ];
-    const done = await importPayments(owner, tenancyId, { fileName: "lookalike.csv", fileSha256: "a".repeat(63) + "b", rowCount: 2, rows, decisions: [{ row: 1, resolution: "skip" }] }, meta());
-    expect(done).toMatchObject({ recorded: 0, skipped: 2 });
+    // The second row reuses the first row's bank transaction id: the server's parser drops it,
+    // and the skipped look-alike records nothing.
+    const csv = ["Date,Description,Amount,Transaction ID", `02/12/2026,LOOKALIKE,12.34,TX-L-${runId}`, `03/12/2026,OTHER,9.99,TX-L-${runId}`].join("\n");
+    const done = await importPayments(owner, tenancyId, { fileName: "lookalike.csv", csv, decisions: [{ row: 1, resolution: "skip" }] }, meta());
+    expect(done).toMatchObject({ recorded: 0, skipped: 1 });
   });
 });

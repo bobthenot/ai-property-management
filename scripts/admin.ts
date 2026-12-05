@@ -7,14 +7,24 @@
  *     npm run admin -- create-workspace --name "Property OS (synthetic)" --slug property-os --confirm-project-ref <ref>
  *   ... npm run admin -- invite --workspace <uuid> --email a@example.com --role owner --display-name "Founder A" --confirm-project-ref <ref>
  *   ... npm run admin -- revoke --workspace <uuid> --email a@example.com --confirm-project-ref <ref>
- *   ... npm run admin -- model-budget --daily-usd 2.00 --per-request-usd 0.25 --authorized-by "Founder name" --local
- *       (paid model calls need this AND MODEL_GATEWAY_PRICES_JSON; --withdraw stops them)
+ *
+ * Model budgets (local stack only, by design): set over a direct connection
+ * to this machine's database, never with the API secret key the agent
+ * runtime holds. Hosted budgets are set in the Supabase dashboard's SQL
+ * editor (docs/platform/phase-2.md); this tool never handles a hosted
+ * database password.
+ *   npm run admin -- model-budget --total-usd 15 --daily-usd 5 --per-request-usd 2 --authorized-by "Founder name" --local
+ *   npm run admin -- model-budget --show --local       (spend so far)
+ *   npm run admin -- model-budget --withdraw --local   (stop all paid calls)
+ * The database enforces the pilot ceiling ($50 total, $10 a day, $2 a call).
  *
  * For the local stack use --local instead of the two environment variables.
  * The secret key is read from the environment only; never pass it as an
  * argument, never commit it and never paste it into chat.
  */
 import { parseArgs } from "node:util";
+
+import pg from "pg";
 
 import { createAdminClient, createWorkspace, ensureUser, grantMembership, revokeMembership, requireWorkspaceId, findUserByEmail } from "./lib/admin-ops";
 import { readLocalStack } from "./lib/local-stack";
@@ -37,6 +47,8 @@ const { positionals, values } = parseArgs({
     email: { type: "string" },
     role: { type: "string" },
     "display-name": { type: "string" },
+    "total-usd": { type: "string" },
+    show: { type: "boolean", default: false },
     "daily-usd": { type: "string" },
     "per-request-usd": { type: "string" },
     "authorized-by": { type: "string" },
@@ -68,8 +80,42 @@ function connection(): { url: string; key: string } {
   return { url, key };
 }
 
+/** Model budgets: local stack only, over a direct database connection. */
+async function modelBudget() {
+  if (!values.local) fail("model-budget works on the local stack only (--local). Set hosted budgets in the Supabase SQL editor.");
+  const id = values.budget ?? "default";
+  const db = new pg.Client({ connectionString: readLocalStack().dbUrl });
+  await db.connect();
+  try {
+    if (values.show) {
+      const { rows } = await db.query("select private.admin_model_spend($1) as s", [id]);
+      const s = rows[0].s as { budget: { total_limit_micros: number; daily_limit_micros: number; per_request_limit_micros: number; active: boolean } | null; spent_total_micros: number; spent_today_micros: number; calls: number };
+      if (!s.budget) return console.info(`No model budget ${id}: paid model calls are refused.`);
+      const usd = (m: number) => `$${(Number(m) / 1e6).toFixed(2)}`;
+      console.info(`Model budget ${id} (${s.budget.active ? "active" : "withdrawn"}): ${usd(s.spent_total_micros)} of ${usd(s.budget.total_limit_micros)} spent in ${s.calls} calls; today ${usd(s.spent_today_micros)} of ${usd(s.budget.daily_limit_micros)}; up to ${usd(s.budget.per_request_limit_micros)} a call.`);
+      return;
+    }
+    if (values.withdraw) {
+      await db.query("select private.admin_set_model_budget($1, 0, 1, 1, $2, false, 'withdrawn')", [id, values["authorized-by"] ?? "withdrawn"]);
+      console.info(`Model budget ${id} withdrawn: no paid model calls.`);
+      return;
+    }
+    const total = usdToMicros(values["total-usd"]);
+    const daily = usdToMicros(values["daily-usd"]);
+    const perRequest = usdToMicros(values["per-request-usd"]);
+    if (!total || !daily || !perRequest || !values["authorized-by"]) fail("model-budget needs --total-usd, --daily-usd, --per-request-usd and --authorized-by (or --show / --withdraw).");
+    await db.query("select private.admin_set_model_budget($1, $2, $3, $4, $5, true, null)", [id, total, daily, perRequest, values["authorized-by"]]);
+    console.info(`Model budget ${id}: up to $${values["total-usd"]} in total, $${values["daily-usd"]} a day and $${values["per-request-usd"]} a call, authorised by ${values["authorized-by"]}.`);
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
+  } finally {
+    await db.end();
+  }
+}
+
 async function main() {
   const command = positionals[0];
+  if (command === "model-budget") return modelBudget();
   const { url, key } = connection();
   const admin = createAdminClient(url, key);
 
@@ -100,23 +146,6 @@ async function main() {
       if (!userId) fail("no account with that email.");
       const membership = await revokeMembership(admin, requireWorkspaceId(values.workspace), userId);
       console.info(`Revoked membership ${membership.id}. Access ends on the next request.`);
-      return;
-    }
-    case "model-budget": {
-      // The only way to allow paid model calls: an explicit, named, bounded budget.
-      const id = values.budget ?? "default";
-      if (values.withdraw) {
-        const r = await admin.rpc("admin_set_model_budget" as never, { p_budget_id: id, p_daily_limit_micros: 1, p_per_request_limit_micros: 1, p_authorized_by: values["authorized-by"] ?? "withdrawn", p_active: false } as never);
-        if (r.error) fail(r.error.message);
-        console.info(`Model budget ${id} withdrawn: no paid model calls.`);
-        return;
-      }
-      const daily = usdToMicros(values["daily-usd"]);
-      const perRequest = usdToMicros(values["per-request-usd"]);
-      if (!daily || !perRequest || !values["authorized-by"]) fail("model-budget needs --daily-usd, --per-request-usd and --authorized-by (or --withdraw).");
-      const r = await admin.rpc("admin_set_model_budget" as never, { p_budget_id: id, p_daily_limit_micros: daily, p_per_request_limit_micros: perRequest, p_authorized_by: values["authorized-by"] } as never);
-      if (r.error) fail(r.error.message);
-      console.info(`Model budget ${id}: up to $${values["daily-usd"]} a day and $${values["per-request-usd"]} a call, authorised by ${values["authorized-by"]}.`);
       return;
     }
     default:

@@ -64,7 +64,7 @@ export async function ownerOverview(client: Client, workspaceId: string, opts: {
   const expiring = records.flatMap((r) => {
     const s = tenancy.tenancyStateAt(r, today);
     const row = active.find((t) => t.id === r.id)!;
-    return s.state === "fixed_term" && s.daysRemaining <= 90 ? [{ tenancyId: r.id, label: r.label, propertyLabel: row.propertyLabel, endsOn: s.endsOn, daysRemaining: s.daysRemaining }] : [];
+    return s.state === "fixed_term" && s.daysRemaining <= 90 && !tenancy.renewalAfter(r, today) ? [{ tenancyId: r.id, label: r.label, propertyLabel: row.propertyLabel, endsOn: s.endsOn, daysRemaining: s.daysRemaining }] : [];
   });
   const upcomingRent = finances.flatMap((f) => (f.upcoming[0] && f.balance ? [{ tenancyId: f.tenancy.row.id, label: f.tenancy.row.label, dueOn: f.upcoming[0].dueOn, amountMinor: f.upcoming[0].amount.amountMinor, currency: f.balance.currency }] : []))
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn));

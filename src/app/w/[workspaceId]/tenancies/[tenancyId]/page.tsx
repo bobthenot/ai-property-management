@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { canEdit, loadOrNotFound, requirePageSession, requireUuid } from "@/lib/page-session";
 import { localDate } from "@/modules/money";
-import { getTenancy, getWorkspace, tenancy } from "@/modules/records";
+import { getTenancy, getWorkspace, tenancy, tenancySpaces } from "@/modules/records";
 import { CommandButton } from "@/ui/command-button";
 import { Badge, Card, Notice, PageHeader } from "@/ui/primitives";
 import { SimpleForm } from "@/ui/simple-form";
@@ -22,6 +22,7 @@ export default async function TenancyPage({ params }: { params: Promise<{ worksp
   const { supabase, user } = await requirePageSession();
   const [{ role }, d] = await loadOrNotFound(() => Promise.all([getWorkspace(supabase, workspaceId, user.id), getTenancy(supabase, workspaceId, tenancyId)]));
   const today = localDate(d.timezone);
+  const rooms = d.row.scope === "part" ? await tenancySpaces(supabase, workspaceId, tenancyId, d.row.propertyId) : null;
   const editable = canEdit(role) && d.row.status === "active";
   const base = `/w/${workspaceId}`;
   const api = `/api/v1/workspaces/${workspaceId}/tenancies/${tenancyId}`;
@@ -137,6 +138,41 @@ export default async function TenancyPage({ params }: { params: Promise<{ worksp
         </div>
 
         <div className="stack">
+          {rooms && (
+            <Card title="Rooms and shared spaces">
+              <p className="muted">Which rooms this agreement gives exclusive use of, and which spaces it shares. A repair there is shown as affecting this agreement. This never decides who pays.</p>
+              {rooms.rights.length === 0 ? (
+                <Notice tone="info">None recorded yet, so repairs at this property show this agreement as &ldquo;location to confirm&rdquo;.</Notice>
+              ) : (
+                <ul className="action-list">
+                  {rooms.rights.map((r) => (
+                    <li key={r.id}>
+                      <span>
+                        <strong>{r.spaceLabel}</strong> <Badge tone={r.kind === "exclusive" ? "info" : "neutral"}>{r.kind === "exclusive" ? "Exclusive use" : "Shared"}</Badge> <span className="muted">from {r.effectiveFrom}</span>
+                      </span>
+                      {editable && <CommandButton url={`${api}/space-rights/${r.id}/end`} body={{ expectedVersion: r.version }} label="Remove" tone="ghost" confirm={`Remove ${r.spaceLabel} from this agreement from today?`} />}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {editable && rooms.spaces.length > 0 && (
+                <SimpleForm
+                  url={`${api}/space-rights`}
+                  submitLabel="Add to this agreement"
+                  fields={[
+                    { name: "spaceId", label: "Room or space", type: "select", required: true, options: rooms.spaces.filter((s) => !rooms.rights.some((r) => r.spaceId === s.id)).map((s) => ({ value: s.id, label: s.label })) },
+                    { name: "kind", label: "Use", type: "select", options: [{ value: "exclusive", label: "Exclusive (their room, private bathroom)" }, { value: "shared", label: "Shared (kitchen, shared bathroom, living room)" }] },
+                  ]}
+                />
+              )}
+              {editable && (
+                <p className="faint">
+                  Missing a kitchen or bathroom? <Link href={`${base}/properties/${d.row.propertyId}/spaces`}>Add spaces to the property</Link>.
+                </p>
+              )}
+            </Card>
+          )}
+
           <Card title="People on the agreement">
             {d.participants.length === 0 ? (
               <p className="muted">Added when the tenancy is activated.</p>

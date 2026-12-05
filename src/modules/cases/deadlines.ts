@@ -73,7 +73,7 @@ export function addWorkingDays(date: string, n: number): string {
 export function tenancyDeadlines(t: tenancy.TenancyRecord, today: string, bondReceivedOn: string | null = null): Deadline[] {
   const out: Deadline[] = [];
   const state = tenancy.tenancyStateAt(t, today);
-  if (state.state === "fixed_term") {
+  if (state.state === "fixed_term" && !tenancy.renewalAfter(t, today)) {
     out.push({ id: `${t.id}:expiry`, dueOn: state.endsOn, title: "Fixed term ends", source: { kind: "contract", tenancyId: t.id }, link: { section: "tenancies", id: t.id } });
   }
   if (state.state === "notice_given") {

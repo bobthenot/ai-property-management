@@ -377,9 +377,51 @@ export async function endTenancy(client: Client, tenancyId: string, input: { exp
   return r.data;
 }
 
+// ---------------------------------------------------------------- room-level rights (co-living)
+
+export interface SpaceRight {
+  id: string;
+  version: number;
+  spaceId: string;
+  spaceLabel: string;
+  kind: "exclusive" | "shared";
+  effectiveFrom: string;
+}
+
+/** The rooms and shared spaces an agreement gives use of, and the property's spaces to choose from. */
+export async function tenancySpaces(client: Client, workspaceId: string, tenancyId: string, propertyId: string): Promise<{ rights: SpaceRight[]; spaces: { id: string; label: string; kind: string }[] }> {
+  const [rights, spaces] = await Promise.all([
+    client.from("tenancy_space_rights").select("id, version, space_id, kind, effective_from").eq("workspace_id", workspaceId).eq("tenancy_id", tenancyId).eq("status", "active").order("created_at"),
+    client.from("spaces").select("id, label, kind").eq("workspace_id", workspaceId).eq("property_id", propertyId).eq("status", "active").order("label"),
+  ]);
+  if (rights.error) fail(rights.error);
+  if (spaces.error) fail(spaces.error);
+  const label = new Map((spaces.data ?? []).map((s) => [s.id, s.label]));
+  return {
+    rights: (rights.data ?? []).map((r) => ({ id: r.id, version: r.version, spaceId: r.space_id, spaceLabel: label.get(r.space_id) ?? "", kind: r.kind as SpaceRight["kind"], effectiveFrom: r.effective_from })),
+    spaces: spaces.data ?? [],
+  };
+}
+
+export async function recordSpaceRight(client: Client, tenancyId: string, input: { spaceId: string; kind: "exclusive" | "shared"; effectiveFrom?: string | null }, meta: { correlationId: string }) {
+  const r = await client.rpc("record_space_right", {
+    p_tenancy_id: tenancyId, p_space_id: input.spaceId, p_kind: input.kind,
+    ...(input.effectiveFrom ? { p_effective_from: input.effectiveFrom } : {}),
+    p_correlation_id: meta.correlationId,
+  });
+  if (r.error) fail(r.error);
+  return r.data;
+}
+
+export async function endSpaceRight(client: Client, rightId: string, expectedVersion: number, meta: { correlationId: string }) {
+  const r = await client.rpc("end_space_right", { p_right_id: rightId, p_expected_version: expectedVersion, p_correlation_id: meta.correlationId });
+  if (r.error) fail(r.error);
+  return r.data;
+}
+
 // ---------------------------------------------------------------- URL scope
 
-type ScopedTable = "tenancies" | "lease_versions" | "lease_intakes" | "tenancy_notices" | "payments_received" | "expenses" | "maintenance_cases" | "case_quotes" | "outbound_actions";
+type ScopedTable = "tenancies" | "tenancy_space_rights" | "lease_versions" | "lease_intakes" | "tenancy_notices" | "payments_received" | "expenses" | "maintenance_cases" | "case_quotes" | "outbound_actions";
 
 /** 404 unless the row exists in this workspace (and property, when given). The database checks roles. */
 export async function assertInWorkspace(client: Client, table: ScopedTable, id: string, workspaceId: string, propertyId?: string): Promise<{ propertyId: string }> {

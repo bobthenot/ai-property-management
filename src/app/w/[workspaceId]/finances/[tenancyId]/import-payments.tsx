@@ -11,14 +11,15 @@ import { Notice } from "@/ui/primitives";
 const fmt = (minor: number, currency: string) => new Intl.NumberFormat("en-AU", { style: "currency", currency }).format(minor / 100);
 
 /**
- * Bank or ledger export (CSV) -> preview -> decisions -> record. The file is
- * read in the browser; only the parsed rows, the file's SHA-256 and the
- * owner's keep/skip decisions are sent. Nothing is recorded until confirmed,
- * and the database records the whole file or nothing.
+ * Bank or ledger export (CSV) -> preview -> decisions -> record. The browser
+ * previews the file; on confirmation the file itself and the owner's
+ * keep/skip decisions are sent, and the server parses and hashes it again.
+ * Nothing is recorded until confirmed, and the database records the whole
+ * file or nothing.
  */
 export function ImportPayments({ workspaceId, tenancyId, currency, knownKeys, knownTxns }: { workspaceId: string; tenancyId: string; currency: string; knownKeys: string[]; knownTxns: string[] }) {
   const router = useRouter();
-  const [file, setFile] = useState<{ name: string; sha: string } | null>(null);
+  const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [preview, setPreview] = useState<LedgerImportResult | null>(null);
   const [decisions, setDecisions] = useState<Record<number, "keep" | "skip">>({});
   const [busy, setBusy] = useState(false);
@@ -32,11 +33,8 @@ export function ImportPayments({ workspaceId, tenancyId, currency, knownKeys, kn
     setDecisions({});
     if (!f) return;
     if (f.size > 2 * 1024 * 1024) return setError("Use a CSV file under 2 MB.");
-    const bytes = await f.arrayBuffer();
-    const digest = await crypto.subtle.digest("SHA-256", bytes);
-    const sha = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-    const text = new TextDecoder().decode(bytes);
-    setFile({ name: f.name, sha });
+    const text = new TextDecoder().decode(await f.arrayBuffer());
+    setFile({ name: f.name, text });
     setPreview(importLedgerCsv({ csv: text, currency, tenancyId, source: "bank_import", newId: () => crypto.randomUUID(), knownSimilarityKeys: new Set(knownKeys), knownTransactionIds: new Set(knownTxns) }));
   }
 
@@ -52,9 +50,7 @@ export function ImportPayments({ workspaceId, tenancyId, currency, knownKeys, kn
         method: "POST",
         body: {
           fileName: file.name.slice(0, 255),
-          fileSha256: file.sha,
-          rowCount: preview.totals.rows,
-          rows: preview.rows,
+          csv: file.text,
           decisions: Object.entries(decisions).map(([row, resolution]) => ({ row: Number(row), resolution })),
         },
       },

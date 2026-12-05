@@ -86,6 +86,8 @@ const MESSAGES: Record<string, string> = {
   lease_already_recorded: "This file is already recorded for this property.",
   intake_activated: "This agreement has already been activated.",
   tenancy_not_active: "This tenancy is not active.",
+  space_exclusively_held: "Another agreement already has this space (exclusively, or you chose exclusive use of a shared space).",
+  right_not_active: "This room or space is no longer on the agreement.",
   notice_already_active: "There is already an active notice for this tenancy.",
   possible_duplicate_payment: "A payment with the same date, amount and reference is already recorded. Confirm it is a separate payment.",
   duplicate_transaction: "This bank transaction is already recorded.",

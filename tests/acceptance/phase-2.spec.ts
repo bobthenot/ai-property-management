@@ -39,8 +39,9 @@ test("phase 2: after a restart, both founders see the same persisted records; ou
   await expect(b.page.getByRole("cell", { name: money(state.expectedArrears) }).first()).toBeVisible();
   await b.page.goto(`/w/${state.workspaceId}/tenancies/${state.tenancyId}`);
   await expect(b.page.getByText("Sam Okafor (fictional)").first()).toBeVisible();
-  // Founder B is an editor: no approval or activation controls.
+  // Founder B (an editor) sees the same case, already approved and completed by founder A.
   await b.page.goto(`/w/${state.workspaceId}/maintenance/${state.caseId}`);
+  await expect(b.page.getByText("Dishwasher leaking onto the kitchen floor").first()).toBeVisible();
   await expect(b.page.getByRole("button", { name: "Approve spending" })).toHaveCount(0);
   await b.page.screenshot({ path: "acceptance-results/acceptance-founder-b-case.png", fullPage: true });
 

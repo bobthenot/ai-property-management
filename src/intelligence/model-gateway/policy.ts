@@ -16,6 +16,10 @@ export type ProviderChoice = "none" | "fake" | "anthropic";
 export interface ModelPrice {
   inputMicrosPerMTok: number;
   outputMicrosPerMTok: number;
+  /** Prompt-cache writes; default 1.25 x input. */
+  cacheWriteMicrosPerMTok?: number;
+  /** Prompt-cache reads; default 0.1 x input (an upper bound for current models). */
+  cacheReadMicrosPerMTok?: number;
 }
 
 export interface GatewayPolicy {

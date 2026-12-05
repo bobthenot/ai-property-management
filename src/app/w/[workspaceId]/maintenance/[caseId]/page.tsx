@@ -34,7 +34,7 @@ export default async function CasePage({ params }: { params: Promise<{ workspace
   const c = d.case;
   const contractors = await matchContractors(supabase, workspaceId, c.propertyId, c.category, c.urgency);
   const editable = canEdit(role);
-  const canApprove = role === "owner" || role === "admin";
+  const canApprove = role === "owner" || role === "admin" || role === "editor";
   const open = !["completed", "closed", "cancelled"].includes(c.repairStatus);
   const api = `/api/v1/workspaces/${workspaceId}`;
   const today = localDate("UTC");
@@ -106,7 +106,7 @@ export default async function CasePage({ params }: { params: Promise<{ workspace
                           extra={{ contactId: m.contactId, method: m.methods.find((x) => x.method === "sms") ? "sms" : "email" }}
                           submitLabel="Prepare the message for approval"
                           fields={[{ name: "message", label: "Message", type: "textarea", required: true, defaultValue: `Repair job at ${c.propertyLabel}: ${c.title}. Can you take it? Please reply with a quote and when you could come.` }]}
-                          note={<p className="muted">This prepares the exact message. An owner or admin approves it before anything is sent.</p>}
+                          note={<p className="muted">This prepares the exact message. An owner, admin or editor approves it before anything is sent.</p>}
                         />
                       </details>
                     )}
@@ -163,7 +163,7 @@ export default async function CasePage({ params }: { params: Promise<{ workspace
                         <CommandButton url={`${api}/quotes/${q.id}/decision`} body={{ expectedVersion: q.version, decision: "decline" }} label="Decline" tone="ghost" />
                       </span>
                     ) : (
-                      <span className="muted">An owner or admin approves spending.</span>
+                      <span className="muted">Viewers cannot approve spending.</span>
                     ))}
                 </li>
               ))}

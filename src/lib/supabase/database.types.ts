@@ -1459,9 +1459,6 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
-"admin_set_model_budget":
-{ Args: { "p_active"?: boolean,"p_authorized_by": string,"p_budget_id": string,"p_daily_limit_micros": number,"p_note"?: string,"p_per_request_limit_micros": number }; Returns: Json
-                           },
 "agent_append_consent":
 { Args: { "p_address": string,"p_at": string,"p_endpoint_id": string,"p_method": string,"p_source_message_id": string,"p_status": string }; Returns: string
                            },

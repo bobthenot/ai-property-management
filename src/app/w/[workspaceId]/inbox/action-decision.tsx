@@ -30,7 +30,7 @@ export function ActionDecision({ workspaceId, action, canApprove }: { workspaceI
           <CommandButton url={url} body={{ expectedVersion: action.version, decision: "confirm_not_sent" }} label="It was not received" tone="ghost" />
         </span>
       )}
-      {!canApprove && action.status === "awaiting_approval" && <span className="muted">An owner or admin approves messages.</span>}
+      {!canApprove && action.status === "awaiting_approval" && <span className="muted">Viewers cannot approve messages.</span>}
     </div>
   );
 }

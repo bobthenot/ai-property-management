@@ -187,6 +187,39 @@ test("phase 1: from an agreement to the owner's required actions", async ({ brow
   await expect(actions.getByText(/no lodgement is recorded/)).toBeVisible();
   await page.screenshot({ path: "acceptance-results/acceptance-overview.png", fullPage: true });
 
+  // 17a. Renew the agreement: a new version starts when the current one ends; the history is kept.
+  await page.goto(`/w/${ws.id}/tenancies/${tenancyId}`);
+  await page.getByRole("button", { name: "Start an amendment or renewal" }).click();
+  await page.waitForURL(/\/tenancies\/intake\/[0-9a-f-]{36}$/);
+  const renewal = NSW_LEASE_TEXT.replace("starting on 2026-02-01 and ending on 2027-01-31", "starting on 2027-02-01 and ending on 2028-01-31").replace("$650.00 per week", "$680.00 per week");
+  await page.getByLabel("Lease file").setInputFiles({ name: "synthetic-nsw-renewal.txt", mimeType: "text/plain", buffer: Buffer.from(renewal) });
+  await page.getByRole("button", { name: "Upload lease" }).click();
+  await expect(page.getByText("Draft · not in force")).toBeVisible();
+  await worker();
+  await page.reload();
+  await expect(termRow("Rent")).toContainText("rent is $680.00 per week");
+  for (const label of ["Tenants", "Landlord", "Premises", "Lease type", "Start date", "End date", "Rent", "Rent period", "Rent due", "Security deposit"]) {
+    const row = termRow(label);
+    await row.getByRole("button", { name: "Confirm" }).click();
+    await expect(row.getByText("Confirmed", { exact: true })).toBeVisible();
+  }
+  await page.reload();
+  await expect(page.getByText("All essential terms are confirmed.")).toBeVisible();
+  await page.getByRole("button", { name: "Accept the amendment" }).click();
+  await confirmStep();
+  await expect(page.getByText("The tenancy is active")).toBeVisible();
+  await page.goto(`/w/${ws.id}/tenancies/${tenancyId}`);
+  const versions = page.locator("table").filter({ hasText: "Version" });
+  await expect(versions.getByRole("row")).toHaveCount(3); // header + two versions
+  await expect(versions.getByRole("row").filter({ hasText: "synthetic-nsw-renewal.txt" })).toContainText("2028-01-31");
+  await expect(versions.getByRole("row").filter({ hasText: "synthetic-nsw-agreement.txt" })).toContainText("2027-01-31");
+  await expect(page.getByText(/Renewed: the new agreement \(version 2\) starts on 2027-02-01/)).toBeVisible();
+  await expect(page.getByText(/Decide whether to renew/)).toHaveCount(0);
+  // Rent changes only from the renewal's start; nothing already due changes.
+  const f2 = await tenancyFinance(apiA, ws.id, tenancyId);
+  expect(f2.balance).toMatchObject({ arrearsMinor: expectedArrears });
+  expect(f2.scheduled.filter((c) => c.dueOn >= "2027-02-01").every((c) => c.amount.amountMinor === 68000)).toBe(true);
+
   mkdirSync("acceptance-results", { recursive: true });
   writeFileSync(STATE_FILE, JSON.stringify({ workspaceId: ws.id, tenancyId, caseId, propertyId, intakeUrl, expectedArrears, received: f1.balance!.receivedMinor, founderA, founderB, outsider }, null, 2));
 });

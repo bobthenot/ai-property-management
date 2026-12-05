@@ -98,14 +98,14 @@ describe("contractor dispatch cannot be sent without a recorded owner approval",
     await expect(approvals.begin(proposed, "fake")).rejects.toThrow(/action_not_approved/);
   });
 
-  it("only an owner or admin approves, and only exactly what was shown", async () => {
+  it("an editor or above approves (not a viewer), and only exactly what was shown", async () => {
     const before = await auditCount();
-    expect((await editor.rpc("decide_outbound_action", { p_action_id: action.id, p_expected_version: action.version, p_decision: "approve", p_payload_sha256: action.payload_sha256 })).error).toBeTruthy();
     expect((await viewer.rpc("decide_outbound_action", { p_action_id: action.id, p_expected_version: action.version, p_decision: "approve", p_payload_sha256: action.payload_sha256 })).error).toBeTruthy();
     expect((await outsider.rpc("decide_outbound_action", { p_action_id: action.id, p_expected_version: action.version, p_decision: "approve", p_payload_sha256: action.payload_sha256 })).error?.message).toBe("not_found");
     expect((await owner.rpc("decide_outbound_action", { p_action_id: action.id, p_expected_version: action.version, p_decision: "approve", p_payload_sha256: "0".repeat(64) })).error?.message).toBe("payload_changed");
     expect(await auditCount()).toBe(before);
-    const ok = await owner.rpc("decide_outbound_action", { p_action_id: action.id, p_expected_version: action.version, p_decision: "approve", p_payload_sha256: action.payload_sha256 });
+    // Founder decision (5 December 2026): editors approve.
+    const ok = await editor.rpc("decide_outbound_action", { p_action_id: action.id, p_expected_version: action.version, p_decision: "approve", p_payload_sha256: action.payload_sha256 });
     expect(ok.error).toBeNull();
     expect(ok.data).toMatchObject({ status: "approved" });
   });
@@ -163,7 +163,7 @@ describe("contractor dispatch cannot be sent without a recorded owner approval",
     expect((await approvals.approved()).map((a) => a.id)).not.toContain(a4.id);
     // The owner settles it: confirmed sent moves the attempt to sent in the same transaction.
     const { data: row } = await owner.from("outbound_actions").select("version").eq("id", a4.id).single();
-    expect((await editor.rpc("decide_outbound_action", { p_action_id: a4.id, p_expected_version: row!.version, p_decision: "confirm_sent" })).error).toBeTruthy();
+    expect((await viewer.rpc("decide_outbound_action", { p_action_id: a4.id, p_expected_version: row!.version, p_decision: "confirm_sent" })).error).toBeTruthy();
     const settled = await owner.rpc("decide_outbound_action", { p_action_id: a4.id, p_expected_version: row!.version, p_decision: "confirm_sent", p_note: "The plumber confirmed by phone" });
     expect(settled.data).toMatchObject({ status: "confirmed" });
     const { data: d4row } = await owner.from("maintenance_dispatches").select("status").eq("id", d4.dispatchId).single();
@@ -228,9 +228,9 @@ describe("maintenance cases", () => {
     const q = await editor.rpc("record_case_quote", { p_case_id: caseId, p_contractor_party_id: party!.party_id, p_amount_minor: 18000, p_scope: "Replace inlet hose", p_received_on: "2026-12-03" });
     expect(q.error).toBeNull();
     const before = await auditCount();
-    expect((await editor.rpc("decide_case_quote", { p_quote_id: q.data!.id, p_expected_version: q.data!.version, p_decision: "approve" })).error).toBeTruthy();
+    expect((await viewer.rpc("decide_case_quote", { p_quote_id: q.data!.id, p_expected_version: q.data!.version, p_decision: "approve" })).error).toBeTruthy();
     expect(await auditCount()).toBe(before);
-    const ok = await owner.rpc("decide_case_quote", { p_quote_id: q.data!.id, p_expected_version: q.data!.version, p_decision: "approve" });
+    const ok = await editor.rpc("decide_case_quote", { p_quote_id: q.data!.id, p_expected_version: q.data!.version, p_decision: "approve" });
     expect(ok.error).toBeNull();
     const out = ok.data as { case: { repair_status: string }; expense: { status: string; amount_minor: number; source_kind: string } };
     expect(out.case.repair_status).toBe("approved");

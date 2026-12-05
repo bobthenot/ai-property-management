@@ -8,7 +8,7 @@ import { allocatePayments, type TenancyBalance } from "./allocation";
 import { addDays } from "./dates";
 import { propertySummary, type Expense, type ExpenseCategory, type PropertySummary } from "./expenses";
 import { scheduleForTenancy, type RentCharge } from "./schedule";
-import type { LedgerRow, RentPayment } from "./transactions";
+import { importLedgerCsv, type RentPayment } from "./transactions";
 
 /**
  * Persistent finance (Phase 2). Observed money (payments, imports, expenses)
@@ -147,14 +147,27 @@ export interface ImportDecision {
 }
 
 /** Records parsed rows of one file, all or nothing. Rows that look alike need a decision. */
+/**
+ * Imports a bank or ledger export. The server reads the file itself: the
+ * SHA-256 (duplicate-file check) and the rows are computed here from the
+ * uploaded text, so they cannot disagree. The browser's preview uses the
+ * same parser; the owner's keep/skip decisions are keyed by row number.
+ */
 export async function importPayments(
   client: Client,
   tenancyId: string,
-  input: { fileName: string; fileSha256: string; rowCount: number; rows: LedgerRow[]; decisions: ImportDecision[] },
+  input: { fileName: string; csv: string; decisions: ImportDecision[] },
   meta: { correlationId: string },
 ): Promise<{ batchId: string; recorded: number; skipped: number; alreadyImported: boolean }> {
+  const t = await client.from("tenancies").select("property_id, properties(currency)").eq("id", tenancyId).maybeSingle();
+  if (t.error) fail(t.error);
+  const currency = (t.data?.properties as { currency: string } | null)?.currency;
+  if (!currency) throw new DomainError(404, "not_found", { entity: "tenancy" });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input.csv));
+  const fileSha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const parsed = importLedgerCsv({ csv: input.csv, currency, tenancyId, source: "bank_import", newId: () => crypto.randomUUID() });
   const decided = new Map(input.decisions.map((d) => [d.row, d.resolution]));
-  const rows = input.rows.map((r) => ({
+  const rows = parsed.rows.map((r) => ({
     row: r.row,
     receivedOn: r.receivedOn,
     amountMinor: r.amountMinor,
@@ -165,8 +178,8 @@ export async function importPayments(
   const res = await client.rpc("import_payments", {
     p_tenancy_id: tenancyId,
     p_file_name: input.fileName,
-    p_file_sha256: input.fileSha256,
-    p_row_count: input.rowCount,
+    p_file_sha256: fileSha256,
+    p_row_count: parsed.totals.rows,
     p_rows: rows as never,
     p_correlation_id: meta.correlationId,
   });

@@ -16,7 +16,7 @@ export default async function InboxPage({ params }: { params: Promise<{ workspac
   const { supabase, user } = await requirePageSession();
   const { role } = await loadOrNotFound(() => getWorkspace(supabase, workspaceId, user.id));
   const [actions, entries] = await Promise.all([listActions(supabase, workspaceId, { status: ["awaiting_approval", "approved", "unknown"] }), listInbox(supabase, workspaceId)]);
-  const canApprove = role === "owner" || role === "admin";
+  const canApprove = role === "owner" || role === "admin" || role === "editor";
 
   return (
     <main id="main" className="page">

@@ -64,13 +64,13 @@ function isSameOrigin(request: NextRequest, baseUrl: string): boolean {
   return site === null || site === "same-origin" || site === "none";
 }
 
-export async function readJson<T extends z.ZodType>(request: NextRequest, schema: T): Promise<z.infer<T>> {
+export async function readJson<T extends z.ZodType>(request: NextRequest, schema: T, opts: { maxBytes?: number } = {}): Promise<z.infer<T>> {
   const type = request.headers.get("content-type") ?? "";
   if (!type.toLowerCase().startsWith("application/json")) {
     throw new DomainError(415, "unsupported_media_type");
   }
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) throw new DomainError(413, "payload_too_large");
+  if (text.length > (opts.maxBytes ?? MAX_BODY_BYTES)) throw new DomainError(413, "payload_too_large");
   let body: unknown;
   try {
     body = JSON.parse(text);
