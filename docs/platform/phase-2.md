@@ -1,6 +1,12 @@
 # Phase 2: integrated, persistent tenancy-first product
 
-**Status, 3 December 2026.** Branch `integration/tenancy-first-platform`, draft PR #20 (base `integration/consolidated-platform`). Everything below runs locally on a disposable stack with synthetic data. **Nothing has been applied to the hosted database, deployed to production or merged.** The live-channel gate is still hard-disabled. No paid model call has been made, and none can be made without a budget that a founder authorises explicitly.
+**Status, 5 December 2026.** Branch `integration/tenancy-first-platform`, draft PR #20 (base `integration/consolidated-platform`).
+
+- Tests run on a disposable stack with synthetic data.
+- The founder's own local database was upgraded in place on 5 December, with their authorisation; see §4.
+- **Nothing has been applied to the hosted database, deployed or merged.**
+- The live-channel gate is still hard-disabled.
+- No paid model call has been made. A $15 pilot budget is authorised on the founder's local database only.
 
 ## 1. Baselines
 
@@ -17,19 +23,19 @@ Package A baseline on the merged tree, before any Phase 2 change: lint and types
 
 | Domain | Canonical lifecycle | Tables (new in Phase 2) |
 |---|---|---|
-| Onboarding | intake → upload → extraction → owner review of each term → `activate_tenancy` (owner or admin, atomic, idempotent, audited) | `lease_intakes`, `tenancy_participants`; `lease_versions.confirmed_terms` (frozen at activation) |
+| Onboarding | intake → upload → extraction → owner review of each term → `activate_tenancy` (editor or above, atomic, idempotent, audited) | `lease_intakes`, `tenancy_participants`; `lease_versions.confirmed_terms` (frozen at activation) |
 | Tenancy | draft → active → ended / discarded. Amendments supersede the previous version the day before the new one starts. Agents read only `operative_lease_version`. | `tenancy_bonds`, `tenancy_notices` |
 | Finance | Expected rent is derived from the confirmed terms (`rent-schedule@2026-12-05.1`). Payments are recorded or imported; corrections are reversals, never edits. | `payments_received`, `payment_import_batches`, `expenses` |
 | Maintenance | request → case (repair status, quotes, who pays: three separate tracks) | `maintenance_cases`, `case_reports`, `case_quotes` |
-| Outbound actions | one lifecycle for every message, dispatch or spend: `proposed → awaiting_approval → approved → executing → confirmed / failed / unknown` (also rejected, revoked, expired). Approval is bound to the SHA-256 of the payload and needs an owner or admin. A dispatch becomes `sent` only through an executing or confirmed action. | `outbound_actions` |
-| Co-living (optional) | an owner records which rooms an agreement gives exclusive or shared use of; this decides who a problem affects, never who pays | `tenancy_space_rights` |
-| Model spend | reserve the worst-case cost before a call (row-locked, per-request and daily limits), settle the estimate afterwards; no budget exists by default | `private.model_budgets`, `private.model_usage` |
+| Outbound actions | one lifecycle for every message, dispatch or spend: `proposed → awaiting_approval → approved → executing → confirmed / failed / unknown` (also rejected, revoked, expired). Approval is bound to the SHA-256 of the payload and needs an editor or above (founder decision, 5 December; viewers cannot). A dispatch becomes `sent` only through an executing or confirmed action. | `outbound_actions` |
+| Co-living (optional) | an editor or owner records which rooms an agreement gives exclusive or shared use of (Tenancy → Rooms and shared spaces); this decides who a problem affects, never who pays | `tenancy_space_rights` |
+| Model spend | reserve the worst-case cost before a call (row-locked: per-request, daily and lifetime limits under a pilot ceiling of $50 total, $10 a day, $2 a call), then settle the provider's reported cost; no budget exists by default, and one can be set only over a direct database connection | `private.model_budgets`, `private.model_usage`, `private.model_budget_changes` |
 
 "Never ask, always send" (PR #15) is retired. A contractor is contacted only after the owner approves the exact message.
 
 ## 3. Migrations (all forward-only)
 
-The seven M1 migrations are released and hashed in `supabase/released-migrations.json`. Phase 2 adds five, all after Liam's `20261204010000_consolidated_platform.sql`:
+The seven M1 migrations are released and hashed in `supabase/released-migrations.json`. Phase 2 adds six, all after Liam's `20261204010000_consolidated_platform.sql`:
 
 | Migration | Schema version | Contents |
 |---|---|---|
@@ -38,6 +44,7 @@ The seven M1 migrations are released and hashed in `supabase/released-migrations
 | `20261205020000_operations_and_approvals.sql` | — | outbound actions and the decision command, agent propose/begin/finish, cases, reports, quotes, contractor contact |
 | `20261205030000_review_fixes.sql` | `2026-12-05.review-fixes` | fixes from the first independent review (section 7) |
 | `20261205040000_space_rights_and_model_budget.sql` | `2026-12-05.rights-and-budget` | room-level rights, durable model budget, tenancy names from confirmed tenants, extraction finish/fail bound to the worker's claim |
+| `20261205050000_pilot_controls.sql` | `2026-12-05.pilot-controls` | editors approve and activate; budget lifetime total, pilot ceiling and database-only administration; payment date bounds |
 
 `npm run db:check-migrations` verifies that no released file has changed. `npm run db:check-upgrade` verifies two upgrade paths: M1 → latest, and consolidated → latest with a populated lease intake (existing rows unchanged, nothing activated automatically, one intake backfilled). Both must produce a schema identical to a fresh install. Both pass.
 
@@ -68,14 +75,20 @@ Sign in with a one-time code; locally it appears in Mailpit at <http://127.0.0.1
 
 The full scenario is automated: `npm run test:acceptance` starts the production build, runs steps 1–17, stops the app and restarts the database API, then runs steps 18–22. Those last steps check that records persist, that both founders see the same data, and that an outsider is refused by URL, API and RLS.
 
-### Preserving the founder's existing local database (Triana records)
+### The founder's local database (T35): upgraded 5 December 2026
 
-Do **not** run `db reset` or `local:bootstrap` against it. On the machine that holds it:
+Done with the founder's authorisation. The database was never reset.
 
-1. **Before pulling this branch**, export each property with the app version that created it ([portability.md](portability.md), "Preserving the founder's local records"). Store the exports outside the repository, then check them with `npm run property:dry-run`.
-2. Back up the database: `docker exec supabase_db_<project_id> pg_dump -U postgres postgres > ~/property-os-backups/<date>.sql`.
-3. Pull the branch and apply only the pending migrations: `npx supabase migration up`. Every migration is forward-only and runs in a transaction. If one stops (for example, the consolidation migration refuses `founder_test` workspaces), nothing has been changed. Stop and ask; do not reset.
-4. Existing leases become **draft** tenancies with an intake. Nothing is activated automatically. Review each agreement and activate it. For co-living, record each room agreement's rooms and shared spaces (`record_space_right`).
+1. **Backups** were written to `~/property-os-backups/` (folder mode 700, files 600, outside the repository):
+   - a full `pg_dump`: `2026-12-05-before-phase2-full.sql`;
+   - data-only exports of the app and auth tables.
+2. **Rehearsal.** The exported data was loaded into the disposable stack at M1 and the 12 pending migrations were applied. Row counts and content hashes of every M1 table were identical before and after.
+3. **Upgrade.** `npx supabase migration up --db-url …54322` applied the same 12 migrations to the founder's database. Counts and content hashes are unchanged, and readiness reports `2026-12-05.pilot-controls`.
+4. **Budget.** A pilot model budget was authorised on it: $15 in total, $5 a day, $2 a call.
+
+To restore the backup (only if ever needed, and only with the founder's decision): stop the app, then load the full dump into a **fresh** stack. Never load it on top of the upgraded database.
+
+The founder's `main` checkout still holds M1 code, so its app now reports a schema mismatch. Run the app from this branch instead. The founder's database has no leases yet. When agreements are uploaded, review and activate each one, then record each room agreement's rooms and shared spaces on its tenancy page.
 
 ## 5. Integration ledger
 
@@ -86,19 +99,19 @@ Categories: **fixture-backed** (demo data only) · **domain** (pure logic, unit-
 | Sign-in, workspaces, roles, RLS | integrated | M1 pgTAP, `data-api.test.ts`, acceptance steps 1 and 20–22 |
 | Lease upload, checks, extraction (fake reader) | integrated | `lease-intake.test.ts`, acceptance 2–4 |
 | Term review and activation | integrated | `tenancy-lifecycle.test.ts` (20), acceptance 5–7 |
-| Amendments and renewals (new version) | persisted | `tenancy-lifecycle.test.ts`; UI entry exists, not in the acceptance run |
+| Amendments and renewals (new version) | integrated | `tenancy-lifecycle.test.ts`, acceptance 17a (renewal from the end of the term; rent changes only from then) |
 | Participants, bond, notices, ending | persisted; bond and notices in the UI | `finance.test.ts`, `tenancy-lifecycle.test.ts` |
 | Rent schedule, arrears and credit | integrated (derived from confirmed terms) | `finance.test.ts`, acceptance 8 and 10 |
-| Payment import, look-alike decisions, reversals | integrated | `finance.test.ts`, `ledger.test.ts`, acceptance 9 |
+| Payment import, look-alike decisions, reversals | integrated (the server parses and hashes the file; payment dates bounded) | `finance.test.ts`, `ledger.test.ts`, acceptance 9 |
 | Expenses and property income | integrated | acceptance 10 and 16 |
 | Agency statements | domain only | `tests/unit/finance/` |
 | Maintenance requests (SMS agent) to cases | integrated | `operations.test.ts`, acceptance 11–12 |
 | Contractor match and approved contact | integrated (fake provider) | `operations.test.ts`, pgTAP 08, acceptance 13–15 |
 | Quotes and spend approval, who pays | integrated | `operations.test.ts`, acceptance 16 |
 | Required actions and Overview | integrated | acceptance 17–18 |
-| Co-living room rights and impact | persisted (no UI to record rights yet) | `coliving.test.ts` |
+| Co-living room rights and impact | integrated (Rooms and shared spaces on room agreements) | `coliving.test.ts` |
 | Occupancy (who lives where, day to day) | domain only | `tests/unit/occupancy/` |
-| Model budget and governed client | persisted; every paid entry point uses it | `model-budget.test.ts` |
+| Model budget and governed client | persisted; every paid entry point uses it; real usage settled; timeout cancels the request; off outside local and staging | `model-budget.test.ts` |
 | Model gateway (provider-neutral) | domain, fake provider; shares the canonical `leaseTermsV1` contract | `tests/unit/model-gateway/` |
 | Portability (export, import dry run) | integrated (export route, dry-run CLI) | `tests/unit/portability/` |
 | Live SMS, email, payments, dispatch | **disabled** (hard gate unchanged) | `tests/unit/live-channels.test.ts`, `integration-contracts.test.ts` |
@@ -109,12 +122,13 @@ Categories: **fixture-backed** (demo data only) · **domain** (pure logic, unit-
 |---|---|
 | `npm run lint`, `npm run typecheck` | clean |
 | `npm test` (unit) | 445 passed |
-| `npm run test:security` (real Data API, RLS) | 104 passed in 10 files |
+| `npm run test:security` (real Data API, RLS) | 108 passed in 10 files |
 | `npx supabase test db` (pgTAP) | 223 passed in 9 files |
 | `npm run db:lint` | no findings |
 | `npm run db:check-migrations` / `db:check-upgrade` | pass (M1 → latest, consolidated → latest) |
 | `npm run test:e2e` | 10 passed |
-| `npm run test:acceptance` | phase 1 (steps 1–17) and phase 2 (18–22, after restart) passed |
+| `npm run test:acceptance` | phase 1 (steps 1–17a, including a renewal) and phase 2 (18–22, after restart) passed |
+| `npm audit` | 0 vulnerabilities (vitest upgraded 3.2.7 → 5.1.2) |
 | `npm run build`, `npm run build:preview` | pass |
 | CI on PR #20 | see the PR checks |
 
@@ -140,7 +154,7 @@ Two independent adversarial reviews ran, using a separate reviewer agent that ha
 - Lifecycle:
   - discarding an intake withdraws its lease version;
   - finalising refuses to reuse a non-proposed version;
-  - activation needs an owner or admin;
+  - activation needs an owner or admin (since 5 December: editor or above);
   - a reason must have at least 10 characters;
   - a tenancy cannot be ended with a future date.
 - Money:
@@ -167,29 +181,32 @@ Two independent adversarial reviews ran, using a separate reviewer agent that ha
   - refuses a port that is already in use;
   - stops the whole app process group and checks the port is free.
 
+Fixed since (5 December):
+
+- Model budgets can no longer be set with the API secret key; only over a direct connection to the local database.
+- The environment gate applies: paid calls are off outside local and staging.
+- The timeout cancels the HTTP request.
+- Actual usage is settled.
+- The server binds imported rows to the file.
+- Payment dates are bounded.
+- The vitest advisories are resolved.
+
 Open, as release gates:
 
-- `admin_set_model_budget` is callable with the same secret key the agent runtime uses. Changes are logged, but a separate admin credential is needed before any shared deployment.
-- `governedLlm` does not apply the environment gate (`APP_ENV`); the database budget still bounds spend.
-- The timeout does not abort the HTTP request, because `LlmClient` has no abort signal.
 - Hierarchy is not checked: an exclusive right on a room does not conflict with a right on its ensuite.
+- Hosted budgets are set in the Supabase SQL editor by a founder. The local tool deliberately never handles a hosted database password.
 
 **Accepted for now** (none can be exploited from the web runtime; each is listed for a later pass):
 
 - an edge case in `start_lease_intake` idempotency;
-- the file SHA supplied by the client is not bound to the import rows;
 - agent-extracted rule sets are marked verified;
-- payment dates are unbounded;
 - a stale worker can still save a rule set before its finish is refused;
-- model usage is estimated from characters (the estimate errs high);
-- no malware scanning of uploads;
-- `npm audit`:
-  - development only: `vitest`/`tinypool` (critical). The fix is vitest 5, a major upgrade, so it is deferred and not forced;
-  - runtime: `@stablelib/ed25519`/`standardwebhooks` (moderate), reachable only through the Anthropic SDK's unused webhook helper.
+- no malware scanning of uploads.
 
 ## 8. Decisions taken
 
-- Approvals and activation need an **owner or admin**. In the acceptance run founder B is an editor: they can see and prepare everything, but not approve.
+- **Editors may approve** messages and spending and activate tenancies (founder decision, 5 December 2026). Viewers cannot.
+- **Model spend is capped for the pilot**: $50 total, $10 a day and $2 a call at most per budget, enforced by the database. Raising the ceiling for go-to-market needs a migration. The pilot authorisation is $20: $15 local, with up to $5 for staging if approved.
 - Rent allocations are **derived**, not stored. Changing a convention changes the computed history; the convention version is recorded.
 - Agency statements are not persisted yet.
 - Room rights are optional and recorded only by an owner, never inferred from documents or occupancy.
@@ -197,26 +214,24 @@ Open, as release gates:
 
 ## 9. Blockers
 
-1. **Hosted staging.** The Phase 2 migrations have not been applied anywhere hosted. This needs explicit authorisation and a single runner ([staging.md](staging.md)).
-2. **Model budget.** No budget has been authorised, so the real lease reader and the agents cannot run outside fakes. To authorise one, run `npm run admin -- model-budget --daily-usd … --per-request-usd … --authorized-by "<founder>"` and set `MODEL_GATEWAY_PRICES_JSON`.
-3. **Founder acceptance** of ADR-0011, ADR-0012 and ADR-0013, and of the approval rule (owner or admin).
-4. **The founder's local database** must be upgraded by its owner following section 4. It was not touched.
-5. **Live channels** stay disabled until the release gates in [security-gates.md](security-gates.md) pass.
+1. **Hosted staging.** Not migrated. The Vercel "Production" deployment of `main` is the stable *staging* URL (ADR-0013 F), and it reads this database. Pushing the new migrations makes that site report "not ready" until `main` carries the new code. It also freezes the migrations of PR #19 and PR #20 before Liam has reviewed them. This needs a founder decision.
+2. **Founder acceptance** of ADR-0011, ADR-0012 and ADR-0013.
+3. **Liam's review** of PR #19 and PR #20.
+4. **Live channels** stay disabled until the release gates in [security-gates.md](security-gates.md) pass.
 
 ## 10. Next priorities
 
-1. A UI for room rights (co-living) and for amendments in the acceptance run.
-2. Bind import rows to the uploaded file hash; bound payment dates; a review step for agent rule sets.
-3. Persist agency statements and stored allocations, if the founders want frozen history.
-4. Run the real lease reader against synthetic agreements under a small authorised budget, then compare it with the fake reader's evaluation set.
-5. A staging rehearsal (section 11).
+1. Run the real lease reader on a synthetic agreement under the pilot budget, and compare it with the fake reader.
+2. Room hierarchy in rights (a room and its ensuite).
+3. A review step for agent-extracted rule sets.
+4. Snapshot statements when one is issued (see the rent-history decision).
 
 ## 11. Proposed staging release procedure (for approval, not executed)
 
 1. Freeze PR #20 and require green CI (lint, types, unit, pgTAP, security, e2e, upgrade check).
 2. Take a hosted backup (Supabase PITR or `pg_dump` by the authorised runner) and record the current schema version from `/api/v1/ready`.
-3. One authorised runner applies the pending migrations with `supabase db push --linked` after `--dry-run` shows only the five Phase 2 files (plus Liam's consolidated migrations, if they are not yet applied). Never use `db reset` against a hosted database.
-4. Check readiness reports `2026-12-05.rights-and-budget`. Run the read-only checks in [staging.md](staging.md) §5.
+3. One authorised runner applies the pending migrations with `supabase db push --linked` after `--dry-run` shows only the expected files. Staging currently has the seven M1 migrations, so twelve are pending. Never use `db reset` against a hosted database.
+4. Check readiness reports `2026-12-05.pilot-controls`. Add the applied files to `supabase/released-migrations.json` in the same commit. Run the read-only checks in [staging.md](staging.md) §5.
 5. Deploy a **preview** on Vercel from the PR. Smoke-test sign-in, the Overview and one synthetic tenancy (synthetic workspace only).
 6. Promote to production only with explicit founder approval. Keep the live-channel gate disabled. No secret keys in Vercel.
 7. Rollback: migrations are forward-only, so the database is never rolled back. The previous app version would report a schema mismatch on `/api/v1/ready` and fail closed. Fix forward with a new migration and a new deploy, or, for a broken migration, restore the backup from step 2. Restoring needs founder approval.

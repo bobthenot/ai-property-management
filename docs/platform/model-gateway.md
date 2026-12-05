@@ -1,6 +1,13 @@
 # Model gateway (WP-D)
 
-> **Phase 2 (3 December 2026):** every paid model client in the agent runtime is built through `src/intelligence/governed-llm.ts`, which reserves against a durable, row-locked budget before each call and settles afterwards. No budget exists until an admin runs `npm run admin -- model-budget …`. The gateway now uses the canonical `leaseTermsV1` term schema. Still no paid call has been made. See [phase-2.md](phase-2.md).
+> **Phase 2 (3 December 2026):** every paid model client in the agent runtime is built through `src/intelligence/governed-llm.ts`, which reserves against a durable, row-locked budget before each call and settles afterwards. No budget exists until a founder sets one over a direct database connection: `npm run admin -- model-budget … --local` on their machine. On a hosted project, run this in the Supabase SQL editor; the API secret key is refused:
+
+```sql
+-- $5 total, $2 a day, $1 a call:
+select private.admin_set_model_budget('default', 5000000, 2000000, 1000000, '<founder name>', true, null);
+```
+
+Every change is logged in `private.model_budget_changes`. The database enforces a pilot ceiling of $50 total, $10 a day and $2 a call. Settlement uses the provider's reported usage, including thinking and cache tokens. The gateway now uses the canonical `leaseTermsV1` term schema. Still no paid call has been made. See [phase-2.md](phase-2.md).
 
 Module: `src/intelligence/model-gateway/` (exported as `modelGateway` from `@/intelligence`). Tests: `tests/unit/model-gateway/`. The M1 interface in `src/intelligence/gateway.ts` (`unavailableGateway`) is unchanged.
 

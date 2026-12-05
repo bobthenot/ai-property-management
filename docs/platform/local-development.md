@@ -49,7 +49,7 @@ Open <http://localhost:3000>, enter one of those addresses, and read the 6-digit
 | `npm run test:acceptance` | The integrated owner scenario (22 steps, restart in the middle) against a production build on `E2E_PORT` (default 3300); restarts the stack's API container, so it requires `SUPABASE_WORKDIR` (or `ACCEPTANCE_ALLOW_DEFAULT_STACK=1` for a disposable repository stack) |
 | `npm run lease:worker -- --fake` | Read uploaded agreements with the controlled fake reader (no model calls) |
 | `npm run actions:execute` | Send approved outbound actions through the fake provider (nothing leaves the machine) |
-| `npm run admin -- model-budget …` | Authorise or withdraw a model budget; no paid call is possible without one |
+| `npm run admin -- model-budget --total-usd 15 --daily-usd 5 --per-request-usd 2 --authorized-by "<founder>" --local` | Authorise a model budget on the **local** database (`--show` for spend so far, `--withdraw` to stop all paid calls). No paid call is possible without one. The database caps any budget at $50 total, $10 a day and $2 a call |
 
 The security and e2e suites create their own random synthetic users and workspaces on every run and refuse to run against a non-loopback Supabase URL.
 
