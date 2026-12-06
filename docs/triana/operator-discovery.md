@@ -11,6 +11,26 @@
 - **Only patterns enter Git.** For example: "rent arrives by transfer and Bizum, checked weekly in the bank app, about 40 minutes a month". Never the underlying records.
 - **Product work** uses synthetic examples until the real-data gate is approved (ledger task TRI-001).
 
+## Founder-reported answers (5 December 2026)
+
+These come from the founder, not yet from observation. Roles only; the names-to-roles map is kept privately, outside Git.
+
+| Topic | How it works today | What it implies for the platform |
+|---|---|---|
+| Late rent | Local operations chases residents individually by WhatsApp or other messaging | The communications agent (Liam's channel work) drafts the reminder; Local operations approves it; it is sent through the same channel. Live sending stays gated |
+| Repair verification | The contractor tells Cleaning & inspection or Local operations that the repair is done, by message, with proof. That is currently enough | The platform records the contractor's message and photo on the case. Cleaning & inspection can then check in person and confirm, **with no more effort than today**. *To be observed before building: how they actually confirm now* |
+| Supplies | Cleaning & inspection sends a list; the Owner buys occasionally | A supply list captured from that message; the Owner marks items bought, and the cost is recorded as an expense. No approval step |
+| Building access | dormakaba **Mobile Access** | Compatibility and API still to be checked; the first step stays read-only (an expected-access list), with no access changes |
+| Devices | Each role works on the phone; ideally they talk to the platform by SMS or WhatsApp. The Owner, Local operations and the founder use a desktop when they need it | Staff need the messaging channel more than workspace screens. Desktop screens are for the Owner, Local operations and the founder |
+| Language | Spanish or English, per person | Both languages, chosen per person |
+
+**Still to collect:**
+- the bank and a blanked export;
+- how repair confirmation happens in practice (observe it);
+- the format of the supply list;
+- whether WhatsApp is used in individual chats or a group;
+- the dormakaba Mobile Access admin setup.
+
 ## What to capture for each workflow
 
 One card per recurring workflow. Watching the operator do it, or walking through last month's instance, beats a hypothetical description.

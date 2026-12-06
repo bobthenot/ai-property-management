@@ -8,26 +8,31 @@ The **single ledger** for Property OS work, under the [builder protocol](../proc
 
 | ID | Problem (evidence) | Owner | Depends on | Risk | Status | Candidate SHA / tests | Review | Next action |
 |---|---|---|---|---|---|---|---|---|
-| TRI-000 | Baseline of how the operator runs Triana today ([discovery guide](../triana/operator-discovery.md)); roles reported by the founder | founders + orchestrator (analyst) | — | low | building | — | — | Answers to the operator questions in the gap analysis |
+| TRI-000 | Baseline of how the operator runs Triana ([discovery guide](../triana/operator-discovery.md)). Founder answers recorded 5 December: messaging first, phones, Spanish or English, Mobile Access, supply lists | founders + orchestrator (analyst) | — | low | building | — | — | Collect: the bank and a blanked export, how repairs are confirmed in practice (observe), supply list format, WhatsApp chats or group, Mobile Access admin |
 | TRI-001 | Real-data gate: EU project, privacy basics, processor agreements, access, retention, restore, passkeys | orchestrator (data/security); founders decide | inbox 1–6 | high | blocked | — | — | Founder decisions |
 | TRI-002 | Activated agreement showed meaningless blockers and lost source passages (walkthrough) | orchestrator | — | low | accepted-for-integration | `532c875`; typecheck, lint, unit, browser check | orchestrator (low tier) | Integrate |
-| TRI-006 | Spanish amounts misread by 100× in forms and bank CSV files; Spanish bank exports rejected (analyses A and C) | feature engineer, then orchestrator repairs | — | medium | **blocked: escalated after two repair cycles** | `c3fe301`, `e077973`, `3908464`, `c686052`; 472 unit, 12 database finance tests | Review 1: fixes needed. Review 2: rejected (shifted row with an empty last cell). Review 3: rejected: debit column read as the amount, shifted rows that keep the cell count, a stray quote swallowing rows, a second header after row 15. Three of these predate TRI-006 and affect the current English importer. The typed-amount fix was confirmed correct (29 cases) | Founder decision (inbox 10) |
+| TRI-006a | Typed amounts misread by 100× (e.g. "650,00" became 65,000) | feature engineer + orchestrator | — | medium | accepted-for-integration | `625402f`; 452 unit, 12 database finance tests | Three reviews; the typed-amount part was confirmed on 29 cases | Integrate |
+| TRI-006b | Bank-file import for Spanish exports. A general reader was escalated after two repair cycles (silent misreads, some pre-existing); the reader is restored to its previous behaviour | data/security | the bank name and a blanked export | high | blocked | — | — | Rebuild around that one format: anything else refused, every amount shown before saving. Record rent by hand meanwhile |
 | TRI-007 | Expense categories offered ≠ categories the database accepts (analysis C) | orchestrator | — | low | accepted-for-integration | `ca51430`; drift unit test, every category recorded in the database | orchestrator (low tier) | Integrate |
-| TRI-008 | Money and dates hard-coded en-AU/ISO in 11 places; Australian defaults for new properties | — | TRI-006 | low | ready | — | — | Lease after TRI-006 |
+| TRI-008 | Money and dates hard-coded en-AU/ISO in 11 places; Australian defaults for new properties | — | — | low | ready | — | — | Lease |
 | TRI-009 | No property-level expenses page; "paid" is always today; hard on a phone | — | TRI-007 | low | ready | — | — | Lease |
-| TRI-010 | The Owner can't review in Spanish (Overview, Finances, menu) | — | TRI-008 | low | ready | — | — | Lease after TRI-008 |
+| TRI-010 | The Owner can't review in Spanish; language should be Spanish or English per person | — | TRI-008 | low | ready | — | — | Lease after TRI-008 |
 | TRI-011 | No assignable task (rent follow-up, inspection, verification, purchase request) | data/security (single schema owner) | founder approval of the design | high | blocked | — | — | Design note for approval |
-| TRI-012 | Staff would see every tenant, rent and lease, and editors can approve spend | data/security | ADR + founder decision | high | blocked | — | — | ADR draft (recommended: a restricted role that only sees its own tasks) |
-| TRI-013 | No inspection note or photo on a case; closing a case needs no confirmation | data/security | TRI-011/012; operator evidence | high | blocked | — | — | After the design |
-| TRI-014 | No supply purchase request or approval | feature engineer | TRI-011; operator evidence | high | blocked | — | — | — |
+| TRI-012 | Staff access. Staff work by phone and messaging, so: messaging first through the agent with per-sender permissions; desktop accounts only for the Owner, Local operations and the founder. Today any member sees everything and editors approve spending | data/security + Liam (channels) | ADR + founder decision | high | blocked | — | — | ADR draft |
+| TRI-013 | Repair verification: record the contractor's "done" message and photo on the case; Cleaning & inspection checks in person and confirms with no extra steps | data/security | TRI-011/012; observe the current practice | high | blocked | — | — | Observe first |
+| TRI-014 | Supply list: from Cleaning & inspection's message; the Owner marks items bought; the cost becomes an expense (no approval step) | feature engineer | TRI-011; the list format | medium | blocked | — | — | — |
 | TRI-015 | One bank export can't be split across rooms | data/security | TRI-006; how transfers are referenced | high | blocked | — | — | Operator evidence |
 | TRI-016 | Contractor job page only in the SMS server | — | operator evidence | high | candidate | — | — | — |
-| TRI-017 | dormakaba: expected-access list compared by hand (no access changes) | — | operator evidence (product, admin account) | medium | candidate | — | — | — |
+| TRI-017 | dormakaba **Mobile Access**: an expected-access list compared by hand (no access changes) | — | whether Mobile Access has an admin API or export | medium | candidate | — | — | Ask for the admin setup |
+| TRI-018 | Residents and staff talk to the platform by WhatsApp or SMS through the communications agent (late-rent reminders, repair updates, supply lists) | Liam (channels) + orchestrator | live-channel gate; WhatsApp Business provider; privacy (TRI-001) | high | candidate | — | — | Coordinate with Liam; provider options |
+| TRI-019 | Approve from the phone: a reply approves a drafted message or action, still bound to its exact content | data/security | TRI-018 | high | candidate | — | — | Design note |
 
 Superseded: TRI-003 (navigation and wording) is kept as a candidate inside TRI-010. TRI-004 became TRI-008 and TRI-010. TRI-005 became TRI-007, TRI-009 and the spreadsheet import, which waits for the file.
 
 **Dependencies:**
-- TRI-006 → TRI-008 → TRI-010.
+- TRI-008 → TRI-010.
+- TRI-006b waits for the bank export.
+- TRI-018 → TRI-019; TRI-018 and TRI-001 gate every live message.
 - TRI-007 → TRI-009.
 - TRI-011 → TRI-013 and TRI-014.
 - TRI-012 gates any staff account.
@@ -54,7 +59,10 @@ Statuses: `candidate` (a hypothesis), `ready → leased → building → verifyi
 7. **Bank:** start with the bank's own export (TRI-006/015); an aggregator only later.
 8. **dormakaba:** manual comparison only; no issuing or revoking access.
 9. **Bank date column:** when an export has both *Fecha valor* and *Fecha operación*, which one counts as the date the rent arrived? TRI-006 defaults to *Fecha valor*.
-10. **TRI-006, escalated.** A general bank CSV reader can't be made safe by counting cells; three reviews found silent misreads, some already present in today's importer. Recommendation:
+10. **TRI-006, decided 5 December:** keep the typed-amount fix; restore the bank reader; rebuild bank import around the operator's export. (Original escalation below.)
+11. **WhatsApp:** a WhatsApp Business provider and the live-channel gate are needed for messaging-first staff and resident workflows (TRI-018). This is shared with Liam's channel work.
+
+    Original escalation for item 10: **TRI-006, escalated.** A general bank CSV reader can't be made safe by counting cells; three reviews found silent misreads, some already present in today's importer. Recommendation:
     - (a) **Keep** the typed-amount fix (manual fields read "650,00" correctly and refuse ambiguous input; reviewers confirmed it).
     - (b) **Don't use bank CSV import for real data** until it is rebuilt around the operator's actual bank export: a fixed profile for that bank's columns and format, refusing anything else, with the owner reviewing every row's amount before recording.
     - (c) **Until then,** record rent manually, or import only files whose format has been checked.
