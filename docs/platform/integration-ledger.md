@@ -1,4 +1,34 @@
-# Integration ledger: parallel product build (tenancy-first MVP)
+# Integration ledger
+
+The **single ledger** for Property OS work, under the [builder protocol](../process/builder-protocol.md). One row per task. Capability status for the platform as a whole is in [phase-2.md](phase-2.md) §5.
+
+## Triana pilot (current)
+
+**Baseline:** `main` @ `6d72422` (PR #19 and PR #20 merged, 5 December 2026). Hosted staging and the founder's local database are both at schema `2026-12-05.pilot-controls`.
+
+| ID | Problem (evidence) | Owner | Depends on | Risk | Status | Candidate SHA / tests | Review findings | Next action |
+|---|---|---|---|---|---|---|---|---|
+| TRI-000 | How does the operator run Triana today? Baseline the time, tools, misses and preferences ([operator-discovery.md](../triana/operator-discovery.md)) | Sol (as operator) + orchestrator (analyst, read-only) | — | low | building (gathering evidence) | — | — | Fill in workflow cards in `~/property-os-private/triana/`, outside Git; then score them and pick one workflow |
+| TRI-001 | Real-data pilot gate: privacy and transfer assessment, hosting and processors, access, retention and deletion, backup and recovery, legal workflow review | orchestrator (data/security), founders decide | founder decisions (inbox 1–4) | high | blocked | — | — | Founder decisions below |
+| TRI-002 | Defect (walkthrough, 5 December): an activated agreement's review page shows meaningless blockers, and confirmed terms no longer show their source passage | unassigned | — | low | ready | — | — | Small fix; doesn't depend on discovery, so it can wait for the next batch |
+| TRI-003 | Navigation and wording: two menus, outdated "Available in M2/M3" labels, technical activity log | unassigned | TRI-000 (does it block the operator?) | low | candidate | — | — | Confirm with observation |
+| TRI-004 | Spanish interface and Spanish terms (*fianza*, EUR, dates) | unassigned | TRI-000 (language preference) | medium | candidate | — | — | Confirm with observation |
+| TRI-005 | Expenses and documents: a place of their own, import, recurring costs (*comunidad*, IBI, utilities) | unassigned | TRI-000 (workflows D, E, H) | medium | candidate | — | — | Confirm with observation |
+
+Statuses: `candidate` (a hypothesis awaiting evidence), `ready → leased → building → verifying → reviewing → accepted-for-integration`, or `blocked`.
+
+### Founder inbox (material decisions only)
+
+1. **Repository visibility.** It is public. Make it private before any real material comes near it.
+2. **Where real Triana data lives.** Staging is in Sydney and labelled synthetic. Spanish residents' data needs a privacy and transfer assessment; EU hosting alone may not be enough.
+3. **Vercel plan.** A personal Hobby account can't be used commercially, and a team plan costs money.
+4. **Operator language and device.** To be answered by TRI-000.
+5. **Focus.** Is Triana (Madrid co-living) the wedge, or a learning case alongside the NSW thesis? This affects how much Spain-specific work is justified.
+
+---
+
+## History: parallel feature-branch build (4 December 2026)
+
 
 > **Phase 2 (3 December 2026):** superseded for status by the Phase 2 ledger (five categories: fixture-backed, domain, persisted, integrated, release-ready). This page records the parallel feature-branch build. See [phase-2.md](phase-2.md).
 

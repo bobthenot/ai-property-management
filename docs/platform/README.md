@@ -12,6 +12,9 @@
 | [reconciliation.md](reconciliation.md) | How the brief, the contract and earlier documents were reconciled, and the deviations |
 | [implementation-report.md](implementation-report.md) | Founder handoff report: what was built, the commands run and the results |
 | [lease-intake.md](lease-intake.md) | M3 first slice: lease upload, checks, extraction of terms, rules and sections, owner review |
+| [../process/builder-protocol.md](../process/builder-protocol.md) | **How we work (from 5 December 2026):** the builder protocol, measured by the operator's real workflows |
+| [../triana/operator-discovery.md](../triana/operator-discovery.md) | Triana operator discovery: what to observe, where private notes live, and candidate workflows against the product |
+| [integration-ledger.md](integration-ledger.md) | The single ledger: Triana tasks and the founders' decision inbox |
 | [phase-2.md](phase-2.md) | **Start here (Phase 2):** integrated, persistent tenancy-first product: baselines, migrations, local launch, ledger, test evidence, security review, blockers, staging procedure |
 | [consolidation.md](consolidation.md) | The consolidated branch (December 2026): the consolidated branch, migration list and rules, canonical tables, security review, release restrictions, how feature branches integrate, local launch |
 | [integration-ledger.md](integration-ledger.md) | Tenancy-first MVP build: every feature branch, its tests, blockers and next integration action |
