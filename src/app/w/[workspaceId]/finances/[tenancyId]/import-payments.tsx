@@ -33,15 +33,7 @@ export function ImportPayments({ workspaceId, tenancyId, currency, knownKeys, kn
     setDecisions({});
     if (!f) return;
     if (f.size > 1_400_000) return setError("Use a CSV file under 1.4 MB (split a longer export by date).");
-    // Most exports are UTF-8; older Spanish bank exports are Windows-1252
-    // ("Operación"). The server re-parses exactly this text.
-    const bytes = await f.arrayBuffer();
-    let text: string;
-    try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch {
-      text = new TextDecoder("windows-1252").decode(bytes);
-    }
+    const text = new TextDecoder().decode(await f.arrayBuffer());
     setFile({ name: f.name, text });
     setPreview(importLedgerCsv({ csv: text, currency, tenancyId, source: "bank_import", newId: () => crypto.randomUUID(), knownSimilarityKeys: new Set(knownKeys), knownTransactionIds: new Set(knownTxns) }));
   }
@@ -79,9 +71,7 @@ export function ImportPayments({ workspaceId, tenancyId, currency, knownKeys, kn
       <div className="field">
         <label htmlFor="csv-file">Bank or ledger export (CSV)</label>
         <input id="csv-file" type="file" accept=".csv,text/csv" onChange={(e) => void choose(e.target.files?.[0])} />
-        <span className="hint">
-          Needs a date column and an amount (or credit) column, in English or Spanish (Fecha, Importe). Amounts such as 1,234.56 or 1.234,56 are both read; one that could be read two ways is flagged, never guessed. Debits are ignored.
-        </span>
+        <span className="hint">Needs a date column and an amount (or credit) column. Debits are ignored.</span>
       </div>
       {preview && (
         <>

@@ -1,8 +1,9 @@
 /**
  * Decimal amounts typed by people or exported by banks, in English
  * ("1,234.56") or continental ("1.234,56") style, to integer minor units.
- * A value is never guessed: "1.234" could be 1.234 or 1234, so it is read
- * only when the rest of the file settles which separator is the decimal one.
+ * A value is never guessed: "1.234" could be 1.234 or 1234, so a typed
+ * amount like that is refused. Used for amounts people type (TRI-006a); bank
+ * file import is rebuilt around the operator's actual export (TRI-006b).
  */
 
 /** dot: "1,234.56"; comma: "1.234,56". */
@@ -69,39 +70,6 @@ export function readAmount(input: string): AmountReading {
   if (readings.dot !== null) return { kind: "amount", minor: readings.dot, style: "dot" };
   if (readings.comma !== null) return { kind: "amount", minor: readings.comma, style: "comma" };
   return { kind: "invalid" };
-}
-
-/**
- * The decimal style a set of amounts settles: the one every unambiguous
- * value implies, null when none implies one, or "conflict" when they disagree
- * (a file never legitimately mixes "1,50" and "2,000.00").
- */
-export function detectDecimalStyle(values: Iterable<string>): DecimalStyle | null | "conflict" {
-  const seen = new Set<DecimalStyle>();
-  for (const v of values) {
-    const r = readAmount(v);
-    if (r.kind === "amount" && r.style) seen.add(r.style);
-  }
-  return seen.size === 2 ? "conflict" : seen.size === 1 ? [...seen][0]! : null;
-}
-
-/**
- * Currencies whose bank exports always use a decimal point. When a file's
- * amounts settle nothing ("$1,200" only), these read "1,200" as 1,200.00.
- * EUR has no default: both conventions are used. FOUNDER DECISION TO CONFIRM.
- */
-export const DOT_DECIMAL_CURRENCIES: ReadonlySet<string> = new Set(["AUD", "USD", "GBP", "NZD", "CAD"]);
-
-/**
- * Amount to minor units, or null. With a decimal style (from the rest of the
- * file), a value that reads only in the other style is rejected and an
- * ambiguous one is read in that style; without one, ambiguous values are null.
- */
-export function parseAmountMinor(s: string, style: DecimalStyle | null = null): number | null {
-  const r = readAmount(s);
-  if (r.kind === "invalid") return null;
-  if (r.kind === "ambiguous") return style ? r.readings[style] : null;
-  return style && r.style && r.style !== style ? null : r.minor;
 }
 
 /** A money field typed by a person: positive, unambiguous, in either style. */
