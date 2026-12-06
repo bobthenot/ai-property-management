@@ -104,8 +104,8 @@ function TermRow({ term, workspaceId, propertyId, documentId, canEdit }: { term:
         {error && <div className="error" role="alert">{error}</div>}
       </td>
       <td>
-        {(p?.evidence.length ? p.evidence : term.factEvidence).length ? (
-          (p?.evidence.length ? p.evidence : term.factEvidence).map((e, i) => (
+        {(p ? p.evidence : term.factEvidence).length ? (
+          (p ? p.evidence : term.factEvidence).map((e, i) => (
             <blockquote key={i} className="faint">
               “{e.excerpt.length > 300 ? `${e.excerpt.slice(0, 300)}…` : e.excerpt}”{" "}
               <SourceLink workspaceId={workspaceId} propertyId={propertyId} documentId={documentId} page={e.page}>

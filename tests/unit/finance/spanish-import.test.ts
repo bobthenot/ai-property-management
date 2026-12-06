@@ -51,7 +51,7 @@ describe("amount parsing with a file's decimal style", () => {
     expect(detectDecimalStyle(["650", "750,00", "1.234,56"])).toBe("comma");
     expect(detectDecimalStyle(["650", "750.00"])).toBe("dot");
     expect(detectDecimalStyle(["650", "1.234"])).toBeNull();
-    expect(detectDecimalStyle(["750,00", "650.00"])).toBeNull();
+    expect(detectDecimalStyle(["750,00", "650.00"])).toBe("conflict");
   });
 
   it("accepts Spanish date formats", () => {
@@ -111,10 +111,10 @@ describe("Spanish bank export import", () => {
     expect(r.rows.map((x) => x.amountMinor)).toEqual([65000]);
     expect(r.issues.map((i) => [i.row, i.code])).toEqual([[2, "invalid_amount"]]);
     expect(r.issues[0]?.message).toMatch(/could be read two ways/);
-    // Conflicting evidence: one-way values are still read, ambiguous ones are not.
+    // Conflicting evidence (independent review): the file is not read at all.
     const mixed = ["Fecha;Concepto;Importe", "01/11/2026;A;750,00", "02/11/2026;B;650.00", "03/11/2026;C;1.234"].join("\n");
-    expect(run(mixed).rows.map((x) => x.amountMinor)).toEqual([75000, 65000]);
-    expect(run(mixed).issues.map((i) => [i.row, i.code])).toEqual([[3, "invalid_amount"]]);
+    expect(run(mixed).rows).toEqual([]);
+    expect(run(mixed).issues.map((i) => [i.row, i.code])).toEqual([[1, "invalid_amount"], [2, "invalid_amount"], [3, "invalid_amount"]]);
   });
 
   it("still reads English files the same way, and an English file settles dot decimals", () => {
@@ -138,5 +138,55 @@ describe("export decoding", () => {
     expect(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)).toThrow();
     const text = new TextDecoder("windows-1252").decode(bytes);
     expect(text).toBe("Fecha operación;Importe");
+  });
+});
+
+/** Independent review of TRI-006 (5 December 2026): each reproduced input stays fixed. */
+describe("review regressions", () => {
+  const run = (csv: string, currency = "EUR") => importLedgerCsv({ csv, currency, tenancyId: null, source: "bank_import", newId: () => "id" });
+
+  it("a row with an unquoted separator is reported, never read as a shifted amount", () => {
+    // A broken first row: the header can't be confirmed, so the file is refused (loudly).
+    const a = run("Fecha;Concepto;Importe\n03/11/2026;Alquiler piso;2;650,00");
+    expect(a.rows).toEqual([]);
+    expect(a.issues.length).toBeGreaterThan(0);
+    // A broken later row: reported and skipped; the good rows are read.
+    const a2 = run("Fecha;Concepto;Importe\n02/11/2026;Alquiler;650,00\n03/11/2026;Alquiler piso;2;650,00");
+    expect(a2.rows.map((x) => x.amountMinor)).toEqual([65000]);
+    expect(a2.issues[0]).toMatchObject({ row: 2, code: "column_mismatch" });
+    const b = run("Fecha,Concepto,Importe\n02/02/2026,Alquiler,650,50");
+    expect(b.rows).toEqual([]);
+    const c = run("Fecha,Concepto,Importe\n03/02/2026,A,2.345.678,00\n04/02/2026,B,1.234,56");
+    expect(c.rows).toEqual([]);
+    expect(c.issues.length).toBeGreaterThan(0); // refused: nothing read, never 1.234,56 as 1.234,00
+    const d = run("Date,Description,Amount\n03/02/2026,Rent,1,234.56", "AUD");
+    expect(d.rows).toEqual([]);
+  });
+
+  it("a summary block above the movements refuses the file instead of inventing a payment", () => {
+    const r = run("Resumen del periodo\nFecha inicio;Fecha fin;Importe inicial;Importe final\n01/11/2026;30/11/2026;1.000,00;1.650,00\nFecha operación;Fecha valor;Concepto;Importe;Saldo\n02/11/2026;03/11/2026;Alquiler noviembre;650,00;1.650,00");
+    expect(r.rows).toEqual([]);
+    expect(r.issues[0]).toMatchObject({ code: "ambiguous_header" });
+  });
+
+  it("an account line with a date and a comma is not taken as the header", () => {
+    const r = run("Movimientos de la cuenta desde fecha 01/11/2026, importe en EUR\nCuenta;ES12\nFecha;Concepto;Importe;Saldo\n02/11/2026;Alquiler;650,00;1.234,56");
+    expect(r.rows.map((x) => [x.receivedOn, x.amountMinor])).toEqual([["2026-11-02", 65000]]);
+  });
+
+  it("whole-dollar amounts in AUD files read as before; EUR stays strict", () => {
+    const csv = 'Date,Description,Amount\n01/02/2026,Rent,"$1,200"\n15/02/2026,Rent,"$1,200"';
+    expect(run(csv, "AUD").rows.map((x) => x.amountMinor)).toEqual([120000, 120000]);
+    expect(run(csv.replaceAll("$", "€"), "EUR").rows).toEqual([]);
+  });
+
+  it("a file mixing amount styles is not read", () => {
+    const r = run('Fecha;Concepto;Importe\n01/11/2026;A;"1,50"\n02/11/2026;B;"2,000.00"');
+    expect(r.rows).toEqual([]);
+  });
+
+  it("a thousands group never starts with zero", () => {
+    expect(parseAmountMinor("0.123", "comma")).toBeNull();
+    expect(parseMoneyInput("0.123")).toMatchObject({ ok: false });
   });
 });

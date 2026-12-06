@@ -22,7 +22,8 @@ function wholeUnits(s: string, separators: string): number | null {
   if (/^\d+$/.test(s)) return Number(s);
   for (const sep of separators) {
     const groups = s.split(sep);
-    if (groups.length > 1 && /^\d{1,3}$/.test(groups[0]!) && groups.slice(1).every((g) => /^\d{3}$/.test(g))) return Number(groups.join(""));
+    // A grouped number never starts with a zero group ("0.123" is not 123).
+    if (groups.length > 1 && /^[1-9]\d{0,2}$/.test(groups[0]!) && groups.slice(1).every((g) => /^\d{3}$/.test(g))) return Number(groups.join(""));
   }
   return null;
 }
@@ -72,16 +73,24 @@ export function readAmount(input: string): AmountReading {
 
 /**
  * The decimal style a set of amounts settles: the one every unambiguous
- * value implies, or null when none implies one or they disagree.
+ * value implies, null when none implies one, or "conflict" when they disagree
+ * (a file never legitimately mixes "1,50" and "2,000.00").
  */
-export function detectDecimalStyle(values: Iterable<string>): DecimalStyle | null {
+export function detectDecimalStyle(values: Iterable<string>): DecimalStyle | null | "conflict" {
   const seen = new Set<DecimalStyle>();
   for (const v of values) {
     const r = readAmount(v);
     if (r.kind === "amount" && r.style) seen.add(r.style);
   }
-  return seen.size === 1 ? [...seen][0]! : null;
+  return seen.size === 2 ? "conflict" : seen.size === 1 ? [...seen][0]! : null;
 }
+
+/**
+ * Currencies whose bank exports always use a decimal point. When a file's
+ * amounts settle nothing ("$1,200" only), these read "1,200" as 1,200.00.
+ * EUR has no default: both conventions are used. FOUNDER DECISION TO CONFIRM.
+ */
+export const DOT_DECIMAL_CURRENCIES: ReadonlySet<string> = new Set(["AUD", "USD", "GBP", "NZD", "CAD"]);
 
 /**
  * Amount to minor units, or null. With a decimal style (from the rest of the

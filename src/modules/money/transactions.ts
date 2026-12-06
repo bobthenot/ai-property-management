@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { tenancy } from "@/modules/records";
 
-import { detectDecimalStyle, parseAmountMinor, readAmount } from "./amount";
+import { DOT_DECIMAL_CURRENCIES, detectDecimalStyle, parseAmountMinor, readAmount, type DecimalStyle } from "./amount";
 
 export * from "./amount";
 
@@ -26,7 +26,7 @@ export interface RentPayment {
 export interface ImportRowIssue {
   /** Data row number in the file (1 = first row after the header). */
   row: number;
-  code: "invalid_date" | "invalid_amount" | "debit_ignored" | "possible_duplicate" | "duplicate_transaction" | "missing_column";
+  code: "invalid_date" | "invalid_amount" | "debit_ignored" | "possible_duplicate" | "duplicate_transaction" | "missing_column" | "column_mismatch" | "ambiguous_header";
   message: string;
 }
 
@@ -149,17 +149,52 @@ const HEADER_SEARCH_ROWS = 15;
  * above it) and the delimiter it uses (",", ";" or tab). The earliest header
  * wins; on the same row, the delimiter giving more cells, then ",".
  */
-function findLedgerHeader(csv: string): { rows: string[][]; headerIndex: number; columns: LedgerColumns } | null {
+/** Cells without trailing empty ones (some exports end every line with a delimiter). */
+const usedCells = (cells: string[]) => {
+  let n = cells.length;
+  while (n > 0 && !(cells[n - 1] ?? "").trim()) n--;
+  return n;
+};
+
+/**
+ * A header names columns; it holds no dates or long numbers (an account
+ * line such as "Movimientos desde fecha 01/11/2026, importe en EUR" is not a
+ * header), and the row after it splits into the same number of cells.
+ */
+function headerCandidate(rows: string[][], i: number): LedgerColumns | null {
+  const cells = rows[i]!;
+  if (cells.some((c) => /\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}/.test(c) || /\d{5,}/.test(c))) return null;
+  const columns = ledgerColumns(cells);
+  if (!columns) return null;
+  const next = rows[i + 1];
+  if (next && usedCells(next) > 0 && usedCells(next) !== usedCells(cells)) return null;
+  return columns;
+}
+
+type HeaderSearch = { rows: string[][]; headerIndex: number; columns: LedgerColumns } | { ambiguous: true } | null;
+
+/**
+ * Finds the header within the first rows (some banks put account details
+ * above it) and the delimiter it uses (",", ";" or tab). The earliest header
+ * wins; on the same row, the delimiter giving more cells. Two header rows in
+ * the window (a period summary above the movements) refuse the file rather
+ * than guessing which one holds the payments.
+ */
+function findLedgerHeader(csv: string): HeaderSearch {
   let best: { rows: string[][]; headerIndex: number; columns: LedgerColumns } | null = null;
   for (const delimiter of [",", ";", "\t"] as const) {
     const rows = parseCsv(csv, delimiter);
     for (let i = 0; i < Math.min(rows.length, HEADER_SEARCH_ROWS) && (!best || i <= best.headerIndex); i++) {
-      const columns = ledgerColumns(rows[i]!);
+      const columns = headerCandidate(rows, i);
       if (!columns) continue;
       // Same row under two delimiters: the one that splits it into more cells.
       if (!best || i < best.headerIndex || rows[i]!.length > best.rows[i]!.length) best = { rows, headerIndex: i, columns };
       break;
     }
+  }
+  if (!best) return null;
+  for (let j = best.headerIndex + 1; j < Math.min(best.rows.length, HEADER_SEARCH_ROWS); j++) {
+    if (headerCandidate(best.rows, j)) return { ambiguous: true };
   }
   return best;
 }
@@ -186,26 +221,31 @@ export function importLedgerCsv(input: {
   const issues: ImportRowIssue[] = [];
   const rows: LedgerRow[] = [];
   const found = findLedgerHeader(input.csv);
-  if (!found) {
+  if (!found || "ambiguous" in found) {
     const dataRows = Math.max(parseCsv(input.csv).length - 1, 0);
-    return {
-      payments: [],
-      rows: [],
-      issues: [{ row: 0, code: "missing_column", message: "The file needs a date column and an amount (or credit) column." }],
-      totals: { rows: dataRows, accepted: 0, ignored: dataRows, needsDecision: 0, amountMinor: 0 },
-    };
+    const issue: ImportRowIssue = found
+      ? { row: 0, code: "ambiguous_header", message: "The file has more than one header row (perhaps a summary above the movements). Remove the summary rows and import again." }
+      : { row: 0, code: "missing_column", message: "The file needs a date column and an amount (or credit) column." };
+    return { payments: [], rows: [], issues: [issue], totals: { rows: dataRows, accepted: 0, ignored: dataRows, needsDecision: 0, amountMinor: 0 } };
   }
   const { dateCol, amountCol, refCol, txnCol } = found.columns;
   const data = found.rows.slice(found.headerIndex + 1);
+  // A row that doesn't split into the header's cells has shifted columns (an
+  // unquoted separator inside a value): it is reported, never read.
+  const width = usedCells(found.rows[found.headerIndex]!);
+  const aligned = (cells: string[]) => usedCells(cells) === width;
   // Every amount cell counts, debits included, so the browser preview and the
   // server's re-parse of the same text always agree. When the unambiguous
   // amounts disagree (null style), each is still read in its only possible
   // style and every ambiguous one ("1.234") is rejected. FOUNDER DECISION TO CONFIRM.
-  const decimalStyle = detectDecimalStyle(data.map((cells) => cells[amountCol] ?? ""));
+  const detected = detectDecimalStyle(data.filter(aligned).map((cells) => cells[amountCol] ?? ""));
+  const decimalStyle: DecimalStyle | null = detected === "conflict" ? null : (detected ?? (DOT_DECIMAL_CURRENCIES.has(input.currency) ? "dot" : null));
   const seenKeys = new Set<string>();
   const seenTxn = new Set<string>();
   data.forEach((cells, i) => {
     const row = i + 1;
+    if (!aligned(cells)) return issues.push({ row, code: "column_mismatch", message: `Row ${row}: has ${usedCells(cells)} columns, the header has ${width} (a separator inside a value?). Not read.` });
+    if (detected === "conflict") return issues.push({ row, code: "invalid_amount", message: `Row ${row}: the file mixes "1,50" and "1.50" amount styles; not read. Export it again in one format.` });
     const date = parseLedgerDate(cells[dateCol] ?? "");
     const amount = parseAmountMinor(cells[amountCol] ?? "", decimalStyle);
     const reference = (refCol >= 0 ? cells[refCol] ?? "" : "").trim().slice(0, 200);
