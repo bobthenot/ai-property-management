@@ -149,35 +149,43 @@ const HEADER_SEARCH_ROWS = 15;
  * above it) and the delimiter it uses (",", ";" or tab). The earliest header
  * wins; on the same row, the delimiter giving more cells, then ",".
  */
-/** Cells without trailing empty ones (some exports end every line with a delimiter). */
-const usedCells = (cells: string[]) => {
-  let n = cells.length;
-  while (n > 0 && !(cells[n - 1] ?? "").trim()) n--;
-  return n;
-};
+const isBlank = (cells: string[]) => cells.every((c) => !c.trim());
 
 /**
- * A row lines up with a header of `width` named cells when it has at least
- * that many cells (its last values may be empty) and nothing beyond them.
+ * Row alignment compares RAW cell counts: a row lines up with a header of
+ * `n` cells when it has exactly `n` cells. Some exports end data lines (but
+ * not the header) with a delimiter; that shape (n + 1 cells, the last one
+ * empty) is accepted only when EVERY data row has it, decided once per file.
+ * Trailing empty cells are never treated as padding row by row: a shifted
+ * row whose last value is empty would otherwise pass (an unquoted
+ * "1,200.00" read as 1.00).
  */
-const alignedTo = (width: number) => (cells: string[]) => cells.length >= width && cells.slice(width).every((c) => !c.trim());
+function rowWidth(header: string[], data: string[][]): { width: number; trailingEmpty: boolean } {
+  const filled = data.filter((r) => !isBlank(r));
+  const extra = filled.length > 0 && filled.every((r) => r.length === header.length + 1 && !r[header.length]!.trim());
+  return { width: header.length + (extra ? 1 : 0), trailingEmpty: extra };
+}
+const alignedRow = (w: { width: number; trailingEmpty: boolean }) => (cells: string[]) =>
+  isBlank(cells) || (cells.length === w.width && (!w.trailingEmpty || !cells[w.width - 1]!.trim()));
 
 /**
  * A header names columns; it holds no dates or long numbers (an account
  * line such as "Movimientos desde fecha 01/11/2026, importe en EUR" is not a
- * header), and the row after it splits into the same number of cells.
+ * header), and the next non-blank row splits into the same number of cells
+ * (or one more, empty). "misaligned" means the names matched but that row
+ * did not line up.
  */
-function headerCandidate(rows: string[][], i: number): LedgerColumns | null {
+function headerCandidate(rows: string[][], i: number): LedgerColumns | "misaligned" | null {
   const cells = rows[i]!;
   if (cells.some((c) => /\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}/.test(c) || /\d{5,}/.test(c))) return null;
   const columns = ledgerColumns(cells);
   if (!columns) return null;
-  const next = rows[i + 1];
-  if (next && usedCells(next) > 0 && !alignedTo(usedCells(cells))(next)) return null;
+  const next = rows.slice(i + 1).find((r) => !isBlank(r));
+  if (next && next.length !== cells.length && !(next.length === cells.length + 1 && !next[cells.length]!.trim())) return "misaligned";
   return columns;
 }
 
-type HeaderSearch = { rows: string[][]; headerIndex: number; columns: LedgerColumns } | { ambiguous: true } | null;
+type HeaderSearch = { rows: string[][]; headerIndex: number; columns: LedgerColumns } | { ambiguous: true } | { misaligned: true } | null;
 
 /**
  * Finds the header within the first rows (some banks put account details
@@ -188,19 +196,22 @@ type HeaderSearch = { rows: string[][]; headerIndex: number; columns: LedgerColu
  */
 function findLedgerHeader(csv: string): HeaderSearch {
   let best: { rows: string[][]; headerIndex: number; columns: LedgerColumns } | null = null;
+  let misaligned = false;
   for (const delimiter of [",", ";", "\t"] as const) {
     const rows = parseCsv(csv, delimiter);
     for (let i = 0; i < Math.min(rows.length, HEADER_SEARCH_ROWS) && (!best || i <= best.headerIndex); i++) {
       const columns = headerCandidate(rows, i);
-      if (!columns) continue;
+      if (columns === "misaligned") misaligned = true;
+      if (!columns || columns === "misaligned") continue;
       // Same row under two delimiters: the one that splits it into more cells.
       if (!best || i < best.headerIndex || rows[i]!.length > best.rows[i]!.length) best = { rows, headerIndex: i, columns };
       break;
     }
   }
-  if (!best) return null;
+  if (!best) return misaligned ? { misaligned: true } : null;
   for (let j = best.headerIndex + 1; j < Math.min(best.rows.length, HEADER_SEARCH_ROWS); j++) {
-    if (headerCandidate(best.rows, j)) return { ambiguous: true };
+    const other = headerCandidate(best.rows, j);
+    if (other && other !== "misaligned") return { ambiguous: true };
   }
   return best;
 }
@@ -227,19 +238,21 @@ export function importLedgerCsv(input: {
   const issues: ImportRowIssue[] = [];
   const rows: LedgerRow[] = [];
   const found = findLedgerHeader(input.csv);
-  if (!found || "ambiguous" in found) {
+  if (!found || "ambiguous" in found || "misaligned" in found) {
     const dataRows = Math.max(parseCsv(input.csv).length - 1, 0);
-    const issue: ImportRowIssue = found
-      ? { row: 0, code: "ambiguous_header", message: "The file has more than one header row (perhaps a summary above the movements). Remove the summary rows and import again." }
-      : { row: 0, code: "missing_column", message: "The file needs a date column and an amount (or credit) column." };
+    const issue: ImportRowIssue = !found
+      ? { row: 0, code: "missing_column", message: "The file needs a date column and an amount (or credit) column." }
+      : "ambiguous" in found
+        ? { row: 0, code: "ambiguous_header", message: "The file has more than one header row (perhaps a summary above the movements). Remove the summary rows and import again." }
+        : { row: 1, code: "column_mismatch", message: "The row after the header has a different number of columns (a separator inside a value, or a summary line). Fix that row and import again." };
     return { payments: [], rows: [], issues: [issue], totals: { rows: dataRows, accepted: 0, ignored: dataRows, needsDecision: 0, amountMinor: 0 } };
   }
   const { dateCol, amountCol, refCol, txnCol } = found.columns;
   const data = found.rows.slice(found.headerIndex + 1);
   // A row that doesn't split into the header's cells has shifted columns (an
   // unquoted separator inside a value): it is reported, never read.
-  const width = usedCells(found.rows[found.headerIndex]!);
-  const aligned = alignedTo(width);
+  const shape = rowWidth(found.rows[found.headerIndex]!, data);
+  const aligned = alignedRow(shape);
   // Every amount cell counts, debits included, so the browser preview and the
   // server's re-parse of the same text always agree. When the unambiguous
   // amounts disagree (null style), each is still read in its only possible
@@ -250,7 +263,7 @@ export function importLedgerCsv(input: {
   const seenTxn = new Set<string>();
   data.forEach((cells, i) => {
     const row = i + 1;
-    if (!aligned(cells)) return issues.push({ row, code: "column_mismatch", message: `Row ${row}: has ${cells.length} columns, the header has ${width} (a separator inside a value, or a missing column). Not read.` });
+    if (!aligned(cells)) return issues.push({ row, code: "column_mismatch", message: `Row ${row}: has ${cells.length} columns, the header has ${shape.width} (a separator inside a value, or a missing column). Not read.` });
     if (detected === "conflict") return issues.push({ row, code: "invalid_amount", message: `Row ${row}: the file mixes "1,50" and "1.50" amount styles; not read. Export it again in one format.` });
     const date = parseLedgerDate(cells[dateCol] ?? "");
     const amount = parseAmountMinor(cells[amountCol] ?? "", decimalStyle);

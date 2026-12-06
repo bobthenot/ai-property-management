@@ -205,3 +205,27 @@ describe("legitimate rows with empty trailing values", () => {
     expect(r.issues[0]).toMatchObject({ row: 2, code: "column_mismatch" });
   });
 });
+
+/** Independent re-review of 3908464: shifted rows whose last value is empty. */
+describe("re-review regressions", () => {
+  const run = (csv: string, currency = "EUR") => importLedgerCsv({ csv, currency, tenancyId: null, source: "bank_import", newId: () => "id" });
+  it("a shifted row with an empty last column is refused, not read at a fraction of its value", () => {
+    const a = run("Date,Description,Amount,Transaction ID\n01/02/2026,Rent,650.00,TX1\n01/03/2026,Rent,1,200.00,", "USD");
+    expect(a.rows.map((x) => x.amountMinor)).toEqual([65000]);
+    expect(a.issues[0]).toMatchObject({ row: 2, code: "column_mismatch" });
+    const b = run("Fecha;Concepto;Importe;Referencia\n02/11/2026;Alquiler;650,00;R1\n03/11/2026;Alquiler piso;2;650,00;");
+    expect(b.rows.map((x) => x.amountMinor)).toEqual([65000]);
+    expect(b.issues[0]).toMatchObject({ row: 2, code: "column_mismatch" });
+  });
+  it("data lines ending with a delimiter the header lacks are read only when every data line does", () => {
+    expect(run("Fecha;Concepto;Importe\n02/11/2026;A;650,00;\n03/11/2026;B;650,00;").rows.map((x) => x.amountMinor)).toEqual([65000, 65000]);
+    const mixed = run("Fecha;Concepto;Importe\n02/11/2026;A;650,00\n03/11/2026;B;2;650,00");
+    expect(mixed.rows.map((x) => x.amountMinor)).toEqual([65000]);
+    expect(mixed.issues[0]).toMatchObject({ row: 2, code: "column_mismatch" });
+  });
+  it("a broken first data row gets a message about that row, not about missing columns", () => {
+    const r = run("Fecha;Concepto;Importe\n03/11/2026;Alquiler piso;2;650,00\n04/11/2026;B;650,00");
+    expect(r.rows).toEqual([]);
+    expect(r.issues[0]).toMatchObject({ row: 1, code: "column_mismatch" });
+  });
+});
