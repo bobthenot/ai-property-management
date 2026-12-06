@@ -4,26 +4,56 @@ The **single ledger** for Property OS work, under the [builder protocol](../proc
 
 ## Triana pilot (current)
 
-**Baseline:** `main` @ `6d72422` (PR #19 and PR #20 merged, 5 December 2026). Hosted staging and the founder's local database are both at schema `2026-12-05.pilot-controls`.
+**Baseline:** `main` @ `6d72422`. Hosted staging and the founder's local database are at schema `2026-12-05.pilot-controls`. Gap analysis: [docs/triana/gap-analysis.md](../triana/gap-analysis.md).
 
-| ID | Problem (evidence) | Owner | Depends on | Risk | Status | Candidate SHA / tests | Review findings | Next action |
+| ID | Problem (evidence) | Owner | Depends on | Risk | Status | Candidate SHA / tests | Review | Next action |
 |---|---|---|---|---|---|---|---|---|
-| TRI-000 | How does the operator run Triana today? Baseline the time, tools, misses and preferences ([operator-discovery.md](../triana/operator-discovery.md)) | Sol (as operator) + orchestrator (analyst, read-only) | — | low | building (gathering evidence) | — | — | Fill in workflow cards in `~/property-os-private/triana/`, outside Git; then score them and pick one workflow |
-| TRI-001 | Real-data pilot gate: privacy and transfer assessment, hosting and processors, access, retention and deletion, backup and recovery, legal workflow review | orchestrator (data/security), founders decide | founder decisions (inbox 1–4) | high | blocked | — | — | Founder decisions below |
-| TRI-002 | Defect (walkthrough, 5 December): an activated agreement's review page shows meaningless blockers, and confirmed terms no longer show their source passage | orchestrator | — | low | accepted-for-integration | see the TRI-002 commit; typecheck, lint, 447 unit tests, a browser check of an activated intake | orchestrator review (low tier) | Integrate with the next batch |
-| TRI-003 | Navigation and wording: two menus, outdated "Available in M2/M3" labels, technical activity log | unassigned | TRI-000 (does it block the operator?) | low | candidate | — | — | Confirm with observation |
-| TRI-004 | Spanish interface and Spanish terms (*fianza*, EUR, dates) | unassigned | TRI-000 (language preference) | medium | candidate | — | — | Confirm with observation |
-| TRI-005 | Expenses and documents: a place of their own, import, recurring costs (*comunidad*, IBI, utilities) | unassigned | TRI-000 (workflows D, E, H) | medium | candidate | — | — | Confirm with observation |
+| TRI-000 | Baseline of how the operator runs Triana today ([discovery guide](../triana/operator-discovery.md)); roles reported by the founder | founders + orchestrator (analyst) | — | low | building | — | — | Answers to the operator questions in the gap analysis |
+| TRI-001 | Real-data gate: EU project, privacy basics, processor agreements, access, retention, restore, passkeys | orchestrator (data/security); founders decide | inbox 1–6 | high | blocked | — | — | Founder decisions |
+| TRI-002 | Activated agreement showed meaningless blockers and lost source passages (walkthrough) | orchestrator | — | low | accepted-for-integration | `532c875`; typecheck, lint, unit, browser check | orchestrator (low tier) | Integrate |
+| TRI-006 | Spanish amounts misread by 100× in forms and bank CSV files; Spanish bank exports rejected (analyses A and C) | feature engineer (worktree) | — | medium | building | — | pending independent review | Review, then integrate |
+| TRI-007 | Expense categories offered ≠ categories the database accepts (analysis C) | orchestrator | — | low | accepted-for-integration | `ca51430`; drift unit test, every category recorded in the database | orchestrator (low tier) | Integrate |
+| TRI-008 | Money and dates hard-coded en-AU/ISO in 11 places; Australian defaults for new properties | — | TRI-006 | low | ready | — | — | Lease after TRI-006 |
+| TRI-009 | No property-level expenses page; "paid" is always today; hard on a phone | — | TRI-007 | low | ready | — | — | Lease |
+| TRI-010 | The Owner can't review in Spanish (Overview, Finances, menu) | — | TRI-008 | low | ready | — | — | Lease after TRI-008 |
+| TRI-011 | No assignable task (rent follow-up, inspection, verification, purchase request) | data/security (single schema owner) | founder approval of the design | high | blocked | — | — | Design note for approval |
+| TRI-012 | Staff would see every tenant, rent and lease, and editors can approve spend | data/security | ADR + founder decision | high | blocked | — | — | ADR draft (recommended: a restricted role that only sees its own tasks) |
+| TRI-013 | No inspection note or photo on a case; closing a case needs no confirmation | data/security | TRI-011/012; operator evidence | high | blocked | — | — | After the design |
+| TRI-014 | No supply purchase request or approval | feature engineer | TRI-011; operator evidence | high | blocked | — | — | — |
+| TRI-015 | One bank export can't be split across rooms | data/security | TRI-006; how transfers are referenced | high | blocked | — | — | Operator evidence |
+| TRI-016 | Contractor job page only in the SMS server | — | operator evidence | high | candidate | — | — | — |
+| TRI-017 | dormakaba: expected-access list compared by hand (no access changes) | — | operator evidence (product, admin account) | medium | candidate | — | — | — |
 
-Statuses: `candidate` (a hypothesis awaiting evidence), `ready → leased → building → verifying → reviewing → accepted-for-integration`, or `blocked`.
+Superseded: TRI-003 (navigation and wording) is kept as a candidate inside TRI-010. TRI-004 became TRI-008 and TRI-010. TRI-005 became TRI-007, TRI-009 and the spreadsheet import, which waits for the file.
+
+**Dependencies:**
+- TRI-006 → TRI-008 → TRI-010.
+- TRI-007 → TRI-009.
+- TRI-011 → TRI-013 and TRI-014.
+- TRI-012 gates any staff account.
+- TRI-001 gates all real data.
+- The schema tasks (011–015) have one owner and run one after another.
+
+Statuses: `candidate` (a hypothesis), `ready → leased → building → verifying → reviewing → accepted-for-integration`, or `blocked`.
 
 ### Founder inbox (material decisions only)
 
-1. **Repository visibility.** It is public. Make it private before any real material comes near it.
-2. **Where real Triana data lives.** Staging is in Sydney and labelled synthetic. Spanish residents' data needs a privacy and transfer assessment; EU hosting alone may not be enough.
-3. **Vercel plan.** A personal Hobby account can't be used commercially, and a team plan costs money.
-4. **Operator language and device.** To be answered by TRI-000.
-5. **Focus.** Is Triana (Madrid co-living) the wedge, or a learning case alongside the NSW thesis? This affects how much Spain-specific work is justified.
+1. **Repository:** make it private, and turn on MFA for every infrastructure account.
+2. **Real Triana data:**
+   - a new EU Supabase project (Paris or Frankfurt, Pro plan at $25 a month) with a Vercel Pro team ($20 per seat a month) and EU functions;
+   - staging stays synthetic.
+3. **GDPR:**
+   - The Owner is the controller and Property OS its processor.
+   - Residents receive an information notice.
+   - Processor agreements with Supabase, Vercel and the email provider.
+   - Decide whether Anthropic may see real data; until then, no model calls on real data.
+   - A professional check.
+4. **Retention** periods, and how audit history is erased.
+5. **Staff access:** which roles get accounts, and what each may see (TRI-012).
+6. **Accept ADR-0011, 0012 and 0013**, or amend them.
+7. **Bank:** start with the bank's own export (TRI-006/015); an aggregator only later.
+8. **dormakaba:** manual comparison only; no issuing or revoking access.
+9. **Bank date column:** when an export has both *Fecha valor* and *Fecha operación*, which one counts as the date the rent arrived? TRI-006 defaults to *Fecha valor*.
 
 ---
 
