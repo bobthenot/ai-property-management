@@ -48,7 +48,7 @@ From [operator-discovery.md](operator-discovery.md):
   1. ADR-0004 currently allows only safety notices under a standing policy, so it needs amending.
   2. A reminder must never go to someone who has paid. **Payment records must be current before any automatic send** (for example, payments reconciled within the last day). While rent is recorded by hand (no bank import yet, TRI-006b), automation would risk false reminders, so it starts only once payment data is reliably fresh.
 
-**Arrival with access set up (TRI-022).** When an agreement is activated with a start date, the resident receives arrival instructions and their dormakaba Mobile Access set-up before moving in, and access ends at move-out. How far this can be automated depends on what Mobile Access exposes (research in TRI-017). Physical access stays a separately authorised, high-risk action with a manual fallback.
+**Arrival with access set up (TRI-022).** When an agreement is activated with a start date, the resident receives arrival instructions and their dormakaba Mobile Access set-up before moving in, and access ends at move-out. How far this can be automated depends on which dormakaba system sits behind the Mobile Access app (resivo, exivo or evolo smart); see the staged plan in [dormakaba-access.md](dormakaba-access.md). Physical access stays a separately authorised, high-risk action with a manual fallback.
 
 ## The ten acceptance workflows today
 
