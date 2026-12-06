@@ -9,7 +9,7 @@ Follow the builder protocol in [docs/process/builder-protocol.md](docs/process/b
   - Synthetic data only until the real-data gate is approved.
   - Never put real tenant or operator material into Git, fixtures, prompts or logs. Observation notes live outside the repository, in `~/property-os-private/` (mode 700).
 - **Databases:**
-  - Destructive tests run only on a disposable stack with its own `project_id` and ports.
+  - Destructive tests run only on a disposable stack with its own `project_id` and ports: `scripts/disposable-stack.sh run -- <command>`.
   - Never run `db reset` or `local:bootstrap` against the founder's database (`property-os`, ports 54321/54322).
   - Migrations are forward-only, and the released ones are hashed in `supabase/released-migrations.json`.
 - **Founder approval** is needed for merges, deployments, hosted migrations, real data, live sends and any paid model use beyond the database budget.
