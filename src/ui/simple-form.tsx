@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
+import { parseMoneyInput } from "@/modules/money";
+
 import { apiRequest, errorMessage, newIdempotencyKey } from "./api-client";
 import { Notice } from "./primitives";
 
@@ -18,8 +20,9 @@ export interface SimpleField {
 
 /**
  * A small form that posts one command. Money fields are typed as decimals
- * (650.00) and sent as integer minor units (65000) under `<name>`; nothing is
- * converted between currencies.
+ * (650.00, 650,00, 1.234,56 or 1,234.56) and sent as integer minor units
+ * (65000) under `<name>`; an amount that reads two ways ("1.234") is refused,
+ * and nothing is converted between currencies.
  */
 export function SimpleForm({
   url,
@@ -56,9 +59,15 @@ export function SimpleForm({
       const raw = String(form.get(f.name) ?? "").trim();
       if (!raw) continue;
       if (f.type === "money") {
-        const n = Number(raw.replace(/[$,\s]/g, ""));
-        if (!Number.isFinite(n) || n <= 0) return setError(`${f.label}: enter an amount such as 650.00`);
-        body[f.name] = Math.round(n * 100);
+        const money = parseMoneyInput(raw);
+        if (!money.ok) {
+          return setError(
+            money.reason === "ambiguous"
+              ? `${f.label}: "${raw}" could be read two ways. Write it with its cents, such as 1234.00 or 1.234,00.`
+              : `${f.label}: enter an amount such as 650.00 or 650,00`,
+          );
+        }
+        body[f.name] = money.minor;
       } else if (f.type === "number") body[f.name] = Number(raw);
       else body[f.name] = raw;
     }
