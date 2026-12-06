@@ -141,7 +141,7 @@ describe("safety desk", () => {
     const a = await d.handle("+1", "water everywhere", ["flooding"]);
     expect(a.text).toMatch(/stop valve/);
     expect(sink.alerts).toMatchObject([{ recipient: "owner", event: "opened", kind: "flooding", to: "+34600000001" }]);
-    expect(d.openIncident("+1")?.id).toBe(a.incident.id);
+    expect((await d.openIncident("+1"))?.id).toBe(a.incident.id);
 
     const b = await d.handle("+1", "it's in the kitchen", []);
     expect(b.incident.id).toBe(a.incident.id);
@@ -161,13 +161,13 @@ describe("safety desk", () => {
     const r = await d.handle("+1", "false alarm, all good now", []);
     expect(r.incident.status).toBe("closed");
     expect(sink.alerts.at(-1)).toMatchObject({ event: "closed" });
-    expect(d.openIncident("+1")).toBeUndefined();
+    expect(await d.openIncident("+1")).toBeUndefined();
   });
   it("stops taking follow-ups after the window", async () => {
     const { d, c } = desk();
     await d.handle("+1", "gas smell", ["gas_smell"]);
     c.advance(21);
-    expect(d.openIncident("+1")).toBeUndefined();
+    expect(await d.openIncident("+1")).toBeUndefined();
   });
   it("never quotes the tenant to the owner for self-harm", async () => {
     const { d, sink } = desk();
@@ -199,7 +199,7 @@ describe("safety desk", () => {
     it("stops once acknowledged", async () => {
       const { d, sink, c } = desk();
       const r = await d.handle("+1", "gas smell", ["gas_smell"]);
-      expect(d.acknowledge(r.incident.id)).toBe(true);
+      expect(await d.acknowledge(r.incident.id)).toBe(true);
       c.advance(60); await d.tick();
       expect(sink.alerts).toHaveLength(1);
     });
@@ -221,7 +221,7 @@ describe("safety desk", () => {
       const { d, sink, c } = desk({ policy });
       await d.handle("+1", "gas smell", ["gas_smell"]);
       const r = await d.handle("+2", "pipe burst", ["flooding"]);
-      d.acknowledge(r.incident.id);
+      await d.acknowledge(r.incident.id);
       c.advance(30); await d.tick();
       expect(sink.alerts.some((a) => a.recipient === "tradie")).toBe(false);
     });
@@ -230,6 +230,16 @@ describe("safety desk", () => {
         expect(() => desk({ policy: { autoDispatch: { kinds: [k], afterMinutes: 20 } } })).toThrow(/not allowed/);
       }
       expect(() => desk({ policy, contacts: { owner: "+1" } })).toThrow(/tradesperson/);
+    });
+    it("looks the tradesperson up when it dispatches, not when the line starts", async () => {
+      let calls = 0;
+      const resolveUrgentTradie = async () => (calls++, "+34600000009");
+      const { d, sink, c } = desk({ policy, contacts: { owner: "+34600000001", resolveUrgentTradie } });
+      expect(calls).toBe(0);
+      await d.handle("+1", "pipe burst", ["flooding"]);
+      c.advance(20); await d.tick();
+      expect(calls).toBe(1);
+      expect(sink.alerts.filter((a) => a.recipient === "tradie")).toMatchObject([{ to: "+34600000009" }]);
     });
   });
 });

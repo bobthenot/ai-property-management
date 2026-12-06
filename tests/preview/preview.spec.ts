@@ -64,3 +64,7 @@ test("the hosted auth callback never exchanges a code in a preview", async ({ re
   expect(new URL(location ?? "", res.url()).pathname).toBe("/");
   expect(res.headers()["cache-control"]).toContain("no-store");
 });
+
+test("the local review surface does not exist in a preview deployment", async ({ request }) => {
+  expect((await request.get("/local-review/owner-journey")).status()).toBe(404);
+});

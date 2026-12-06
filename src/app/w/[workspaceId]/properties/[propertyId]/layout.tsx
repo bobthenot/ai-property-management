@@ -33,7 +33,7 @@ export default async function PropertyLayout({
       <PageHeader
         breadcrumbs={
           <>
-            <Link href={`/w/${workspaceId}/properties`}>Portfolio</Link>
+            <Link href={`/w/${workspaceId}/properties`}>Properties</Link>
             <span aria-hidden="true">›</span>
             <span>{property.label}</span>
           </>
@@ -72,8 +72,8 @@ export default async function PropertyLayout({
           { href: `${base}/assets`, label: "Assets" },
           { href: `${base}/people`, label: "People" },
           { href: `${base}/occupancy`, label: "Occupancy", unavailable: "M2" },
-          { href: `${base}/documents`, label: "Documents", unavailable: "M3" },
-          { href: `${base}/review`, label: "Facts and review", unavailable: "M3" },
+          { href: `${base}/documents`, label: "Documents" },
+          { href: `${base}/review`, label: "Facts and review" },
           { href: `${base}/maintenance`, label: "Maintenance", unavailable: "M5" },
           { href: `${base}/finances`, label: "Finances", unavailable: "M5" },
           { href: `${base}/activity`, label: "Activity" },

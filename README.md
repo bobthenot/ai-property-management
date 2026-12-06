@@ -35,6 +35,8 @@ Hold rent, bonds or contractor funds; serve legal notices; decide who gets housi
 | [docs/nsw-rules.md](docs/nsw-rules.md) | NSW obligations register (draft, counsel review pending) and questions for counsel |
 | [docs/decisions/](docs/decisions/README.md) | Decision records |
 | [docs/infrastructure-contract.md](docs/infrastructure-contract.md) | Proposed connected-platform contract: database, authorization, storage, Vercel and Supabase topology, milestones |
+| [docs/platform/phase-2.md](docs/platform/phase-2.md) | **Phase 2 (integration branch, not merged):** persistent tenancy-first product: onboarding, tenancies, finance, maintenance, one approval lifecycle, the model budget; local launch, ledger and evidence |
+| [docs/platform/consolidation.md](docs/platform/consolidation.md) | **Consolidated branch (December 2026):** migrations, canonical tables, security review, release restrictions, branch integration, local launch |
 | [docs/platform/](docs/platform/README.md) | What is implemented: local development, schema and authorization, staging procedure, integration handoff, security gates |
 | [docs/archive/](docs/archive/2026-11-design-inputs/README.md) | Earlier design inputs this base was built from (read-only) |
 

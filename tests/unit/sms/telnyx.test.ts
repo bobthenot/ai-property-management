@@ -51,6 +51,9 @@ describe("parseTelnyxEvent", () => {
       redacted: ["card_number"],
       media: [{ url: "https://media.example/1.jpg", contentType: "image/jpeg" }],
     });
+    // The stored raw envelope keeps the redacted text, never the card number.
+    expect(JSON.stringify(e.raw)).not.toContain("4242 4242");
+    expect(JSON.stringify(e.raw)).toContain("[card number removed]");
   });
   it("maps delivery statuses", () => {
     const body = (status: string) =>

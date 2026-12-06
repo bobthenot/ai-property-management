@@ -36,6 +36,13 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - name: Released migrations unchanged, append-only history, schema version
+        run: npm run db:check-migrations
+      - name: Migrations already on the base branch unchanged; release manifest only appended
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          npm run db:check-migrations -- --base FETCH_HEAD
       - run: npm test
       - run: npm run test:prototype
       - name: Production build (CI configuration, no backend secrets)
@@ -73,8 +80,12 @@ jobs:
         run: |
           npx supabase db reset
           npm run db:test
-      - name: Readiness marker only in the newest migration (partial schema is never "ready")
-        run: npm run db:check-marker
+      - name: Migration history, incomplete sequence and upgrade from the released M1 schema (populated synthetic workspace)
+        run: npm run db:check-upgrade
+      - name: pgTAP against the upgraded database
+        run: npm run db:test
+      - name: Back to a clean database
+        run: npx supabase db reset
       - name: Generated types match the schema
         run: |
           npm run db:types

@@ -11,6 +11,17 @@
 | [security-gates.md](security-gates.md) | Known limitations and the gates before any real data |
 | [reconciliation.md](reconciliation.md) | How the brief, the contract and earlier documents were reconciled, and the deviations |
 | [implementation-report.md](implementation-report.md) | Founder handoff report: what was built, the commands run and the results |
+| [lease-intake.md](lease-intake.md) | M3 first slice: lease upload, checks, extraction of terms, rules and sections, owner review |
+| [phase-2.md](phase-2.md) | **Start here (Phase 2):** integrated, persistent tenancy-first product: baselines, migrations, local launch, ledger, test evidence, security review, blockers, staging procedure |
+| [consolidation.md](consolidation.md) | The consolidated branch (December 2026): the consolidated branch, migration list and rules, canonical tables, security review, release restrictions, how feature branches integrate, local launch |
+| [integration-ledger.md](integration-ledger.md) | Tenancy-first MVP build: every feature branch, its tests, blockers and next integration action |
+| [tenancy-onboarding.md](tenancy-onboarding.md) | P1/P2: document-driven onboarding and the tenancy lifecycle (domain code, not persisted) |
+| [occupancy-extension.md](occupancy-extension.md) | Optional room-level rights and occupancy for co-living |
+| [finance.md](finance.md) | P3: rent schedules, payments, reconciliation, expenses, agency statements (no payment processing) |
+| [operations.md](operations.md) | P4: maintenance cases, approvals, inbox, deadlines, required actions |
+| [portability.md](portability.md) | Portable property export and import dry run; preserving local records |
+| [model-gateway.md](model-gateway.md) | Provider-neutral model gateway and the agent migration plan |
+| [owner-experience.md](owner-experience.md) | Owner navigation and the local, fixture-backed review surface |
 
 ## What exists
 

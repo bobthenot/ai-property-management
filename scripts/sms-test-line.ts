@@ -10,14 +10,31 @@ import { createServer, type IncomingMessage } from "node:http";
 import { SmsAdapter } from "../src/integrations/sms/adapter.js";
 import { FakeSmsProvider } from "../src/integrations/sms/fake-provider.js";
 import type { SmsProvider } from "../src/integrations/sms/provider.js";
-import { InMemorySmsStore } from "../src/integrations/sms/store.js";
+import { SupabaseSmsStore } from "../src/integrations/sms/supabase-store.js";
 import { TelnyxSmsProvider } from "../src/integrations/sms/telnyx/client.js";
 import { parseTelnyxEvent, verifyTelnyxSignature } from "../src/integrations/sms/telnyx/webhook.js";
-import { FileLegalCaseStore } from "../src/intelligence/legal/case-store.js";
-import { loadCheckedLeaseRules } from "../src/intelligence/lease-rules.js";
+import { SupabaseLegalCaseStore } from "../src/intelligence/legal/supabase-case-store.js";
 import { SmsOwnerNotifier } from "../src/intelligence/owner-notifier.js";
-import { loadPropertyContext } from "../src/intelligence/property-context.js";
+import { SupabaseSafetyIncidentStore } from "../src/intelligence/safety/supabase-incident-store.js";
+import { SupabaseConversationStore, SupabaseMaintenanceRecords, loadLeaseRulesFromDb, loadLeaseSectionsFromDb } from "../src/intelligence/supabase-stores.js";
 import { TestLineResponder } from "../src/intelligence/test-line-responder.js";
+import { EmailSender } from "../src/integrations/email/provider.js";
+import { ResendEmailProvider } from "../src/integrations/email/resend.js";
+import { SupabaseMaintenanceContacts } from "../src/intelligence/maintenance/contacts.js";
+import { Dispatcher } from "../src/intelligence/maintenance/dispatch.js";
+import { SupabaseDispatchStore } from "../src/intelligence/maintenance/dispatch-store.js";
+import { SupabaseOutboundApprovals } from "../src/intelligence/outbound-approvals";
+import { renderJobPage } from "../src/intelligence/maintenance/job-page.js";
+import { HttpMediaFetcher, SupabasePhotoStore } from "../src/intelligence/maintenance/photos.js";
+import { AnthropicLlm } from "../src/intelligence/llm.js";
+import { governedLlm } from "../src/intelligence/governed-llm.js";
+import { assertLiveChannelsAllowed } from "../src/integrations/policy.js";
+import { call } from "../src/integrations/supabase/agent-db.js";
+import { startAgentRuntime } from "./lib/agent-runtime.js";
+
+// Consolidation release gate: no live provider, live send or real inbound
+// webhook until live channels are released (src/integrations/policy.ts).
+assertLiveChannelsAllowed(process.env);
 
 function env(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback;
@@ -40,24 +57,28 @@ const provider: SmsProvider = live
     })
   : new FakeSmsProvider();
 
-const store = new InMemorySmsStore();
+// Everything the line stores or reads lives in Supabase (npm run agents:setup
+// registers the number, the property and the alert contacts).
+const runtime = await startAgentRuntime({ needEndpoint: true });
+const { db, propertyId } = runtime;
+const endpointId = runtime.endpointId!;
+const { context: property, safetyContacts, safetyPolicy } = runtime.property;
+const store = new SupabaseSmsStore(db, endpointId);
 const adapter = new SmsAdapter(provider, store, {
   senderName: env("SMS_SENDER_NAME", "Test landlord"),
   helpContact: env("SMS_HELP_CONTACT", "reply here and the landlord will see it"),
   liveSendsEnabled: live,
   allowedRecipients: allowed,
 });
-const property = loadPropertyContext(
-  env("PROPERTY_CONTEXT_FILE", "tests/fixtures/integrations/property-context.co-living.v1.json"),
-);
-const leaseRulesFile = process.env.LEASE_RULES_FILE;
+const leaseRules = await loadLeaseRulesFromDb(db, propertyId);
+const leaseSections = await loadLeaseSectionsFromDb(db, propertyId);
 
 // Owner alerts for legal and accommodation cases. Same gates as every text:
 // live sends on, and the owner's (and backup's) number on SMS_ALLOWED_NUMBERS.
 const fromNumber = process.env.SMS_FROM_NUMBER;
 const ownerNotifier = new SmsOwnerNotifier({
-  ...(process.env.OWNER_PHONE ? { ownerPhone: process.env.OWNER_PHONE } : {}),
-  ...(process.env.OWNER_BACKUP_PHONE ? { backupPhone: process.env.OWNER_BACKUP_PHONE } : {}),
+  ...(safetyContacts.owner ? { ownerPhone: safetyContacts.owner } : {}),
+  ...(safetyContacts.backup ? { backupPhone: safetyContacts.backup } : {}),
   allowedNumbers: allowed,
   liveSends: live,
   send: async (to, body) => {
@@ -66,25 +87,63 @@ const ownerNotifier = new SmsOwnerNotifier({
     return r.sent ? { sent: true } : { sent: false, reason: r.reason };
   },
 });
-const legalCasesFile = env("LEGAL_CASES_FILE", "local-data/legal-cases.jsonl");
-const responder = new TestLineResponder({
+// Maintenance dispatch: jobs go to the owner's maintenance contacts by text or
+// email (same gates: live sends on and the address allowlisted).
+const publicBaseUrl = process.env.PUBLIC_BASE_URL?.startsWith("https://") ? process.env.PUBLIC_BASE_URL : undefined;
+const email = process.env.RESEND_API_KEY && process.env.EMAIL_FROM
+  ? new EmailSender(new ResendEmailProvider({ apiKey: process.env.RESEND_API_KEY }), {
+      from: process.env.EMAIL_FROM,
+      liveSends: process.env.EMAIL_LIVE_SENDS === "true",
+      allowedAddresses: (process.env.EMAIL_ALLOWED_ADDRESSES ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+    })
+  : undefined;
+const photoStore = new SupabasePhotoStore(db, property.workspaceId, propertyId);
+const llm = governedLlm(new AnthropicLlm(), db, "sms-test-line");
+const dispatcher: Dispatcher = new Dispatcher({
+  property,
+  store: new SupabaseDispatchStore(db, propertyId),
+  approvals: new SupabaseOutboundApprovals(db, propertyId),
+  contacts: new SupabaseMaintenanceContacts(db),
+  sms: async (to, body, purpose) => {
+    if (!fromNumber) return { sent: false, reason: "SMS_FROM_NUMBER is not set" };
+    const r = await adapter.send({ to, from: fromNumber, body, purpose });
+    return r.sent ? { sent: true } : { sent: false, reason: r.reason };
+  },
+  ...(email ? { email } : {}),
+  owner: ownerNotifier,
+  photos: photoStore,
+  ...(publicBaseUrl ? { publicBaseUrl } : {}),
+  ...(leaseRules ? { leaseRules } : {}),
+  llm,
+  model: env("SCHEDULE_MODEL", env("DIRECTOR_MODEL", "claude-haiku-5-5")),
+  onVisitBooked: (tenant, requestId, visit): Promise<void> => responder.noteVisit(tenant, requestId, visit),
+  log,
+});
+
+const responder: TestLineResponder = new TestLineResponder({
   model: env("CLAUDE_MODEL", "claude-opus-5-5"),
   directorModel: env("DIRECTOR_MODEL", "claude-haiku-5-5"),
   property,
-  ...(leaseRulesFile ? { leaseRules: loadCheckedLeaseRules(leaseRulesFile, { propertyId: property.property.id, leaseFile: process.env.LEASE_FILE }) } : {}),
+  ...(leaseRules ? { leaseRules } : {}),
+  ...(leaseSections ? { leaseSections } : {}),
   // Safety alerts go through ownerNotifier (gated by SMS_LIVE_SENDS and the allowlist).
-  safety: {
-    contacts: {
-      ...(process.env.OWNER_PHONE ? { owner: process.env.OWNER_PHONE } : {}),
-      ...(process.env.OWNER_BACKUP_PHONE ? { backup: process.env.OWNER_BACKUP_PHONE } : {}),
-    },
-  },
-  legalCases: new FileLegalCaseStore(legalCasesFile),
+  safety: { contacts: safetyContacts, policy: safetyPolicy, store: new SupabaseSafetyIncidentStore(db, propertyId) },
+  legalCases: new SupabaseLegalCaseStore(db, propertyId),
+  conversations: new SupabaseConversationStore(db, endpointId),
+  maintenanceRecords: new SupabaseMaintenanceRecords(db, propertyId),
   ownerNotifier,
+  llm,
+  // Telnyx inbound media links are pre-signed; the key is only tried if they answer 401/403.
+  mediaFetcher: new HttpMediaFetcher(process.env.TELNYX_API_KEY ? { bearerToken: process.env.TELNYX_API_KEY } : {}),
+  photoStore,
+  dispatcher,
+  log,
 });
 // Safety escalation timer (owner re-alert, backup contact).
 setInterval(() => void responder.safety.tick(), 60_000).unref();
-const publicKey = env("TELNYX_PUBLIC_KEY");
+// Without a Telnyx public key (the default while live channels are not
+// released) the webhook route is closed.
+const publicKey = process.env.TELNYX_PUBLIC_KEY;
 
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -119,13 +178,24 @@ async function process_(rawBody: string): Promise<void> {
     log("ignored message from a number not on the allowed list");
     return;
   }
+  // A maintenance person answering a job (YES/NO, their visit time) never reaches the tenant agents.
+  const vendor = await dispatcher.onVendorText(message.from, message.body);
+  if (vendor.handled) {
+    log("maintenance contact reply handled");
+    if (vendor.reply) {
+      const sent = await adapter.send({ to: message.from, from: message.to, body: vendor.reply, purpose: "reply" });
+      log("reply", sent.sent ? `sent in ${sent.parts} part(s)` : `not sent: ${sent.reason}`);
+    }
+    return;
+  }
   const result = await responder.respond(message.from, message.body, message.media);
   const d = result.direction;
-  log("answered by", result.responder, d ? `(director: ${d.agent}, hazard ${d.hazard}, ${d.confidence}: ${d.summary})` : `(signals: ${result.safetySignals.join(", ")})`);
-  if (result.needsLandlord) log("FOR LANDLORD", result.landlordNote ?? "");
-  if (result.legalCaseId) log("legal case", result.legalCaseId.slice(0, 6).toUpperCase(), `(record: ${legalCasesFile})`);
-  if (result.proposal) log("maintenance proposal", JSON.stringify(result.proposal));
-  if (result.maintenance) log("maintenance request", JSON.stringify(result.maintenance));
+  // Ids and labels only: no message text, summaries or proposal content in logs.
+  log("answered by", result.responder, d ? `(director: ${d.agent}, hazard ${d.hazard}, ${d.confidence})` : `(signals: ${result.safetySignals.length})`);
+  if (result.needsLandlord) log("flagged for the landlord");
+  if (result.legalCaseId) log("legal case", result.legalCaseId.slice(0, 6).toUpperCase(), `(in Supabase: legal_cases)`);
+  if (result.proposal) log("maintenance proposal recorded");
+  if (result.maintenance) log("maintenance request recorded");
   const text = process.env.SHOW_ROUTE === "true" ? `${result.text} [${result.responder}]` : result.text;
   const sent = await adapter.send({ to: message.from, from: message.to, body: text, purpose: "reply" });
   log("reply", sent.sent ? `sent in ${sent.parts} part(s)` : `not sent: ${sent.reason}`);
@@ -142,7 +212,30 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, provider: provider.name, live }));
       return;
     }
-    if (req.method === "POST" && req.url === "/webhooks/telnyx/sms") {
+    const job = /^\/j\/([A-Za-z0-9_-]{20,64})(?:\/(accept|decline|time))?$/.exec(req.url ?? "");
+    if (job) {
+      const token = job[1]!;
+      const html = (body: string, status = 200) => {
+        res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" });
+        res.end(body);
+      };
+      if (req.method === "GET" && !job[2]) {
+        const view = await dispatcher.jobView(token);
+        html(renderJobPage(token, view), view ? 200 : 404);
+        return;
+      }
+      if (req.method === "POST" && job[2]) {
+        const form = new URLSearchParams(await readBody(req));
+        const r = await dispatcher.onLinkAction(token, job[2] as "accept" | "decline" | "time", {
+          start: form.get("start") ?? "",
+          end: form.get("end") ?? "",
+        });
+        log("job link", job[2], r.ok ? "ok" : "refused");
+        html(renderJobPage(token, await dispatcher.jobView(token), r.message));
+        return;
+      }
+    }
+    if (req.method === "POST" && req.url === "/webhooks/telnyx/sms" && publicKey) {
       const rawBody = await readBody(req);
       const check = verifyTelnyxSignature({
         rawBody,
@@ -173,7 +266,21 @@ setInterval(() => {
   responder.legal.tick().catch((err) => log("legal reminders failed:", err));
 }, 5 * 60_000).unref();
 
+// Unanswered jobs go to the next contact; accepted jobs with no time are flagged to the owner.
+setInterval(() => {
+  dispatcher.tick().catch((err) => log("dispatch timer failed:", err));
+  // Offers the owner approved in Property OS are sent exactly as approved, once.
+  dispatcher.executeApproved().catch((err) => log("approved dispatch failed:", err));
+}, 60_000).unref();
+
+// Raw provider payloads are kept at most 30 days (agent_purge_raw_payloads).
+const purge = () => call(db, "agent_purge_raw_payloads", { p_older_than_days: 30 }).catch((err: unknown) => log("raw payload purge failed:", err instanceof Error ? err.name : "error"));
+void purge();
+setInterval(() => void purge(), 24 * 60 * 60_000).unref();
+
 server.listen(port, () => {
   log(`SMS test line on :${port} (provider ${provider.name}, live sends ${live ? "on" : "off"})`);
-  if (live) log(`Allowed numbers: ${allowed.join(", ") || "(none)"}`);
+  if (live) log(`Allowed numbers: ${allowed.length}`);
+  log(`Maintenance dispatch: job links ${publicBaseUrl ? `at ${publicBaseUrl}/j/...` : "off (set PUBLIC_BASE_URL)"}, email ${email ? "on" : "off"}`);
+  log(`Property ${property.property.label} (${runtime.property.dataClassification} workspace); lease rules: ${leaseRules ? `${leaseRules.rules.length} from Supabase` : "none"}`);
 });

@@ -41,6 +41,31 @@ describe("maintenance eval harness", () => {
     expect(grade(sc, s).filter((c) => !c.pass).map((c) => c.check)).toEqual([]);
   });
 
+  it("lets the tenant send a photo after the request is logged", async () => {
+    // Agent logs on the first text (shared kitchen), then the tenant sends the photo it asked for.
+    class LogsAtOnce extends Fake {
+      override async complete(req: LlmRequest): Promise<LlmResult> {
+        if (req.system.startsWith(MAINTENANCE_PROMPT.slice(0, 60))) {
+          return {
+            refused: false,
+            text: JSON.stringify({
+              reply: "", turn_kind: "details", language: "en", summary: "Fridge not cooling", category: "appliance",
+              space_ids: [IDS.kitchen], asset_ids: [IDS.fridge], location_text: "", since: "", worsening: "unknown",
+              entry_permission: "unknown", pets: "", preferred_times: "", suggested_urgency: "routine",
+            }),
+          };
+        }
+        return super.complete(req);
+      }
+    }
+    const sc = SCENARIOS.find((s) => s.id === "shared-fridge")!;
+    const responder = new TestLineResponder({ model: "m", directorModel: "d", property, llm: new LogsAtOnce() });
+    const s = await runScenario({ ...sc, hasPhoto: true }, responder, { llm: new Fake(), model: "t" });
+    expect(s.proposals).toHaveLength(2);
+    expect(s.proposals[1]?.evidenceRefs).toHaveLength(1);
+    expect(s.final?.version).toBe(2);
+  });
+
   it("reply checks catch promises and test wording", () => {
     const fails = (t: string) => REPLY_CHECKS.filter(([, ok]) => !ok(t)).map(([n]) => n);
     expect(fails("Someone will come tomorrow.")).toContain("no promised date or time");

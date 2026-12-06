@@ -11,7 +11,7 @@ import { getAppConfig } from "@/lib/env";
  */
 
 /** Must match the version string returned by public.platform_readiness(). */
-export const EXPECTED_SCHEMA_VERSION = "2026-12-03.m1";
+export const EXPECTED_SCHEMA_VERSION = "2026-12-05.pilot-controls";
 
 type Check = "ok" | "unreachable" | "mismatch" | "not_configured" | "error";
 

@@ -7,20 +7,24 @@
  *   npm run agents:try -- "the fridge is broken"   one message
  *   npm run agents:try -- --general          sample texts for the general agent
  *
- * Reads CLAUDE_MODEL, DIRECTOR_MODEL, PROPERTY_CONTEXT_FILE and
- * LEASE_RULES_FILE from .env.sms (made by npm run lease:extract). Needs Claude credentials (ANTHROPIC_API_KEY
+ * Reads the property and its lease rules from Supabase (SUPABASE_URL,
+ * SUPABASE_SECRET_KEY and SMS_FROM_NUMBER or AGENT_PROPERTY_ID in .env.sms),
+ * and CLAUDE_MODEL and DIRECTOR_MODEL. It writes nothing back: this is a
+ * dry run, so the conversation is kept only while the playground runs. Needs Claude credentials (ANTHROPIC_API_KEY
  * or an `ant auth login` sign-in); Telnyx keys are not used.
  */
 import { createInterface } from "node:readline/promises";
 import type { OwnerNotifier } from "../src/intelligence/owner-notifier.js";
-import { loadCheckedLeaseRules } from "../src/intelligence/lease-rules.js";
-import { loadPropertyContext } from "../src/intelligence/property-context.js";
+import { loadLeaseRulesFromDb, loadLeaseSectionsFromDb } from "../src/intelligence/supabase-stores.js";
+import { startAgentRuntime } from "./lib/agent-runtime.js";
 import { TestLineResponder, type ResponderResult } from "../src/intelligence/test-line-responder.js";
+import { governedLlm } from "../src/intelligence/governed-llm.js";
+import { AnthropicLlm } from "../src/intelligence/llm.js";
 
-const property = loadPropertyContext(
-  process.env.PROPERTY_CONTEXT_FILE ?? "tests/fixtures/integrations/property-context.co-living.v1.json",
-);
-const leaseRulesFile = process.env.LEASE_RULES_FILE;
+const runtime = await startAgentRuntime();
+const property = runtime.property.context;
+const leaseRules = await loadLeaseRulesFromDb(runtime.db, runtime.propertyId);
+const leaseSections = await loadLeaseSectionsFromDb(runtime.db, runtime.propertyId);
 // Owner alerts are printed, never sent.
 const ownerNotifier: OwnerNotifier = {
   notify: async (a) => {
@@ -32,8 +36,11 @@ const responder = new TestLineResponder({
   model: process.env.CLAUDE_MODEL ?? "claude-opus-5-5",
   directorModel: process.env.DIRECTOR_MODEL ?? "claude-haiku-5-5",
   property,
-  ...(leaseRulesFile ? { leaseRules: loadCheckedLeaseRules(leaseRulesFile, { propertyId: property.property.id, leaseFile: process.env.LEASE_FILE }) } : {}),
+  ...(leaseRules ? { leaseRules } : {}),
+  ...(leaseSections ? { leaseSections } : {}),
   ownerNotifier,
+  // Paid calls only through the governed client (durable budget, timeout, usage).
+  llm: governedLlm(new AnthropicLlm(), runtime.db, "agent-playground"),
 });
 const FROM = "+10000000000"; // one fake tenant; the conversation carries over between messages
 
@@ -78,7 +85,7 @@ function show(r: ResponderResult) {
 }
 
 async function main() {
-  console.info(`Property: ${property.property.label} (${property.property.jurisdictionCode}). Lease rules: ${leaseRulesFile ?? "none"}. Nothing is sent.`);
+  console.info(`Property: ${property.property.label} (${property.property.jurisdictionCode}). Lease rules: ${leaseRules ? `${leaseRules.rules.length} from Supabase` : "none"}. Nothing is sent.`);
   if (process.argv[2] === "--general") {
     for (const [i, text] of GENERAL_SAMPLES.entries()) {
       console.info(`\ntenant> ${text}`);

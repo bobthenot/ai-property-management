@@ -164,7 +164,7 @@ The independent review confirmed that the PR-triggered CI run for `181cdbe` pass
 
 | Item | Change | Evidence |
 |---|---|---|
-| 1. Readiness marker | `platform_readiness()` moved from the first migration to the newest, so a partially applied sequence cannot report "ready" | `npm run db:check-marker` (in CI): static check plus a real reset to the second-to-last migration (probe 404 → schema mismatch). It failed against the `181cdbe` layout and passes now. 5 readiness unit tests. |
+| 1. Readiness marker | `platform_readiness()` moved from the first migration to the newest, so a partially applied sequence cannot report "ready" | Superseded in December 2026 by `npm run db:check-migrations` / `db:check-upgrade` ([consolidation.md](consolidation.md)), which keep released migrations unchanged. Original check: static check plus a real reset to the second-to-last migration (probe 404 → schema mismatch). It failed against the `181cdbe` layout and passes now. 5 readiness unit tests. |
 | 2. Vercel metadata | `APP_ENV=staging` now requires `VERCEL_ENV=production`, so the guard fails closed if system variables are not exposed. Health reports `vercelEnv`. The runbook covers per-variable environment scoping and post-deploy verification. | 1 new unit test; the preview test asserts `vercelEnv: preview` |
 | 3–4. Docs | The PR description shows the latest CI results. The SMS reconciliation is stated as tested against the intermediate commit `cb4f259`, and Liam re-runs the checks on the final `main`. | — |
 
