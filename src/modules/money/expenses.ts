@@ -9,17 +9,34 @@ import type { RentPayment } from "./transactions";
  * tenant: responsibility is assessed separately (operations workflows).
  */
 
+/** Must equal the database's expenses_category_check (tests/unit/finance/expense-categories.test.ts). */
 export const EXPENSE_CATEGORIES = [
   "repairs_maintenance",
-  "agent_fees",
-  "council_rates",
-  "water",
-  "strata_levies",
-  "insurance",
+  "utilities",
   "cleaning",
+  "insurance",
+  "rates_taxes",
+  "strata_body_corporate",
+  "agent_fees",
+  "gardening",
+  "legal",
   "other",
 ] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+/** Plain labels for the operator. Spanish equivalents (e.g. IBI, comunidad) are confirmed with the operator first. */
+export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
+  repairs_maintenance: "Repairs and maintenance",
+  utilities: "Utilities (electricity, water, gas, internet)",
+  cleaning: "Cleaning and supplies",
+  insurance: "Insurance",
+  rates_taxes: "Property taxes and rates",
+  strata_body_corporate: "Building / owners' association fees",
+  agent_fees: "Agent or management fees",
+  gardening: "Gardening",
+  legal: "Legal",
+  other: "Other",
+};
 
 export interface Expense {
   id: string;
