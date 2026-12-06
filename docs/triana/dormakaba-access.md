@@ -22,6 +22,18 @@
 
 **Known:** a revoked resivo key takes effect only when the resident's app refreshes, so **the end date must be set when the key is issued**, not only revoked later.
 
+## Answers so far (founder-reported, 5 December 2026)
+
+- **Residents use the dormakaba mobile access app.** Every resident needs it; it holds their digital key.
+- **Access is per person and per door:** each resident gets their own room, plus the garage and the house door and gates. So the room doors have electronic locks, and each resident needs a specific set of doors, not one key for the house.
+
+**What this tells us.** Systems whose residents receive keys in the Mobile Access app are **exivo** and **evolo smart**. resivo residents normally use the resivo home app, which makes resivo less likely. The deciding question is what Local operations uses to *send* keys:
+
+- a **website** (the exivo web app) → exivo: a cloud API exists, so Stages 1 and 2 are possible;
+- the **evolo smart phone app** → evolo smart: no cloud API was found, so Stage 0 only.
+
+**For the expected-access list (Stage 0)**, each resident's line names their room door plus the shared doors (garage, house door, gates), with the agreement's start and end dates.
+
 ## Staged plan
 
 **Stage 0: no connection (can start once residents are participants, TRI-020).**
@@ -54,13 +66,13 @@
 
 Never share passwords or API keys. Keep any photos in `~/property-os-private/`, outside the repository.
 
-1. Which tool do you use to give access: a website, a phone app or desktop software? What is it called? (A screenshot of the logo or address is enough.)
-2. Which app(s) do residents install: dormakaba mobile access, resivo home, evolo smart, other?
+1. **(Most important.)** When you give someone a key, where do you do it: on a website (which address?) or in a phone app (which app: evolo smart, exivo, other)? Residents use dormakaba mobile access to *receive* keys; this question is about the tool used to *send* them.
+2. ~~Which app do residents install?~~ Answered: dormakaba mobile access.
 3. How does a resident get access today, step by step? How long does it take, and what goes wrong?
 4. Who holds the owner or admin account?
 5. Is there an "API" or "Integrations" section in the admin settings? (Yes or no only.)
 6. Is the system online (a gateway or hub)? Can you change access remotely?
-7. How many doors are there (street, common areas, rooms)? Do they have keypads? Is there a photo of the lock or reader?
+7. Answered in part: room doors, the garage, the house door and gates. How many of each? Do any have keypads? Is there a photo of a lock or reader?
 8. Who installed it? Is there a service contract or a subscription invoice?
 9. How is access removed at move-out today? Are there fallback cards, PINs or keys, and who holds them?
 10. Can keys be time-limited in your tool?
