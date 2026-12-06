@@ -8,7 +8,7 @@ The **single ledger** for Property OS work, under the [builder protocol](../proc
 
 | ID | Problem (evidence) | Owner | Depends on | Risk | Status | Candidate SHA / tests | Review | Next action |
 |---|---|---|---|---|---|---|---|---|
-| TRI-000 | Baseline of how the operator runs Triana ([discovery guide](../triana/operator-discovery.md)). Founder answers recorded 5 December: messaging first, phones, Spanish or English, Mobile Access, supply lists | founders + orchestrator (analyst) | — | low | building | — | — | Collect: the bank and a blanked export, how repairs are confirmed in practice (observe), supply list format, WhatsApp chats or group, Mobile Access admin |
+| TRI-000 | Baseline of how the operator runs Triana ([discovery guide](../triana/operator-discovery.md)). Two rounds of founder answers recorded 5 December | founders + orchestrator (analyst) | — | low | building | — | — | Still open: the bank and an export, how repairs are confirmed (observe), the dormakaba answers from Local operations |
 | TRI-001 | Real-data gate: EU project, privacy basics, processor agreements, access, retention, restore, passkeys | orchestrator (data/security); founders decide | inbox 1–6 | high | blocked | — | — | Founder decisions |
 | TRI-002 | Activated agreement showed meaningless blockers and lost source passages (walkthrough) | orchestrator | — | low | accepted-for-integration | `532c875`; typecheck, lint, unit, browser check | orchestrator (low tier) | Integrate |
 | TRI-006a | Typed amounts misread by 100× (e.g. "650,00" became 65,000) | feature engineer + orchestrator | — | medium | accepted-for-integration | `625402f`; 452 unit, 12 database finance tests | Three reviews; the typed-amount part was confirmed on 29 cases | Integrate |
@@ -20,12 +20,16 @@ The **single ledger** for Property OS work, under the [builder protocol](../proc
 | TRI-011 | No assignable task (rent follow-up, inspection, verification, purchase request) | data/security (single schema owner) | founder approval of the design | high | blocked | — | — | Design note for approval |
 | TRI-012 | Staff access. Staff work by phone and messaging, so: messaging first through the agent with per-sender permissions; desktop accounts only for the Owner, Local operations and the founder. Today any member sees everything and editors approve spending | data/security + Liam (channels) | ADR + founder decision | high | blocked | — | — | ADR draft |
 | TRI-013 | Repair verification: record the contractor's "done" message and photo on the case; Cleaning & inspection checks in person and confirms with no extra steps | data/security | TRI-011/012; observe the current practice | high | blocked | — | — | Observe first |
-| TRI-014 | Supply list: from Cleaning & inspection's message; the Owner marks items bought; the cost becomes an expense (no approval step) | feature engineer | TRI-011; the list format | medium | blocked | — | — | — |
+| TRI-014 | Supplies: Cleaning & inspection's list, usually an Amazon delivery; the cost becomes an expense from the order (no approval step) | feature engineer | the order confirmation format | medium | candidate | — | — | — |
 | TRI-015 | One bank export can't be split across rooms | data/security | TRI-006; how transfers are referenced | high | blocked | — | — | Operator evidence |
 | TRI-016 | Contractor job page only in the SMS server | — | operator evidence | high | candidate | — | — | — |
 | TRI-017 | dormakaba **Mobile Access**: an expected-access list compared by hand (no access changes) | — | whether Mobile Access has an admin API or export | medium | candidate | — | — | Ask for the admin setup |
 | TRI-018 | Residents and staff talk to the platform by WhatsApp or SMS through the communications agent (late-rent reminders, repair updates, supply lists) | Liam (channels) + orchestrator | live-channel gate; WhatsApp Business provider; privacy (TRI-001) | high | candidate | — | — | Coordinate with Liam; provider options |
 | TRI-019 | Approve from the phone: a reply approves a drafted message or action, still bound to its exact content | data/security | TRI-018 | high | candidate | — | — | Design note |
+| TRI-020 | Residents as participants: a mobile page with no app (their agreement, payments and receipts, requests with photos, house notices) plus SMS/WhatsApp through the agent | Liam (channels) + data/security | TRI-001, TRI-018, an ADR on resident access | high | candidate | — | — | ADR draft for resident access |
+| TRI-021 | Automatic late-rent reminders and late charges under an Owner-approved standing policy; charges only as the signed agreement states | data/security | ADR-0004 amendment; legal check (Spain); payment data reliably current (TRI-006b or a bank feed); TRI-018 | high | blocked | — | — | Founder decisions 12–13 |
+| TRI-022 | Arrival set up in advance: instructions and dormakaba Mobile Access before move-in, access ending at move-out | orchestrator + Local operations | TRI-017 research; TRI-020; a separate access authorisation | high | candidate | — | — | Research results (TRI-017) |
+| TRI-023 | Signing agreements electronically (valid in Spain) | — | a provider choice; legal check; TRI-020 | high | candidate | — | — | Founder decision 14 |
 
 Superseded: TRI-003 (navigation and wording) is kept as a candidate inside TRI-010. TRI-004 became TRI-008 and TRI-010. TRI-005 became TRI-007, TRI-009 and the spreadsheet import, which waits for the file.
 
@@ -61,6 +65,13 @@ Statuses: `candidate` (a hypothesis), `ready → leased → building → verifyi
 9. **Bank date column:** when an export has both *Fecha valor* and *Fecha operación*, which one counts as the date the rent arrived? TRI-006 defaults to *Fecha valor*.
 10. **TRI-006, decided 5 December:** keep the typed-amount fix; restore the bank reader; rebuild bank import around the operator's export. (Original escalation below.)
 11. **WhatsApp:** a WhatsApp Business provider and the live-channel gate are needed for messaging-first staff and resident workflows (TRI-018). This is shared with Liam's channel work.
+12. **Automatic late-rent reminders (TRI-021).**
+    - Approve one standing policy: templates, timing, channel and stop conditions.
+    - This amends ADR-0004, which today allows only safety notices to run without per-message approval.
+    - Accept the safeguard: no automatic reminder unless payments were reconciled within the last day.
+13. **Late charges:** applied only where the signed agreement states them. Confirm with a professional that they are enforceable in Spain.
+14. **E-signature (TRI-023):** choose a provider, and confirm legal validity under eIDAS for Spanish rental agreements.
+15. **What a "new housemate" notice may share** (date, room, anything personal only with consent).
 
     Original escalation for item 10: **TRI-006, escalated.** A general bank CSV reader can't be made safe by counting cells; three reviews found silent misreads, some already present in today's importer. Recommendation:
     - (a) **Keep** the typed-amount fix (manual fields read "650,00" correctly and refuse ambiguous input; reviewers confirmed it).

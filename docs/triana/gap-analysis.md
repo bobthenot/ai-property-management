@@ -20,6 +20,36 @@ From [operator-discovery.md](operator-discovery.md):
 5. **Language is Spanish or English per person.**
 6. **dormakaba Mobile Access** is the product in use (TRI-017).
 
+## Residents, automatic reminders and arrival (5 December, second round)
+
+**Residents as participants (TRI-020).**
+- **Exists:**
+  - Liam's SMS assistant already takes maintenance reports with photos and answers questions from the uploaded lease (fake provider only).
+  - The platform has each resident's agreement, payments and cases.
+- **Missing:**
+  - a resident view, as a mobile page with no app and a link sent by message, showing only their own agreement, payments, receipts, requests and house notices;
+  - signing the agreement;
+  - notifications.
+- **Design constraints:**
+  - A resident sees only their own records; this is new access, so it's high risk and needs an ADR and tests.
+  - Signing needs a legally valid e-signature in Spain (eIDAS); choose a provider and get a professional check.
+  - A "new housemate arriving" notice shares only what's needed (date, maybe the room), with consent for anything personal.
+  - Every message goes out only once live channels are approved (TRI-018).
+
+**Automatic late-rent reminders (TRI-021).** The founder wants no per-message approval. The safe form:
+- **The Owner approves the policy once:**
+  - templates in Spanish and English;
+  - timing (for example the day after the due date, then after the agreement's grace period);
+  - the channel;
+  - stop conditions: payment recorded, a dispute flagged, a pause by Local operations.
+- **The system then sends automatically within that policy,** and every send is audited.
+- **A late charge is applied only as the signed agreement states it.** The grace period, late fee and amount are already lease terms the owner confirms. Whether a given charge is enforceable in Spain needs a professional check.
+- **Two safeguards:**
+  1. ADR-0004 currently allows only safety notices under a standing policy, so it needs amending.
+  2. A reminder must never go to someone who has paid. **Payment records must be current before any automatic send** (for example, payments reconciled within the last day). While rent is recorded by hand (no bank import yet, TRI-006b), automation would risk false reminders, so it starts only once payment data is reliably fresh.
+
+**Arrival with access set up (TRI-022).** When an agreement is activated with a start date, the resident receives arrival instructions and their dormakaba Mobile Access set-up before moving in, and access ends at move-out. How far this can be automated depends on what Mobile Access exposes (research in TRI-017). Physical access stays a separately authorised, high-risk action with a manual fallback.
+
 ## The ten acceptance workflows today
 
 | # | Workflow | Status | What prevents adoption | Next step |

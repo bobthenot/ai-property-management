@@ -24,6 +24,19 @@ These come from the founder, not yet from observation. Roles only; the names-to-
 | Devices | Each role works on the phone; ideally they talk to the platform by SMS or WhatsApp. The Owner, Local operations and the founder use a desktop when they need it | Staff need the messaging channel more than workspace screens. Desktop screens are for the Owner, Local operations and the founder |
 | Language | Spanish or English, per person | Both languages, chosen per person |
 
+**Added 5 December (second round):**
+
+| Topic | Founder-reported | Implication |
+|---|---|---|
+| Tenants | Residents also need the platform from their side: submit maintenance requests, review and sign their agreement, see payment notifications, hear about a new housemate arriving, and be notified by SMS or similar | A resident-facing participation: a mobile web page plus SMS/WhatsApp through the agent (TRI-020) |
+| Late rent | Should be automatic, with no approval by Local operations. If a resident hasn't paid, they are told they are late, and that a late charge will apply if they don't pay soon | An Owner-approved standing policy instead of per-message approval (TRI-021). Only charges the signed agreement states. Never reminds a resident who has paid but isn't recorded yet |
+| Arrival | Ideally, residents arrive already set up through the platform: instructions and the dormakaba Mobile Access connection, so Local operations helps much less on arrival | Pre-arrival onboarding, with access tied to the agreement's dates (TRI-022, after TRI-017) |
+| Bank | Name not known yet; no export yet | TRI-006b stays blocked; rent recorded by hand |
+| Repair confirmation | Not yet known; probably the contractor texts Local operations or Cleaning & inspection that it's done | Observe; TRI-013 records that message when channels exist |
+| Supplies | Probably an Amazon delivery | The expense is the order; capture it from the order confirmation or enter it by hand (TRI-014) |
+| Staff chats | Individual WhatsApp or SMS chats, not groups | The agent talks to each person one to one |
+| Mobile Access admin | Done by Local operations today | Local operations answers the dormakaba questions (TRI-017) |
+
 **Still to collect:**
 - the bank and a blanked export;
 - how repair confirmation happens in practice (observe it);
