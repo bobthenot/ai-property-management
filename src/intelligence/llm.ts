@@ -50,12 +50,29 @@ export interface Segment {
   evidence: Evidence[];
 }
 
+/** What the provider billed for one call (thinking counts as output). */
+export interface LlmUsage {
+  /** The model that served the reply (a fallback may differ from the request). */
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheWriteTokens: number;
+  cacheReadTokens: number;
+  /** More than one model ran (server-side fallback). */
+  fellBack: boolean;
+}
+
 export type LlmResult =
-  | { refused: false; text: string; evidence?: Evidence[]; segments?: Segment[]; /** The reply hit maxTokens and is cut off. */ truncated?: boolean }
-  | { refused: true };
+  | { refused: false; text: string; evidence?: Evidence[]; segments?: Segment[]; /** The reply hit maxTokens and is cut off. */ truncated?: boolean; usage?: LlmUsage }
+  | { refused: true; usage?: LlmUsage };
+
+export interface LlmCallOptions {
+  /** Aborting cancels the HTTP request. */
+  signal?: AbortSignal;
+}
 
 export interface LlmClient {
-  complete(req: LlmRequest): Promise<LlmResult>;
+  complete(req: LlmRequest, opts?: LlmCallOptions): Promise<LlmResult>;
 }
 
 // Server-side refusal fallbacks exist only on these model families.
@@ -66,7 +83,8 @@ const NO_EFFORT_MODELS = /^claude-(haiku-4|sonnet-4-5|3)/;
 export class AnthropicLlm implements LlmClient {
   constructor(private readonly client: Anthropic = new Anthropic()) {}
 
-  async complete(req: LlmRequest): Promise<LlmResult> {
+  async complete(req: LlmRequest, opts: LlmCallOptions = {}): Promise<LlmResult> {
+    const requestOptions = opts.signal ? { signal: opts.signal } : undefined;
     const outputConfig: Record<string, unknown> = {};
     if (req.effort && !NO_EFFORT_MODELS.test(req.model)) outputConfig.effort = req.effort;
     if (req.jsonSchema) outputConfig.format = { type: "json_schema", schema: req.jsonSchema };
@@ -119,18 +137,39 @@ export class AnthropicLlm implements LlmClient {
               ...(params as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming),
               betas: ["server-side-fallback-2026-07-01"],
               fallbacks: "default",
-            } as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming)
+            } as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, requestOptions)
             .finalMessage()
         : await this.client.beta.messages.create({
             ...(params as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming),
             betas: ["server-side-fallback-2026-07-01"],
             fallbacks: "default",
-          })
+          }, requestOptions)
       : stream
-        ? await this.client.messages.stream(params as Anthropic.Messages.MessageStreamParams).finalMessage()
-        : await this.client.messages.create(params as Anthropic.Messages.MessageCreateParamsNonStreaming);
+        ? await this.client.messages.stream(params as Anthropic.Messages.MessageStreamParams, requestOptions).finalMessage()
+        : await this.client.messages.create(params as Anthropic.Messages.MessageCreateParamsNonStreaming, requestOptions);
 
-    if (response.stop_reason === "refusal") return { refused: true };
+    // Usage is always present on real responses; tolerate fakes without it.
+    const u = (response.usage ?? {}) as {
+      input_tokens?: number | null;
+      output_tokens?: number | null;
+      cache_creation_input_tokens?: number | null;
+      cache_read_input_tokens?: number | null;
+      iterations?: { type?: string; input_tokens?: number | null; output_tokens?: number | null; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null }[] | null;
+    };
+    // With a fallback, each attempt (including one that declined mid-stream)
+    // is billed; the per-attempt counts are in usage.iterations. Use the
+    // larger of the top-level and summed counts so nothing is under-counted.
+    const sum = (k: "input_tokens" | "output_tokens" | "cache_creation_input_tokens" | "cache_read_input_tokens") =>
+      Math.max(u[k] ?? 0, (u.iterations ?? []).reduce((n, i) => n + (i[k] ?? 0), 0));
+    const usage: LlmUsage = {
+      model: response.model ?? req.model,
+      inputTokens: sum("input_tokens"),
+      outputTokens: sum("output_tokens"),
+      cacheWriteTokens: sum("cache_creation_input_tokens"),
+      cacheReadTokens: sum("cache_read_input_tokens"),
+      fellBack: (u.iterations ?? []).some((i) => i.type === "fallback_message") || (response.model ?? req.model) !== req.model,
+    };
+    if (response.stop_reason === "refusal") return { refused: true, usage };
     type Block = {
       type: string;
       text?: string;
@@ -160,6 +199,7 @@ export class AnthropicLlm implements LlmClient {
       text,
       ...(evidence.length ? { evidence, segments } : {}),
       ...(response.stop_reason === "max_tokens" ? { truncated: true } : {}),
+      usage,
     };
   }
 }

@@ -6,6 +6,7 @@ import type { LeaseRulesV1 } from "../../integrations/contracts/lease-rules.js";
 import type { EmailSender } from "../../integrations/email/provider.js";
 import type { LlmClient } from "../llm.js";
 import type { OwnerNotifier } from "../owner-notifier.js";
+import type { OutboundApprovals } from "../outbound-approvals.js";
 import { placesOf, type PropertyContextV1 } from "../property-context.js";
 import type { MaintenanceContactDirectory } from "./contacts.js";
 import type { DispatchStore } from "./dispatch-store.js";
@@ -23,11 +24,13 @@ import {
 } from "./scheduling.js";
 
 /**
- * Getting a maintenance person to come (Liam, 2026-12-03: "never ask, always
- * send"). Once a request is logged:
+ * Getting a maintenance person to come. Once a request is logged:
  *
- *   1. offer   the first matching contact gets the job by text or email, with a
- *              reply code and a job link; the owner gets a copy
+ *   1. offer   the first matching contact is chosen and the exact text or
+ *              email is proposed as an outbound action. Phase 2 (replacing
+ *              "never ask, always send"): the owner approves it in the app,
+ *              the database checks that approval, and executeApproved() sends
+ *              exactly what was approved, once
  *   2. answer  YES -> ask for a time; NO, or no answer by the deadline -> the
  *              next contact; nobody left -> the owner is asked to arrange it
  *   3. time    a model reads their proposed time; code checks it against the
@@ -64,6 +67,11 @@ export interface VisitBooked {
 export interface DispatcherOptions {
   property: PropertyContextV1;
   store: DispatchStore;
+  /**
+   * Phase 2: every offer is an outbound action the owner approves in the app
+   * (outbound_actions). Nothing is sent to a contact before that.
+   */
+  approvals: OutboundApprovals;
   contacts: MaintenanceContactDirectory;
   sms: SendSms;
   email?: EmailSender;
@@ -166,26 +174,89 @@ export class Dispatcher {
     const code = replyCode();
     const token = randomBytes(24).toString("base64url");
     const deadline = new Date(this.now().getTime() + REPLY_WAIT_MS[job.urgency]);
-    let d = await this.opts.store.open(job.requestId, {
+    const d = await this.opts.store.open(job.requestId, {
       attemptNo: tried.length + 1,
       contactId: next.c.contactId,
       contactName: next.c.name,
       method: next.reach.method,
       address: next.reach.address,
-      status: "sent",
+      status: "awaiting_owner",
       replyCode: code,
       tokenHash: hashToken(token),
       deadlineAt: deadline.toISOString(),
     });
-    const sent = await this.sendOffer(job, d, token);
-    if (!sent.sent) {
-      d = await this.opts.store.update(d, { status: "failed", event: "send_failed", detail: { reason: (sent.reason ?? "send failed").slice(0, 200) } });
-      this.log("dispatch", job.ref, `attempt ${d.attemptNo} not sent: ${sent.reason}`);
+    const offer = this.composeOffer(job, d, token);
+    if (!offer.ok) {
+      await this.opts.store.update(d, { status: "failed", event: "send_failed", detail: { reason: offer.reason.slice(0, 200) } });
       await this.offerNext(job, [...tried, d]);
       return;
     }
-    this.log("dispatch", job.ref, `attempt ${d.attemptNo} sent by ${d.method}`);
-    await this.toOwner(job, "maintenance_sent", `Job ${job.ref} (${urgencyWord(job.urgency)}${job.summary}) sent to ${d.contactName} by ${d.method === "sms" ? "text" : "email"}. If they don't answer by ${formatWhen(deadline, this.tz)}, I'll try the next contact.`);
+    await this.opts.approvals.propose({
+      kind: "contractor_dispatch",
+      subjectKind: "maintenance_dispatch",
+      subjectId: d.dispatchId,
+      payload: { dispatchId: d.dispatchId, requestId: job.requestId, method: offer.method, to: d.address, subject: offer.subject ?? null, text: offer.text },
+      summary: `Send job ${job.ref} (${job.summary}) to ${d.contactName} by ${d.method === "sms" ? "text" : "email"}`,
+      expiresAt: new Date(this.now().getTime() + Math.max(REPLY_WAIT_MS[job.urgency], 3600_000)).toISOString(),
+    });
+    this.log("dispatch", job.ref, `attempt ${d.attemptNo} waiting for the owner's approval`);
+    await this.toOwner(job, "maintenance_approval_needed", `Job ${job.ref} (${urgencyWord(job.urgency)}${job.summary}): approve sending it to ${d.contactName} in Property OS. Nothing is sent until you approve.`);
+  }
+
+  /**
+   * Sends approved offers, each exactly as approved and at most once. Runs in
+   * the agent runtime (the owner's approval lives in the database).
+   */
+  async executeApproved(): Promise<number> {
+    let sent = 0;
+    for (const action of await this.opts.approvals.approved()) {
+      if (action.kind !== "contractor_dispatch") continue;
+      const p = action.payload as { dispatchId: string; requestId: string; method: "sms" | "email"; to: string; subject: string | null; text: string };
+      const d = (await this.opts.store.forRequest(p.requestId)).find((x) => x.dispatchId === p.dispatchId);
+      if (!d || d.status !== "awaiting_owner") continue;
+      const job = this.jobFromDispatch(d);
+      const executing = await this.opts.approvals.begin(action, p.method === "sms" ? "sms" : "email");
+      // Expired or revoked (the attempt closed after approval): not started, nothing sent.
+      if (executing.status !== "executing") continue;
+      let result: { sent: boolean; reason?: string };
+      try {
+        result = await this.deliver(p);
+      } catch (err) {
+        // The provider's answer was lost: never retried automatically.
+        await this.opts.approvals.finish(executing, "unknown", { failureCode: "provider_no_answer" });
+        this.log("dispatch", job.ref, `outcome unknown: ${String(err).slice(0, 120)}`);
+        continue;
+      }
+      if (!result.sent) {
+        await this.opts.approvals.finish(executing, "failed", { failureCode: "send_failed" });
+        // The database moves the attempt with the action's outcome; an in-memory store needs it here.
+        const after = (await this.opts.store.forRequest(job.requestId)).find((x) => x.dispatchId === d.dispatchId) ?? d;
+        const failed = after.status === "awaiting_owner"
+          ? await this.opts.store.update(after, { status: "failed", event: "send_failed", detail: { reason: (result.reason ?? "send failed").slice(0, 200) } })
+          : after;
+        await this.offerNext(job, [...(await this.opts.store.forRequest(job.requestId)).filter((x) => x.dispatchId !== failed.dispatchId), failed]);
+        continue;
+      }
+      await this.opts.approvals.finish(executing, "confirmed", { evidence: { channel: p.method } });
+      const deadline = new Date(this.now().getTime() + REPLY_WAIT_MS[job.urgency]);
+      // The database moved the attempt to sent with the outcome (one transaction); set the reply deadline from now.
+      const after = (await this.opts.store.forRequest(job.requestId)).find((x) => x.dispatchId === d.dispatchId) ?? d;
+      if (after.status === "awaiting_owner") {
+        await this.opts.store.update(after, { status: "sent", event: "sent", deadlineAt: deadline.toISOString(), detail: { actionId: action.id } });
+      } else if (after.status === "sent") {
+        await this.opts.store.update(after, { event: "owner_notified", deadlineAt: deadline.toISOString(), detail: { reason: "reply_deadline_set" } });
+      }
+      sent += 1;
+      await this.toOwner(job, "maintenance_sent", `Job ${job.ref} (${urgencyWord(job.urgency)}${job.summary}) sent to ${d.contactName} by ${d.method === "sms" ? "text" : "email"}. If they don't answer by ${formatWhen(deadline, this.tz)}, I'll ask you about the next contact.`);
+    }
+    return sent;
+  }
+
+  private async deliver(p: { method: "sms" | "email"; to: string; subject: string | null; text: string }): Promise<{ sent: boolean; reason?: string }> {
+    if (p.method === "sms") return this.opts.sms(p.to, p.text, "vendor");
+    if (!this.opts.email) return { sent: false, reason: "email needs EMAIL settings" };
+    const r = await this.opts.email.send({ to: p.to, subject: p.subject ?? "Repair job", text: p.text });
+    return r.sent ? { sent: true } : { sent: false, reason: r.reason };
   }
 
   private reachBy(c: ContactMatchV1): { method: "sms" | "email"; address: string } | null {
@@ -195,7 +266,7 @@ export class Dispatcher {
     return m ? { method: m.method as "sms" | "email", address: m.address } : null;
   }
 
-  private async sendOffer(job: Job, d: MaintenanceDispatchV1, token: string): Promise<{ sent: boolean; reason?: string }> {
+  private composeOffer(job: Job, d: MaintenanceDispatchV1, token: string): { ok: true; method: "sms" | "email"; subject?: string; text: string } | { ok: false; reason: string } {
     const link = this.link(token);
     const address = this.propertyAddress();
     const access = [
@@ -210,9 +281,9 @@ export class Dispatcher {
         link ? `Details${job.photoCount ? " and photos" : ""}: ${link}` : "",
         `Can you take it? Reply YES ${d.replyCode} or NO ${d.replyCode}.`,
       ].filter(Boolean).join(" ");
-      return this.opts.sms(d.address, body, "vendor");
+      return { ok: true, method: "sms", text: body };
     }
-    if (!this.opts.email || !link) return { sent: false, reason: "email needs EMAIL settings and PUBLIC_BASE_URL" };
+    if (!this.opts.email || !link) return { ok: false, reason: "email needs EMAIL settings and PUBLIC_BASE_URL" };
     const text = [
       `Hello ${d.contactName},`,
       "",
@@ -228,8 +299,7 @@ export class Dispatcher {
       "",
       job.urgency === "emergency" ? "This is an emergency. If you can't take it, please decline so we can try someone else." : `If we don't hear back by ${formatWhen(new Date(d.deadlineAt ?? this.now()), this.tz)}, we'll offer it to someone else.`,
     ].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
-    const r = await this.opts.email.send({ to: d.address, subject: `${job.urgency === "emergency" ? "EMERGENCY " : ""}Repair job ${job.ref}: ${job.summary}`.slice(0, 150), text });
-    return r.sent ? { sent: true } : { sent: false, reason: r.reason };
+    return { ok: true, method: "email", subject: `${job.urgency === "emergency" ? "EMERGENCY " : ""}Repair job ${job.ref}: ${job.summary}`.slice(0, 150), text };
   }
 
   // ---------------------------------------------------------------- 2. answers
@@ -447,6 +517,16 @@ export class Dispatcher {
 
   /** Run every minute: unanswered offers go to the next contact; accepted jobs with no time are flagged to the owner. */
   async tick(): Promise<void> {
+    // Expired approvals are recorded and their attempts cancelled (database sweeper).
+    await this.opts.approvals.expire().catch((err: unknown) => this.log("expiry sweep failed:", err));
+    // An offer the owner declined or did not approve in time is never a dead end.
+    for (const d of await this.opts.store.lapsed().catch(() => [] as MaintenanceDispatchV1[])) {
+      try {
+        await this.followUpLapsed(d);
+      } catch (err) {
+        this.log("dispatch follow-up failed for", d.dispatchId, err);
+      }
+    }
     const now = this.now().getTime();
     for (const d of await this.opts.store.inPlay()) {
       if (!d.deadlineAt || Date.parse(d.deadlineAt) > now) continue;
@@ -462,6 +542,35 @@ export class Dispatcher {
       } catch (err) {
         this.log("dispatch tick failed for", job.ref, err);
       }
+    }
+  }
+
+  /**
+   * Declined by the owner: move on to the next contact (a new approval
+   * request), or ask the owner to arrange it when nobody is left.
+   * Not approved in time: tell the owner it is still unassigned; for urgent
+   * and emergency jobs, tell the tenant the landlord is arranging it.
+   * The follow-up time is recorded in deadlineAt so it happens once.
+   */
+  private async followUpLapsed(d: MaintenanceDispatchV1): Promise<void> {
+    const job = this.jobFromDispatch(d);
+    const declined = d.status === "owner_declined";
+    await this.opts.store.update(d, { event: "owner_notified", deadlineAt: this.now().toISOString(), detail: { reason: declined ? "owner_declined_follow_up" : "approval_expired" } });
+    if (declined) {
+      this.log("dispatch", job.ref, `owner declined ${d.contactName}; trying the next contact`);
+      await this.offerNext(job, await this.opts.store.forRequest(d.requestId));
+      return;
+    }
+    const emergency = job.urgency === "emergency";
+    await this.toOwner(
+      job,
+      "maintenance_unassigned",
+      `${emergency ? "EMERGENCY: " : ""}Job ${job.ref} (${urgencyWord(job.urgency)}${job.summary}) was not sent to ${d.contactName}: the approval was not given in time. ${emergency ? "Arrange help now and" : "Approve another contact in Property OS or arrange it yourself, and"} let the tenant know.`,
+    );
+    if (job.urgency !== "routine") {
+      const text = `About your repair (${job.summary}): we haven't confirmed a tradesperson yet. Your landlord has been asked to arrange it.${emergency ? " If anyone is in danger, call the emergency services." : ""}`;
+      const sent = await this.opts.sms(job.tenantAddress, text, "transactional");
+      if (!sent.sent) this.log("tenant update not sent:", sent.reason);
     }
   }
 

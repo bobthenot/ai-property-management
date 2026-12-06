@@ -7,7 +7,7 @@ import { LegalAgent } from "./legal/legal-agent.js";
 import { NO_OWNER_NOTIFIER, type OwnerNotifier } from "./owner-notifier.js";
 import type { LeaseRulesV1 } from "../integrations/contracts/lease-rules.js";
 import type { LeaseSection } from "../integrations/contracts/lease-sections.js";
-import { AnthropicLlm, type Evidence, type LlmClient } from "./llm.js";
+import type { Evidence, LlmClient } from "./llm.js";
 import { buildProposal, raise, type MaintenanceIntake } from "./maintenance/intake.js";
 import { downloadPhotos, visionImages, type DownloadedPhoto, type MediaFetcher, type PhotoStore } from "./maintenance/photos.js";
 import type { VisitBooked } from "./maintenance/dispatch.js";
@@ -148,7 +148,13 @@ export class TestLineResponder {
   readonly legal: LegalAgent;
 
   constructor(private readonly opts: TestLineResponderOptions) {
-    this.llm = opts.llm ?? new AnthropicLlm();
+    // Phase 2: no implicit paid client. Callers pass a governed LlmClient
+    // (governedLlm) or a fake; without one, any model call fails clearly.
+    this.llm = opts.llm ?? {
+      complete: async () => {
+        throw new Error("No model client: pass a governed LlmClient (src/intelligence/governed-llm.ts) or a fake.");
+      },
+    };
     this.conversations = opts.conversations ?? new InMemoryConversationStore();
     const n = emergencyNumberFor(opts.property.property.jurisdictionCode);
     if (!n) {

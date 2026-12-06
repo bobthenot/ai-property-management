@@ -252,6 +252,9 @@ p {
 .grid-3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
@@ -259,6 +262,9 @@ p {
   align-items: start;
 }
 @media (max-width: 880px) {
+  .grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .grid-2,
   .grid-3,
   .split {
@@ -725,4 +731,67 @@ table.table {
 .auth-card {
   width: 100%;
   max-width: 420px;
+}
+
+/* Owner experience */
+.pre-wrap {
+  white-space: pre-wrap;
+  font-size: 0.875rem;
+}
+.topbar-nav a.tab-unavailable {
+  color: var(--text-faint, var(--text-muted));
+}
+.journey-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* Phase 2 owner pages */
+.error-text {
+  color: var(--danger, #b42318);
+  font-size: 0.875rem;
+}
+.command {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1, 4px);
+}
+.kv {
+  display: grid;
+  grid-template-columns: minmax(140px, max-content) 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+.kv dt {
+  color: var(--text-muted);
+}
+.kv dd {
+  margin: 0;
+}
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-4, 16px);
+}
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+.inline-form .field {
+  margin: 0;
+}
+.action-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.action-list li {
+  display: grid;
+  gap: 2px;
 }

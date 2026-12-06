@@ -22,7 +22,8 @@ export interface OpenDispatchInput {
   contactName: string;
   method: "sms" | "email";
   address: string;
-  status: "sent" | "failed";
+  /** Phase 2: an attempt opens awaiting the owner; "sent" comes only from an approved action. */
+  status: "awaiting_owner" | "failed";
   replyCode: string;
   tokenHash: string;
   deadlineAt: string | null;
@@ -51,6 +52,19 @@ export interface DispatchStore {
   forRequest(requestId: string): Promise<MaintenanceDispatchV1[]>;
   /** Attempts waiting on an answer or a time: sent and accepted. */
   inPlay(): Promise<MaintenanceDispatchV1[]>;
+  /**
+   * The latest attempt for a request when the owner declined it or let the
+   * approval expire, and nobody has followed up yet (never sent; the
+   * follow-up records its time in deadlineAt).
+   */
+  lapsed(): Promise<MaintenanceDispatchV1[]>;
+}
+
+/** Shared filter for lapsed(): owner declined or approval expired, never sent, not yet followed up, latest attempt. */
+export function lapsedAttempts(all: MaintenanceDispatchV1[]): MaintenanceDispatchV1[] {
+  const latest = new Map<string, number>();
+  for (const d of all) latest.set(d.requestId, Math.max(latest.get(d.requestId) ?? 0, d.attemptNo));
+  return all.filter((d) => (d.status === "owner_declined" || d.status === "cancelled") && !d.sentAt && !d.deadlineAt && latest.get(d.requestId) === d.attemptNo);
 }
 
 export class SupabaseDispatchStore implements DispatchStore {
@@ -98,6 +112,11 @@ export class SupabaseDispatchStore implements DispatchStore {
     const rows = await call(this.db, "agent_maintenance_dispatches", { p_property_id: this.propertyId });
     return z.array(maintenanceDispatchV1).parse(rows).filter((d) => d.status === "sent" || d.status === "accepted");
   }
+
+  async lapsed(): Promise<MaintenanceDispatchV1[]> {
+    const rows = await call(this.db, "agent_maintenance_dispatches", { p_property_id: this.propertyId });
+    return lapsedAttempts(z.array(maintenanceDispatchV1).parse(rows));
+  }
 }
 
 const MOVES: Record<string, DispatchStatus[]> = {
@@ -142,7 +161,7 @@ export class InMemoryDispatchStore implements DispatchStore {
       replyCode: input.replyCode,
       tokenHash: input.tokenHash,
       deadlineAt: input.deadlineAt,
-      sentAt: input.status === "sent" ? t : null,
+      sentAt: null,
       respondedAt: null,
       visitStart: null,
       visitEnd: null,
@@ -153,7 +172,7 @@ export class InMemoryDispatchStore implements DispatchStore {
     };
     this.rows.push(row);
     this.events.push({ dispatchId: row.dispatchId, kind: "created", detail: {} });
-    this.events.push({ dispatchId: row.dispatchId, kind: input.status === "sent" ? "sent" : "send_failed", detail: input.detail ?? {} });
+    this.events.push({ dispatchId: row.dispatchId, kind: input.status === "failed" ? "send_failed" : "approval_requested", detail: input.detail ?? {} });
     return this.view(row);
   }
 
@@ -199,6 +218,10 @@ export class InMemoryDispatchStore implements DispatchStore {
 
   async forRequest(requestId: string): Promise<MaintenanceDispatchV1[]> {
     return this.rows.filter((r) => r.requestId === requestId).map((r) => this.view(r));
+  }
+
+  async lapsed(): Promise<MaintenanceDispatchV1[]> {
+    return lapsedAttempts(this.rows.map((r) => this.view(r)));
   }
 
   async inPlay(): Promise<MaintenanceDispatchV1[]> {

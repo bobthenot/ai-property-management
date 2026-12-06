@@ -91,11 +91,11 @@ describe("lease upload (M3 document lifecycle)", () => {
   it("the worker verifies the bytes, extracts, and saves proposals with evidence; nothing is verified automatically", async () => {
     const out = await processNextLeaseExtraction({ db: admin(), llm: fakeLlm(), model: "fake" });
     expect(out).toMatchObject({ status: "succeeded", found: 10, rules: 1, sections: 1 });
+    // Phase 2: sections exist, but agents read only an activated agreement; this one is still a draft.
+    const { count: sectionCount } = await owner.from("lease_sections").select("id", { count: "exact", head: true }).eq("lease_version_id", leaseVersionId);
+    expect(sectionCount).toBe(1);
     const sections = await admin().rpc("agent_lease_sections", { p_property_id: propertyId, p_topic: "deposit" });
-    expect(sections.data).toMatchObject({ sections: [{ key: "S1", topics: ["rent_and_payments", "deposit"] }] });
-    expect((sections.data as { sections: { text: string }[] }).sections[0]?.text).toContain("a late charge of $75 applies");
-    const none = await admin().rpc("agent_lease_sections", { p_property_id: propertyId, p_topic: "pets" });
-    expect(none.data).toMatchObject({ sections: [] });
+    expect(sections.data).toBeNull();
     expect((await owner.rpc("agent_lease_sections" as never, { p_property_id: propertyId } as never)).error).toBeTruthy();
     const { data: doc } = await owner.from("documents").select("ingestion_state").eq("id", documentId).single();
     expect(doc?.ingestion_state).toBe("ready");
@@ -182,8 +182,9 @@ describe("lease upload (M3 document lifecycle)", () => {
     expect(fact?.value_json).toEqual({ amount_minor: 240000, currency: "USD" });
     const { data: start } = await owner.from("fact_proposals").select("status").eq("lease_version_id", leaseVersionId).eq("field_key", "lease_start").order("created_at", { ascending: false }).limit(1).single();
     expect(start?.status).toBe("pending");
+    // Agents see nothing until the owner activates the agreement (tests/security/tenancy-lifecycle.test.ts).
     const terms = await admin().rpc("agent_lease_terms", { p_property_id: propertyId });
-    expect(terms.data).toMatchObject({ verified: { rent_amount: { amount_minor: 240000 } } });
+    expect(terms.data).toBeNull();
   });
 
   it("a file whose bytes do not match the reservation is rejected and never read", async () => {

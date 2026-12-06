@@ -8,7 +8,7 @@ import { Badge, EmptyState, PageHeader } from "@/ui/primitives";
 
 import { CreatePropertyForm } from "./create-property-form";
 
-export const metadata: Metadata = { title: "Portfolio" };
+export const metadata: Metadata = { title: "Properties" };
 
 export default async function PortfolioPage({ params }: { params: Promise<{ workspaceId: string }> }) {
   const { workspaceId } = await params;
@@ -22,7 +22,7 @@ export default async function PortfolioPage({ params }: { params: Promise<{ work
   return (
     <main id="main" className="page">
       <PageHeader
-        title="Portfolio"
+        title="Properties"
         subtitle={`${active.length} ${active.length === 1 ? "property" : "properties"} in ${workspace.name}`}
         actions={canEdit(role) ? <CreatePropertyForm workspaceId={workspaceId} /> : undefined}
       />

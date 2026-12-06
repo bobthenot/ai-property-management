@@ -27,7 +27,21 @@ function mediaTypeOf(name: string): string | null {
  * Supabase Storage, then asks the app to finalise. The file never passes
  * through the app server, so hosted request-size limits do not apply.
  */
-export function LeaseUpload({ workspaceId, propertyId, maxBytes }: { workspaceId: string; propertyId: string; maxBytes: number }) {
+export function LeaseUpload({
+  workspaceId,
+  propertyId,
+  maxBytes,
+  intakeId,
+  afterUpload,
+}: {
+  workspaceId: string;
+  propertyId: string;
+  maxBytes: number;
+  /** Phase 2: the lease intake this upload belongs to (document-first onboarding). */
+  intakeId?: string;
+  /** Where to go once the upload is finalised (for example the intake's review page). */
+  afterUpload?: string;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +86,7 @@ export function LeaseUpload({ workspaceId, propertyId, maxBytes }: { workspaceId
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
     const file = form.get("file");
-    const tenancyLabel = String(form.get("tenancyLabel") ?? "").trim();
+    const tenancyLabel = String(form.get("tenancyLabel") ?? "").trim() || "Tenancy agreement";
     const title = String(form.get("title") ?? "").trim();
     if (!(file instanceof File) || !file.size) return setError("Choose a lease file.");
     if (file.size > maxBytes) return setError(`The file is larger than ${Math.round(maxBytes / 1024 / 1024)} MB.`);
@@ -96,9 +110,13 @@ export function LeaseUpload({ workspaceId, propertyId, maxBytes }: { workspaceId
           return setError("The upload did not finish. Check your connection and upload the file again.");
         }
         setStage("Checking…");
-        const fin = await api<{ state: string }>(`${reserved.data.documentId}/finalize`, { tenancyLabel, ...(title ? { title } : {}) });
+        const fin = await api<{ state: string }>(`${reserved.data.documentId}/finalize`, { tenancyLabel, ...(title ? { title } : {}), ...(intakeId ? { intakeId } : {}) });
         if (!fin.ok) return setError(fin.message);
-        setDone("Uploaded. It will be checked and read next; the values appear under Facts and review.");
+        if (afterUpload) {
+          router.push(afterUpload);
+          return;
+        }
+        setDone("Uploaded. It is a draft: it will be checked and read next, and nothing takes effect until you confirm the terms and activate the tenancy.");
       }
       formEl.reset();
       router.refresh();
@@ -116,8 +134,8 @@ export function LeaseUpload({ workspaceId, propertyId, maxBytes }: { workspaceId
         <Field label="Lease file" hint="PDF, .txt or .md, up to 10 MB">
           {(p) => <input {...p} name="file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" required />}
         </Field>
-        <Field label="Tenancy" hint='Which tenancy this lease is for, for example "Unit 3, 2026". A newer lease for the same tenancy replaces the old one.'>
-          {(p) => <input {...p} name="tenancyLabel" maxLength={120} required />}
+        <Field label="Name for this tenancy (optional)" hint='For example "Unit 3, 2026". An upload never replaces an agreement in force: amendments are reviewed and accepted separately.'>
+          {(p) => <input {...p} name="tenancyLabel" maxLength={120} />}
         </Field>
         <Field label="Title (optional)" hint="Defaults to the file name">
           {(p) => <input {...p} name="title" maxLength={200} />}

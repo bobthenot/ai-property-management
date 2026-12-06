@@ -2,6 +2,8 @@
 
 Source of truth: `supabase/migrations/` (13 migrations, `20261203044849`–`20261204010000`; schema contract version `2026-12-04.consolidated`; the first seven are released to hosted staging and immutable, see [consolidation.md](consolidation.md)). `20261203220000`/`20261203220100` add the agent records and agent commands, described in [../channels/agent-data.md](../channels/agent-data.md); `20261203233000` adds the maintenance contacts directory, described in [../channels/maintenance-contacts.md](../channels/maintenance-contacts.md); the newest adds maintenance photos and dispatch, described in [../channels/maintenance-dispatch.md](../channels/maintenance-dispatch.md). This page describes them. If it disagrees with the SQL, the SQL is right and this page is a bug.
 
+**Phase 2** adds six forward-only migrations (`20261205000000`–`20261205050000`, schema `2026-12-05.pilot-controls`): tenancy lifecycle, records and finance, operations and approvals, review fixes, room rights plus the model budget, and pilot controls (editors approve, budget ceiling, payment date bounds). They are listed in [phase-2.md](phase-2.md) §3.
+
 ## Schemas
 
 | Schema | Exposed by the Data API | Contents |

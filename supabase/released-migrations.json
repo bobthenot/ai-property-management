@@ -35,6 +35,61 @@
           "sha256": "fac533a2654791e21bceae251ab63c3986df8c4e2c2665b469b63c0711133132"
         }
       ]
+    },
+    {
+      "name": "Phase 2 (consolidated platform + tenancy-first product)",
+      "schema_version": "2026-12-05.pilot-controls",
+      "applied_to": "hosted staging (property-os-staging), 5 December 2026, with founder approval; also the founder's local database",
+      "migrations": [
+        {
+          "file": "20261203220000_agent_records.sql",
+          "sha256": "a9c5bba314363778c1ba44e5f2bee61b7fe689b5e1ae40cda4b2591f3813033c"
+        },
+        {
+          "file": "20261203220100_agent_commands.sql",
+          "sha256": "8756013d71e9073a0c3e761c9f5f161e1e822bb432c8d37c34608db56f9cd9c0"
+        },
+        {
+          "file": "20261203230000_documents_and_facts.sql",
+          "sha256": "141b100cbae5baacb3cde19e9bdcbf252b62f407a131ac888422947c44cacbcf"
+        },
+        {
+          "file": "20261203233000_maintenance_contacts.sql",
+          "sha256": "f1727c126fea4b38039696387e982fb505fab9ea75fd34c9066498968bcb047b"
+        },
+        {
+          "file": "20261204000000_maintenance_dispatch.sql",
+          "sha256": "bf0492a0e8156703b0a932bc7015aa38b649381eba5f9a8cd91fdf9c3e95de72"
+        },
+        {
+          "file": "20261204010000_consolidated_platform.sql",
+          "sha256": "821d847a2f3909bed355b01194a68adfc2dea12c682582302d69339a48c1a6ef"
+        },
+        {
+          "file": "20261205000000_tenancy_lifecycle.sql",
+          "sha256": "d21b69c0ee1547d4dddc12b78eea4749853f38d6200a7be3088141d3f6c92c4b"
+        },
+        {
+          "file": "20261205010000_tenancy_records_and_finance.sql",
+          "sha256": "699e0771bf237beda557961ae063f9bdf07f58c22b4bac6596e7b7988e670d9f"
+        },
+        {
+          "file": "20261205020000_operations_and_approvals.sql",
+          "sha256": "2e015c281d044c205ef314e8fda6d5c8464adbc84662a55309e8594b200f2df9"
+        },
+        {
+          "file": "20261205030000_review_fixes.sql",
+          "sha256": "fab34a7f018ba0cf24e596218fa8ddb125f90f825a04878b84547c33502f8e5b"
+        },
+        {
+          "file": "20261205040000_space_rights_and_model_budget.sql",
+          "sha256": "31396cb5e6d24741fdba1632574243c0533f59cb655ce2309a51b1becf158b06"
+        },
+        {
+          "file": "20261205050000_pilot_controls.sql",
+          "sha256": "bc6a5ea8715849c2d002469d8be72f0ea6726703c43549b545aa96975243e24f"
+        }
+      ]
     }
   ]
 }

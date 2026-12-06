@@ -119,14 +119,16 @@ export async function issueLeaseUploadUrl(client: Client, workspaceId: string, p
 export async function finalizeLeaseUpload(
   client: Client,
   documentId: string,
-  input: { tenancyLabel: string; title?: string },
+  input: { tenancyLabel?: string; title?: string; intakeId?: string },
   meta: { correlationId: string },
 ): Promise<{ documentId: string; state: string }> {
+  // Phase 2: finalising records a DRAFT tenancy and a PROPOSED version only.
   const fin = await client.rpc("finalize_lease_document", {
     p_document_id: documentId,
-    p_tenancy_label: input.tenancyLabel,
+    ...(input.tenancyLabel ? { p_tenancy_label: input.tenancyLabel } : {}),
     p_title: input.title ?? null,
     p_correlation_id: meta.correlationId,
+    ...(input.intakeId ? { p_intake_id: input.intakeId } : {}),
   } as never);
   if (fin.error) {
     const err = fromDatabaseError(fin.error as { code?: string; message?: string; details?: string });
@@ -252,17 +254,17 @@ function pageOf(locator: string): number | null {
 }
 
 /** The live lease of a property with what was extracted and what the owner decided. */
-export async function getLeaseReview(client: Client, workspaceId: string, propertyId: string, currency: string): Promise<LeaseReview> {
+export async function getLeaseReview(client: Client, workspaceId: string, propertyId: string, currency: string, leaseVersionId?: string): Promise<LeaseReview> {
   const empty: LeaseReview = { leaseVersion: null, run: null, currency, terms: [], rules: null, sections: 0 };
-  const { data: lease, error } = await client
+  // Phase 2: a property can have an agreement in force and drafts or amendments
+  // under review; callers name the version, otherwise the newest one under review.
+  let q = client
     .from("lease_versions")
     .select("id, title, version_no, source_document_id, tenancies(label)")
     .eq("workspace_id", workspaceId)
-    .eq("property_id", propertyId)
-    .neq("status", "superseded")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .eq("property_id", propertyId);
+  q = leaseVersionId ? q.eq("id", leaseVersionId) : q.neq("status", "superseded").order("status", { ascending: true }).order("created_at", { ascending: false });
+  const { data: lease, error } = await q.limit(1).maybeSingle();
   if (error) fail(error);
   if (!lease) return empty;
 

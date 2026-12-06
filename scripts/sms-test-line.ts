@@ -23,9 +23,11 @@ import { ResendEmailProvider } from "../src/integrations/email/resend.js";
 import { SupabaseMaintenanceContacts } from "../src/intelligence/maintenance/contacts.js";
 import { Dispatcher } from "../src/intelligence/maintenance/dispatch.js";
 import { SupabaseDispatchStore } from "../src/intelligence/maintenance/dispatch-store.js";
+import { SupabaseOutboundApprovals } from "../src/intelligence/outbound-approvals";
 import { renderJobPage } from "../src/intelligence/maintenance/job-page.js";
 import { HttpMediaFetcher, SupabasePhotoStore } from "../src/intelligence/maintenance/photos.js";
 import { AnthropicLlm } from "../src/intelligence/llm.js";
+import { governedLlm } from "../src/intelligence/governed-llm.js";
 import { assertLiveChannelsAllowed } from "../src/integrations/policy.js";
 import { call } from "../src/integrations/supabase/agent-db.js";
 import { startAgentRuntime } from "./lib/agent-runtime.js";
@@ -96,10 +98,11 @@ const email = process.env.RESEND_API_KEY && process.env.EMAIL_FROM
     })
   : undefined;
 const photoStore = new SupabasePhotoStore(db, property.workspaceId, propertyId);
-const llm = new AnthropicLlm();
+const llm = governedLlm(new AnthropicLlm(), db, "sms-test-line");
 const dispatcher: Dispatcher = new Dispatcher({
   property,
   store: new SupabaseDispatchStore(db, propertyId),
+  approvals: new SupabaseOutboundApprovals(db, propertyId),
   contacts: new SupabaseMaintenanceContacts(db),
   sms: async (to, body, purpose) => {
     if (!fromNumber) return { sent: false, reason: "SMS_FROM_NUMBER is not set" };
@@ -266,6 +269,8 @@ setInterval(() => {
 // Unanswered jobs go to the next contact; accepted jobs with no time are flagged to the owner.
 setInterval(() => {
   dispatcher.tick().catch((err) => log("dispatch timer failed:", err));
+  // Offers the owner approved in Property OS are sent exactly as approved, once.
+  dispatcher.executeApproved().catch((err) => log("approved dispatch failed:", err));
 }, 60_000).unref();
 
 // Raw provider payloads are kept at most 30 days (agent_purge_raw_payloads).

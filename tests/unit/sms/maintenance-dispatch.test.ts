@@ -9,6 +9,7 @@ import type { LlmClient, LlmRequest, LlmResult } from "../../../src/intelligence
 import { InMemoryMaintenanceContacts } from "../../../src/intelligence/maintenance/contacts.js";
 import { Dispatcher, readAnswer, type VisitBooked } from "../../../src/intelligence/maintenance/dispatch.js";
 import { InMemoryDispatchStore } from "../../../src/intelligence/maintenance/dispatch-store.js";
+import { InMemoryOutboundApprovals } from "../../../src/intelligence/outbound-approvals.js";
 import { newIntake, type MaintenanceIntake } from "../../../src/intelligence/maintenance/intake.js";
 import { renderJobPage } from "../../../src/intelligence/maintenance/job-page.js";
 import { statusText } from "../../../src/intelligence/maintenance/replies.js";
@@ -144,9 +145,11 @@ function setup(opts: { contacts?: ContactMatchV1[]; llm?: object[]; rules?: Leas
   const booked: VisitBooked[] = [];
   const contacts = opts.contacts ?? [contact("Ana Plumbing", "00000000-0000-4000-8000-000000000c01", "sms", PLUMBER), contact("Handy Co", "00000000-0000-4000-8000-000000000c02", "sms", HANDY)];
   const llm = new TimeLlm(opts.llm ?? []);
+  const approvals = new InMemoryOutboundApprovals(property.property.id);
   const d = new Dispatcher({
     property,
     store,
+    approvals,
     contacts: new InMemoryMaintenanceContacts(() => contacts),
     sms: async (to, body, purpose) => {
       if (opts.failTo?.includes(to)) return { sent: false, reason: "carrier rejected" };
@@ -186,17 +189,28 @@ function setup(opts: { contacts?: ContactMatchV1[]; llm?: object[]; rules?: Leas
     details: { entryPermission: intake.entryPermission, pets: intake.pets, preferredTimes: intake.preferredTimes, locationText: "", photoRefs: [] },
     loggedAt: intake.loggedAt ?? null,
   });
-  return { d, store, sms, owner, emailProvider, booked, llm, intake, advance: (ms: number) => (now = new Date(now.getTime() + ms)) };
+  return { d, store, approvals, sms, owner, emailProvider, booked, llm, intake, advance: (ms: number) => (now = new Date(now.getTime() + ms)) };
+}
+
+/** Phase 2: the owner approves every pending offer in the app, then the runtime sends them. */
+async function ownerApproves(t: ReturnType<typeof setup>) {
+  t.approvals.approveAll();
+  await t.d.executeApproved();
+}
+async function offered(t: ReturnType<typeof setup>) {
+  await t.d.onLogged(t.intake, TENANT);
+  await ownerApproves(t);
 }
 
 const codeIn = (body: string) => /Reply YES ([A-Z0-9]{4})/.exec(body)![1]!;
 const tokenIn = (body: string) => /\/j\/([A-Za-z0-9_-]+)/.exec(body)![1]!;
 
-describe("dispatch: the job goes straight to the maintenance person", () => {
+describe("dispatch: the job goes to the maintenance person once the owner approves", () => {
   it("texts the first contact the job, with a reply code and link, and copies the owner; only once", async () => {
     const t = setup();
     await t.d.onLogged(t.intake, TENANT);
     await t.d.onLogged(t.intake, TENANT);
+    await ownerApproves(t);
     expect(t.sms).toHaveLength(1);
     const offer = t.sms[0]!;
     expect(offer).toMatchObject({ to: PLUMBER, purpose: "vendor" });
@@ -205,13 +219,13 @@ describe("dispatch: the job goes straight to the maintenance person", () => {
     expect(offer.body).toContain("Pets: a cat");
     expect(offer.body).toMatch(/https:\/\/line\.example\.test\/j\/[A-Za-z0-9_-]{30,}/);
     expect(offer.body).not.toContain(TENANT);
-    expect(t.owner.alerts.map((a) => a.kind)).toEqual(["maintenance_sent"]);
+    expect(t.owner.alerts.map((a) => a.kind)).toEqual(["maintenance_approval_needed", "maintenance_sent"]);
     expect(t.owner.alerts[0]!.text).toContain("Ana Plumbing");
   });
 
   it("on YES asks for a time, stating the lease's notice and the tenant's times", async () => {
     const t = setup({ rules: leaseRules([rule("R7", "entry_and_access", "The landlord must give 48 hours notice before entry.", "Clause 7")]) });
-    await t.d.onLogged(t.intake, TENANT);
+    await offered(t);
     const r = await t.d.onVendorText(PLUMBER, `YES ${codeIn(t.sms[0]!.body)}`);
     expect(r.handled).toBe(true);
     expect(r.reply).toContain("2 days' notice");
@@ -229,7 +243,7 @@ describe("dispatch: the job goes straight to the maintenance person", () => {
         { kind: "proposed_time", start: "2026-12-08T10:00", end: "2026-12-08T12:00" },
       ],
     });
-    await t.d.onLogged(t.intake, TENANT);
+    await offered(t);
     await t.d.onVendorText(PLUMBER, "yes");
     const early = await t.d.onVendorText(PLUMBER, "can do today 3-5");
     expect(early.reply).toContain("24 hours' notice");
@@ -254,7 +268,7 @@ describe("dispatch: the job goes straight to the maintenance person", () => {
 
   it("says so when the lease names no notice period", async () => {
     const t = setup({ llm: [{ kind: "proposed_time", start: "2026-12-09T09:00", end: "2026-12-09T11:00" }] });
-    await t.d.onLogged(t.intake, TENANT);
+    await offered(t);
     await t.d.onVendorText(PLUMBER, "yes");
     await t.d.onVendorText(PLUMBER, "wed 9-11");
     expect(t.sms.find((m) => m.to === TENANT)!.body).toContain("This is your notice of entry, 24 hours' ahead.");
@@ -263,7 +277,7 @@ describe("dispatch: the job goes straight to the maintenance person", () => {
 
   it("asks again for a time outside the tenant's times when they must be home", async () => {
     const t = setup({ llm: [{ kind: "proposed_time", start: "2026-12-09T18:00", end: "2026-12-09T19:00", fits_tenant_times: false }] });
-    await t.d.onLogged(t.intake, TENANT);
+    await offered(t);
     await t.d.onVendorText(PLUMBER, "yes");
     const r = await t.d.onVendorText(PLUMBER, "wed 6pm");
     expect(r.reply).toContain("weekday mornings");
@@ -273,8 +287,11 @@ describe("dispatch: the job goes straight to the maintenance person", () => {
 
   it("on NO, or no answer by the deadline, tries the next contact; then the owner", async () => {
     const t = setup();
-    await t.d.onLogged(t.intake, TENANT);
+    await offered(t);
     expect((await t.d.onVendorText(PLUMBER, "no")).reply).toContain("someone else");
+    // The next contact also needs the owner's approval before anything is sent.
+    expect(t.sms.at(-1)!.to).toBe(PLUMBER);
+    await ownerApproves(t);
     expect(t.sms.at(-1)!.to).toBe(HANDY);
     t.advance(25 * 3600_000);
     await t.d.tick();
@@ -283,16 +300,63 @@ describe("dispatch: the job goes straight to the maintenance person", () => {
     expect(t.owner.alerts.at(-1)!.text).toContain("Please arrange it");
   });
 
+  it("sends nothing without the owner's approval, and nothing twice", async () => {
+    const t = setup();
+    await t.d.onLogged(t.intake, TENANT);
+    expect(t.sms).toEqual([]);
+    expect(t.store.rows.map((r) => r.status)).toEqual(["awaiting_owner"]);
+    expect(await t.d.executeApproved()).toBe(0);
+    t.approvals.approve(t.approvals.actions[0]!.id, "reject");
+    expect(await t.d.executeApproved()).toBe(0);
+    expect(t.sms).toEqual([]);
+  });
+
+  it("when the owner declines an offer, the next contact is proposed; when nobody approves in time, the owner and tenant are told, once", async () => {
+    const t = setup();
+    await t.d.onLogged(t.intake, TENANT);
+    // The database closes the attempt when the owner rejects the action (simulated here).
+    t.approvals.approve(t.approvals.actions[0]!.id, "reject");
+    const [first] = await t.store.forRequest(t.intake.requestId);
+    await t.store.update(first!, { status: "owner_declined", event: "owner_declined", deadlineAt: null });
+    await t.d.tick();
+    expect(t.store.rows.map((r) => r.status)).toEqual(["owner_declined", "awaiting_owner"]);
+    expect(t.owner.alerts.at(-1)).toMatchObject({ kind: "maintenance_approval_needed" });
+    expect(t.sms).toEqual([]);
+
+    // The second offer's approval expires (closed by the database's sweeper).
+    const second = (await t.store.forRequest(t.intake.requestId)).find((r) => r.status === "awaiting_owner")!;
+    await t.store.update(second, { status: "cancelled", event: "cancelled", deadlineAt: null });
+    await t.d.tick();
+    expect(t.owner.alerts.at(-1)).toMatchObject({ kind: "maintenance_unassigned" });
+    expect(t.owner.alerts.at(-1)!.text).toContain("was not sent");
+    const alerts = t.owner.alerts.length;
+    await t.d.tick();
+    expect(t.owner.alerts.length).toBe(alerts);
+  });
+
+  it("an emergency whose approval lapses alerts the owner urgently and tells the tenant", async () => {
+    const t = setup({ intake: { urgency: "emergency", summary: "Water pouring through the ceiling" } });
+    await t.d.onLogged(t.intake, TENANT);
+    const [first] = await t.store.forRequest(t.intake.requestId);
+    await t.store.update(first!, { status: "cancelled", event: "cancelled", deadlineAt: null });
+    await t.d.tick();
+    expect(t.owner.alerts.at(-1)!.text).toMatch(/^EMERGENCY: .*Arrange help now/);
+    expect(t.sms.at(-1)).toMatchObject({ to: TENANT, purpose: "transactional" });
+    expect(t.sms.at(-1)!.body).toContain("Your landlord has been asked to arrange it");
+  });
+
   it("moves on when a text can't be sent", async () => {
     const t = setup({ failTo: [PLUMBER] });
-    await t.d.onLogged(t.intake, TENANT);
+    await offered(t);
+    expect(t.store.rows.map((r) => r.status)).toEqual(["failed", "awaiting_owner"]);
+    await ownerApproves(t);
     expect(t.store.rows.map((r) => r.status)).toEqual(["failed", "sent"]);
     expect(t.sms[0]!.to).toBe(HANDY);
   });
 
   it("ignores a reply code from a different number, and passes other texts to the owner", async () => {
     const t = setup();
-    await t.d.onLogged(t.intake, TENANT);
+    await offered(t);
     expect((await t.d.onVendorText(TENANT, `YES ${codeIn(t.sms[0]!.body)}`)).handled).toBe(false);
     const q = await t.d.onVendorText(PLUMBER, "how much does it pay?");
     expect(q.reply).toContain("passed that to the landlord");
@@ -302,7 +366,7 @@ describe("dispatch: the job goes straight to the maintenance person", () => {
 
   it("needs no notice for an emergency and tells the tenant they're on the way", async () => {
     const t = setup({ intake: { urgency: "emergency" }, llm: [{ kind: "proposed_time", start: "2026-12-07T09:30", end: "" }] });
-    await t.d.onLogged(t.intake, TENANT);
+    await offered(t);
     expect(t.sms[0]!.body).toContain("EMERGENCY");
     const yes = await t.d.onVendorText(PLUMBER, "yes");
     expect(yes.reply).toContain("as soon as you can");
@@ -316,7 +380,7 @@ describe("dispatch: email and the job link", () => {
 
   it("emails the job with a link; the page accepts, takes a time and books it", async () => {
     const t = setup({ contacts: [EMAIL_CONTACT], email: true });
-    await t.d.onLogged(t.intake, TENANT);
+    await offered(t);
     const mail = t.emailProvider.sent[0]!;
     expect(mail.to).toBe("fix@example.test");
     expect(mail.subject).toContain("Kitchen tap dripping");
@@ -340,7 +404,7 @@ describe("dispatch: email and the job link", () => {
 
   it("shows nothing about the job once it's closed, and rejects unknown links", async () => {
     const t = setup({ contacts: [EMAIL_CONTACT], email: true });
-    await t.d.onLogged(t.intake, TENANT);
+    await offered(t);
     const token = tokenIn(t.emailProvider.sent[0]!.text);
     await t.d.onLinkAction(token, "decline");
     const v = await t.d.jobView(token);

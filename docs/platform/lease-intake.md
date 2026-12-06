@@ -1,5 +1,7 @@
 # Lease intake (M3 first slice)
 
+> **Phase 2 (3 December 2026):** an upload now starts an **intake** and creates a draft tenancy with a proposed lease version only. The owner reviews each term and activates the tenancy; agents read only the operative (activated) version. Local runs use `npm run lease:worker -- --fake`. Extraction finish and fail are bound to the worker's claim. See [phase-2.md](phase-2.md).
+
 An owner uploads a lease in the web app; the platform checks the file, reads its key terms, rules and sections, and the owner confirms or corrects each value beside the passage it came from. Implements the M3 shapes of [infrastructure-contract.md](../infrastructure-contract.md) §2 P0-B and §3 for leases, workflow W1 steps 1-5 ([workflows.md](../workflows.md)), and stages the M6 extraction queue early.
 
 ## Flow
