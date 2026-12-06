@@ -9,6 +9,10 @@ import type { ModelPrice } from "./model-gateway/policy.js";
 export const DEFAULT_MODEL_PRICES: Record<string, ModelPrice> = {
   "claude-opus-5-5": { inputMicrosPerMTok: 4_000_000, outputMicrosPerMTok: 20_000_000, cacheWriteMicrosPerMTok: 5_000_000, cacheReadMicrosPerMTok: 200_000 },
   "claude-sonnet-5-5": { inputMicrosPerMTok: 2_000_000, outputMicrosPerMTok: 10_000_000, cacheWriteMicrosPerMTok: 2_500_000, cacheReadMicrosPerMTok: 100_000 },
+  // Server-side fallback targets ("default" routing): billed at their own rates.
+  "claude-opus-5": { inputMicrosPerMTok: 5_000_000, outputMicrosPerMTok: 25_000_000 },
+  "claude-opus-4-8": { inputMicrosPerMTok: 5_000_000, outputMicrosPerMTok: 25_000_000 },
+  "claude-sonnet-5": { inputMicrosPerMTok: 2_000_000, outputMicrosPerMTok: 10_000_000 },
   // Haiku 5.5 doubles above 100K input tokens; the higher rate is used as the bound.
   "claude-haiku-5-5": { inputMicrosPerMTok: 500_000, outputMicrosPerMTok: 2_500_000 },
 };

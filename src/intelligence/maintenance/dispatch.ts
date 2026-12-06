@@ -519,6 +519,14 @@ export class Dispatcher {
   async tick(): Promise<void> {
     // Expired approvals are recorded and their attempts cancelled (database sweeper).
     await this.opts.approvals.expire().catch((err: unknown) => this.log("expiry sweep failed:", err));
+    // An offer the owner declined or did not approve in time is never a dead end.
+    for (const d of await this.opts.store.lapsed().catch(() => [] as MaintenanceDispatchV1[])) {
+      try {
+        await this.followUpLapsed(d);
+      } catch (err) {
+        this.log("dispatch follow-up failed for", d.dispatchId, err);
+      }
+    }
     const now = this.now().getTime();
     for (const d of await this.opts.store.inPlay()) {
       if (!d.deadlineAt || Date.parse(d.deadlineAt) > now) continue;
@@ -534,6 +542,35 @@ export class Dispatcher {
       } catch (err) {
         this.log("dispatch tick failed for", job.ref, err);
       }
+    }
+  }
+
+  /**
+   * Declined by the owner: move on to the next contact (a new approval
+   * request), or ask the owner to arrange it when nobody is left.
+   * Not approved in time: tell the owner it is still unassigned; for urgent
+   * and emergency jobs, tell the tenant the landlord is arranging it.
+   * The follow-up time is recorded in deadlineAt so it happens once.
+   */
+  private async followUpLapsed(d: MaintenanceDispatchV1): Promise<void> {
+    const job = this.jobFromDispatch(d);
+    const declined = d.status === "owner_declined";
+    await this.opts.store.update(d, { event: "owner_notified", deadlineAt: this.now().toISOString(), detail: { reason: declined ? "owner_declined_follow_up" : "approval_expired" } });
+    if (declined) {
+      this.log("dispatch", job.ref, `owner declined ${d.contactName}; trying the next contact`);
+      await this.offerNext(job, await this.opts.store.forRequest(d.requestId));
+      return;
+    }
+    const emergency = job.urgency === "emergency";
+    await this.toOwner(
+      job,
+      "maintenance_unassigned",
+      `${emergency ? "EMERGENCY: " : ""}Job ${job.ref} (${urgencyWord(job.urgency)}${job.summary}) was not sent to ${d.contactName}: the approval was not given in time. ${emergency ? "Arrange help now and" : "Approve another contact in Property OS or arrange it yourself, and"} let the tenant know.`,
+    );
+    if (job.urgency !== "routine") {
+      const text = `About your repair (${job.summary}): we haven't confirmed a tradesperson yet. Your landlord has been asked to arrange it.${emergency ? " If anyone is in danger, call the emergency services." : ""}`;
+      const sent = await this.opts.sms(job.tenantAddress, text, "transactional");
+      if (!sent.sent) this.log("tenant update not sent:", sent.reason);
     }
   }
 

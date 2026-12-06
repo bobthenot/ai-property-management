@@ -25,7 +25,7 @@ Every model call is an **operation** with:
 
 `createModelGateway({ policy, provider, ledger }).run(op, input, scope)` runs this sequence:
 
-1. **Policy.** Preview and staging are disabled. CI uses the fake provider only. Locally, a paid provider runs only with an authorised daily and per-request budget **and** a configured price for the model. Otherwise the result is `unavailable`, never invented output.
+1. **Policy.** Preview and staging are disabled for the gateway (the agent runtime's governed client, `governed-llm.ts`, allows local and staging with a database budget). CI uses the fake provider only. Locally, a paid provider runs only with an authorised daily and per-request budget **and** a configured price for the model. Otherwise the result is `unavailable`, never invented output.
 2. **Input validation** against the operation's schema; oversized input is rejected before any call.
 3. **Minimisation** of untrusted fields: emails, phone numbers, bank accounts and card numbers are removed. Names, addresses, dates and money stay, because extraction needs them. Counts are recorded.
 4. **Untrusted input.** Document and message text is fenced in `<untrusted_…>` blocks that cannot be closed from inside, and the system prompt forbids following instructions there. Instruction-like content is recorded as `injectionSignals` for the reviewer.
@@ -50,6 +50,8 @@ The output is always `status: "unverified_proposal"`. Turning it into a record i
 - `LlmClientProvider`: an adapter over Liam's existing `LlmClient`/`AnthropicLlm` (`src/intelligence/llm.ts`), so there is still one place that calls the SDK. It adds a timeout and error classification. `LlmClient` reports no token usage, so usage is estimated (4 characters per token, marked `estimated`). `llm.ts` is unchanged.
 
 ## Configuration (local only; none of this is set anywhere today)
+
+> These variables configure only the provider-neutral gateway, which no runtime constructs with a paid provider yet. The agents' paid calls are governed by the database budget (`governed-llm.ts`), not by the `MODEL_GATEWAY_*_BUDGET_USD` variables below.
 
 | Variable | Meaning |
 |---|---|

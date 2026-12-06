@@ -311,6 +311,40 @@ describe("dispatch: the job goes to the maintenance person once the owner approv
     expect(t.sms).toEqual([]);
   });
 
+  it("when the owner declines an offer, the next contact is proposed; when nobody approves in time, the owner and tenant are told, once", async () => {
+    const t = setup();
+    await t.d.onLogged(t.intake, TENANT);
+    // The database closes the attempt when the owner rejects the action (simulated here).
+    t.approvals.approve(t.approvals.actions[0]!.id, "reject");
+    const [first] = await t.store.forRequest(t.intake.requestId);
+    await t.store.update(first!, { status: "owner_declined", event: "owner_declined", deadlineAt: null });
+    await t.d.tick();
+    expect(t.store.rows.map((r) => r.status)).toEqual(["owner_declined", "awaiting_owner"]);
+    expect(t.owner.alerts.at(-1)).toMatchObject({ kind: "maintenance_approval_needed" });
+    expect(t.sms).toEqual([]);
+
+    // The second offer's approval expires (closed by the database's sweeper).
+    const second = (await t.store.forRequest(t.intake.requestId)).find((r) => r.status === "awaiting_owner")!;
+    await t.store.update(second, { status: "cancelled", event: "cancelled", deadlineAt: null });
+    await t.d.tick();
+    expect(t.owner.alerts.at(-1)).toMatchObject({ kind: "maintenance_unassigned" });
+    expect(t.owner.alerts.at(-1)!.text).toContain("was not sent");
+    const alerts = t.owner.alerts.length;
+    await t.d.tick();
+    expect(t.owner.alerts.length).toBe(alerts);
+  });
+
+  it("an emergency whose approval lapses alerts the owner urgently and tells the tenant", async () => {
+    const t = setup({ intake: { urgency: "emergency", summary: "Water pouring through the ceiling" } });
+    await t.d.onLogged(t.intake, TENANT);
+    const [first] = await t.store.forRequest(t.intake.requestId);
+    await t.store.update(first!, { status: "cancelled", event: "cancelled", deadlineAt: null });
+    await t.d.tick();
+    expect(t.owner.alerts.at(-1)!.text).toMatch(/^EMERGENCY: .*Arrange help now/);
+    expect(t.sms.at(-1)).toMatchObject({ to: TENANT, purpose: "transactional" });
+    expect(t.sms.at(-1)!.body).toContain("Your landlord has been asked to arrange it");
+  });
+
   it("moves on when a text can't be sent", async () => {
     const t = setup({ failTo: [PLUMBER] });
     await offered(t);

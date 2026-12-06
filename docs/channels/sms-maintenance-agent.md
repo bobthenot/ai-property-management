@@ -16,7 +16,7 @@ The director hands repair texts to this agent. It collects what the landlord nee
 
 ## After the request is logged
 
-The tenant is asked nothing more. Their "logged" text says the visit time will follow, and the request goes straight to a maintenance person ([maintenance-dispatch.md](maintenance-dispatch.md)). Once a time is booked the tenant gets it as notice of entry, and "when are they coming?" gets that time. If the tenant says the time doesn't work, the owner is told to rearrange it.
+The tenant is asked nothing more. Their "logged" text says the visit time will follow, and an offer to a maintenance person is prepared for the owner's approval ([maintenance-dispatch.md](maintenance-dispatch.md)); nothing goes to them until it is approved. Once a time is booked the tenant gets it as notice of entry, and "when are they coming?" gets that time. If the tenant says the time doesn't work, the owner is told to rearrange it.
 
 The request stays with the conversation for 14 days (24 hours while still collecting). "Any update?" gets a fixed status answer. New details revise the same request: same `correlationId`, a new `idempotencyKey` per revision (`sms-maint:<requestId>:v<n>`). A different problem starts a new request.
 
@@ -27,5 +27,5 @@ The request stays with the conversation for 14 days (24 hours while still collec
 ## Testing
 
 - `npm test` runs the unit tests (`tests/unit/sms/maintenance.test.ts`) with a fake model.
-- `npm run agents:eval:maintenance` runs 12 conversations against the real model on the Madrid co-living fixture. A second model plays the tenant from a fact sheet, so the agent's questions get realistic answers. Code checks the final request (room and asset ids, category, urgency, entry, photo) and every reply (plain text, length, no promised dates or costs, no test-line wording). Transcripts go to `eval-results/`. Needs `ANTHROPIC_API_KEY`.
+- `npm run agents:eval:maintenance` runs 12 conversations against the real model on the Madrid co-living fixture. A second model plays the tenant from a fact sheet, so the agent's questions get realistic answers. Code checks the final request (room and asset ids, category, urgency, entry, photo) and every reply (plain text, length, no promised dates or costs, no test-line wording). Transcripts go to `eval-results/`. Paid: needs `ANTHROPIC_API_KEY`, `APP_ENV=local`, `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in `.env.sms`, and a model budget authorised in the database (`npm run admin -- model-budget … --local`).
 - `npm run agents:try` to chat with it yourself; start a line with `/photo ` to attach a photo.

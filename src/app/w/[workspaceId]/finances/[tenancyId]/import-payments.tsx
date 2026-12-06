@@ -32,13 +32,17 @@ export function ImportPayments({ workspaceId, tenancyId, currency, knownKeys, kn
     setPreview(null);
     setDecisions({});
     if (!f) return;
-    if (f.size > 2 * 1024 * 1024) return setError("Use a CSV file under 2 MB.");
+    if (f.size > 1_400_000) return setError("Use a CSV file under 1.4 MB (split a longer export by date).");
     const text = new TextDecoder().decode(await f.arrayBuffer());
     setFile({ name: f.name, text });
     setPreview(importLedgerCsv({ csv: text, currency, tenancyId, source: "bank_import", newId: () => crypto.randomUUID(), knownSimilarityKeys: new Set(knownKeys), knownTransactionIds: new Set(knownTxns) }));
   }
 
   const undecided = preview ? preview.rows.filter((r) => r.similarity !== "none" && !decisions[r.row]) : [];
+  // The database refuses the whole file for these; say which rows before sending.
+  const today = new Date().toISOString().slice(0, 10);
+  const futureRows = preview ? preview.rows.filter((r) => r.receivedOn > today).map((r) => r.row) : [];
+  const tooMany = preview ? preview.rows.length > 5000 : false;
 
   async function record() {
     if (!preview || !file) return;
@@ -93,10 +97,12 @@ export function ImportPayments({ workspaceId, tenancyId, currency, knownKeys, kn
             </fieldset>
           )}
           <div className="row">
-            <button type="button" className="btn btn-primary" disabled={busy || undecided.length > 0 || preview.rows.length === 0} onClick={() => void record()}>
+            <button type="button" className="btn btn-primary" disabled={busy || undecided.length > 0 || preview.rows.length === 0 || futureRows.length > 0 || tooMany} onClick={() => void record()}>
               {busy ? "Recording…" : `Record ${preview.rows.length - Object.values(decisions).filter((d) => d === "skip").length} payments`}
             </button>
             {undecided.length > 0 && <span className="muted">Decide {undecided.length} more row(s) first.</span>}
+            {futureRows.length > 0 && <span className="error-text">Row(s) {futureRows.slice(0, 10).join(", ")} are dated in the future. Fix the file first.</span>}
+            {tooMany && <span className="error-text">More than 5,000 payments: split the file by date.</span>}
           </div>
         </>
       )}

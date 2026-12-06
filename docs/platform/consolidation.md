@@ -150,7 +150,7 @@ See the pull request description for the run on the final commit (commands, coun
 | Preview isolation (browser) | `npm run test:preview` |
 | Two-founder collaboration, lease upload/extraction/review (browser) | `npm run test:e2e` |
 | Fake-provider tenant and maintenance workflows | in `npm test` (`tests/unit/sms/`, `tests/unit/safety/`) and `tests/security/agent-records.test.ts` |
-| Maintenance agent real-model evaluation | `npm run agents:eval:maintenance` (needs `ANTHROPIC_API_KEY`; not run in the consolidation environment) |
+| Maintenance agent real-model evaluation | `npm run agents:eval:maintenance` (paid: needs `ANTHROPIC_API_KEY`, `APP_ENV=local`, the agent runtime's Supabase keys and an authorised model budget; not run in the consolidation environment) |
 
 ## 8. For the separate feature branches
 

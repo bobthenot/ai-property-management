@@ -154,14 +154,19 @@ export class AnthropicLlm implements LlmClient {
       output_tokens?: number | null;
       cache_creation_input_tokens?: number | null;
       cache_read_input_tokens?: number | null;
-      iterations?: { type?: string }[] | null;
+      iterations?: { type?: string; input_tokens?: number | null; output_tokens?: number | null; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null }[] | null;
     };
+    // With a fallback, each attempt (including one that declined mid-stream)
+    // is billed; the per-attempt counts are in usage.iterations. Use the
+    // larger of the top-level and summed counts so nothing is under-counted.
+    const sum = (k: "input_tokens" | "output_tokens" | "cache_creation_input_tokens" | "cache_read_input_tokens") =>
+      Math.max(u[k] ?? 0, (u.iterations ?? []).reduce((n, i) => n + (i[k] ?? 0), 0));
     const usage: LlmUsage = {
       model: response.model ?? req.model,
-      inputTokens: u.input_tokens ?? 0,
-      outputTokens: u.output_tokens ?? 0,
-      cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
-      cacheReadTokens: u.cache_read_input_tokens ?? 0,
+      inputTokens: sum("input_tokens"),
+      outputTokens: sum("output_tokens"),
+      cacheWriteTokens: sum("cache_creation_input_tokens"),
+      cacheReadTokens: sum("cache_read_input_tokens"),
       fellBack: (u.iterations ?? []).some((i) => i.type === "fallback_message") || (response.model ?? req.model) !== req.model,
     };
     if (response.stop_reason === "refusal") return { refused: true, usage };

@@ -6,7 +6,10 @@
  *   npm run agents:eval:maintenance                 all scenarios
  *   npm run agents:eval:maintenance -- shared-fridge one scenario
  *
- * Needs Claude credentials (ANTHROPIC_API_KEY). Writes the transcripts and
+ * Paid: needs Claude credentials (ANTHROPIC_API_KEY), APP_ENV=local, the
+ * agent runtime's SUPABASE_URL and SUPABASE_SECRET_KEY, and a model budget
+ * authorised in the database (npm run admin -- model-budget ... --local).
+ * Writes the transcripts and
  * results to eval-results/maintenance-<timestamp>.md and exits non-zero if a
  * check fails.
  */

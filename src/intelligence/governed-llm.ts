@@ -92,6 +92,7 @@ export class GovernedLlm implements LlmClient {
       const own = this.opts.prices[u.model];
       actual = usageCostMicros(!u.fellBack && own ? own : costliest(this.opts.prices), u);
     }
+    if (actual > worst) this.opts.log?.("model spend above its reservation", this.opts.operation, `${actual} > ${worst} micro-USD`);
     await this.settle(reservation, actual);
     this.opts.log?.("model", this.opts.operation, result.usage?.model ?? req.model, `${actual} micro-USD${result.usage ? "" : " (worst case; usage not reported)"}`);
     return result;
@@ -123,11 +124,12 @@ export function pricesFromEnv(json: string | undefined): Record<string, ModelPri
 
 /** Builds the governed client from the environment (APP_ENV, MODEL_BUDGET_ID, MODEL_GATEWAY_PRICES_JSON, MODEL_TIMEOUT_MS). */
 export function governedLlm(inner: LlmClient, db: AgentClient, operation: string, env: Record<string, string | undefined> = process.env): LlmClient {
-  const appEnv = env.APP_ENV ?? "local";
-  if (!SPEND_ENVIRONMENTS.has(appEnv)) {
+  // Fails closed: APP_ENV must say local or staging explicitly.
+  const appEnv = env.APP_ENV;
+  if (!appEnv || !SPEND_ENVIRONMENTS.has(appEnv)) {
     return {
       complete: async () => {
-        throw new ModelBudgetError(`disabled_in_environment: paid model calls are off in ${appEnv}`);
+        throw new ModelBudgetError(`disabled_in_environment: paid model calls need APP_ENV=local or staging (it is ${appEnv ?? "unset"})`);
       },
     };
   }

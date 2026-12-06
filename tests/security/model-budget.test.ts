@@ -90,8 +90,8 @@ describe("model budget", () => {
     expect(aborted).toBe(true);
   });
 
-  it("paid calls are off outside local and staging", async () => {
-    const g = governedLlm(echo, db(), "test", { APP_ENV: "preview" });
-    await expect(g.complete(req)).rejects.toThrow(/disabled_in_environment/);
+  it("paid calls are off outside local and staging, and when APP_ENV is unset", async () => {
+    await expect(governedLlm(echo, db(), "test", { APP_ENV: "preview" }).complete(req)).rejects.toThrow(/disabled_in_environment/);
+    await expect(governedLlm(echo, db(), "test", {}).complete(req)).rejects.toThrow(/disabled_in_environment/);
   });
 });

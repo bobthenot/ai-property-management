@@ -52,6 +52,19 @@ export interface DispatchStore {
   forRequest(requestId: string): Promise<MaintenanceDispatchV1[]>;
   /** Attempts waiting on an answer or a time: sent and accepted. */
   inPlay(): Promise<MaintenanceDispatchV1[]>;
+  /**
+   * The latest attempt for a request when the owner declined it or let the
+   * approval expire, and nobody has followed up yet (never sent; the
+   * follow-up records its time in deadlineAt).
+   */
+  lapsed(): Promise<MaintenanceDispatchV1[]>;
+}
+
+/** Shared filter for lapsed(): owner declined or approval expired, never sent, not yet followed up, latest attempt. */
+export function lapsedAttempts(all: MaintenanceDispatchV1[]): MaintenanceDispatchV1[] {
+  const latest = new Map<string, number>();
+  for (const d of all) latest.set(d.requestId, Math.max(latest.get(d.requestId) ?? 0, d.attemptNo));
+  return all.filter((d) => (d.status === "owner_declined" || d.status === "cancelled") && !d.sentAt && !d.deadlineAt && latest.get(d.requestId) === d.attemptNo);
 }
 
 export class SupabaseDispatchStore implements DispatchStore {
@@ -98,6 +111,11 @@ export class SupabaseDispatchStore implements DispatchStore {
   async inPlay(): Promise<MaintenanceDispatchV1[]> {
     const rows = await call(this.db, "agent_maintenance_dispatches", { p_property_id: this.propertyId });
     return z.array(maintenanceDispatchV1).parse(rows).filter((d) => d.status === "sent" || d.status === "accepted");
+  }
+
+  async lapsed(): Promise<MaintenanceDispatchV1[]> {
+    const rows = await call(this.db, "agent_maintenance_dispatches", { p_property_id: this.propertyId });
+    return lapsedAttempts(z.array(maintenanceDispatchV1).parse(rows));
   }
 }
 
@@ -200,6 +218,10 @@ export class InMemoryDispatchStore implements DispatchStore {
 
   async forRequest(requestId: string): Promise<MaintenanceDispatchV1[]> {
     return this.rows.filter((r) => r.requestId === requestId).map((r) => this.view(r));
+  }
+
+  async lapsed(): Promise<MaintenanceDispatchV1[]> {
+    return lapsedAttempts(this.rows.map((r) => this.view(r)));
   }
 
   async inPlay(): Promise<MaintenanceDispatchV1[]> {

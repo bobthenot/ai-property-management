@@ -46,6 +46,8 @@ The seven M1 migrations are released and hashed in `supabase/released-migrations
 | `20261205040000_space_rights_and_model_budget.sql` | `2026-12-05.rights-and-budget` | room-level rights, durable model budget, tenancy names from confirmed tenants, extraction finish/fail bound to the worker's claim |
 | `20261205050000_pilot_controls.sql` | `2026-12-05.pilot-controls` | editors approve and activate; budget lifetime total, pilot ceiling and database-only administration; payment date bounds |
 
+**Frozen since 5 December.** All twelve migrations after M1 are applied to the founder's local database. Treat them as released: change them only with new migrations, even though `released-migrations.json` lists only what is on hosted staging. (A budget row created under `040000` before `050000` runs would fail `050000`'s ceiling check. No such database exists: the founder's had no budget when both ran together.)
+
 `npm run db:check-migrations` verifies that no released file has changed. `npm run db:check-upgrade` verifies two upgrade paths: M1 → latest, and consolidated → latest with a populated lease intake (existing rows unchanged, nothing activated automatically, one intake backfilled). Both must produce a schema identical to a fresh install. Both pass.
 
 ## 4. Local launch
@@ -121,7 +123,7 @@ Categories: **fixture-backed** (demo data only) · **domain** (pure logic, unit-
 | Suite | Result |
 |---|---|
 | `npm run lint`, `npm run typecheck` | clean |
-| `npm test` (unit) | 445 passed |
+| `npm test` (unit) | 447 passed |
 | `npm run test:security` (real Data API, RLS) | 108 passed in 10 files |
 | `npx supabase test db` (pgTAP) | 223 passed in 9 files |
 | `npm run db:lint` | no findings |
@@ -180,6 +182,29 @@ Two independent adversarial reviews ran, using a separate reviewer agent that ha
   - refuses to run unless a stack is chosen explicitly;
   - refuses a port that is already in use;
   - stops the whole app process group and checks the port is free.
+
+**Review 3** (coherence with Liam's PR #19, and the pilot round; Opus 5.5, high effort). Verdict: coherent. The major behaviour changes are deliberate and documented, and migration conventions hold. Fixed:
+
+- **Approvals that lapse:**
+  - An offer the owner declines now moves on to the next contact, again for approval.
+  - An approval that expires tells the owner the job is still unassigned. For urgent and emergency jobs, it also tells the tenant the landlord is arranging it. Each follow-up happens once (durable marker).
+- **Fallback costs:**
+  - Fallback models are priced (Opus 5, Opus 4.8, Sonnet 5).
+  - Every attempt's tokens are counted.
+  - Spend above a reservation is logged.
+- **Environment gate:** paid calls need `APP_ENV` set explicitly.
+- **Import:**
+  - The size limits line up.
+  - The preview names rows dated in the future, and refuses files over 5,000 rows before sending.
+- **Room rights:** ending a right checks that it belongs to the tenancy in the URL.
+- **Stale docs and usage text** were corrected in Liam's channel docs, the eval script and the gateway doc. The model variables were added to `.env.example`.
+
+Still open (low):
+
+- The email offer states the deadline set when the offer was prepared, which may have passed if it is approved late.
+- A single call can still overshoot a limit by up to one call's cost.
+- The date trigger does not name the row; the preview now does.
+- Editors can approve what they proposed themselves (founder decision; ADR-0004 does not require two people).
 
 Fixed since (5 December):
 
