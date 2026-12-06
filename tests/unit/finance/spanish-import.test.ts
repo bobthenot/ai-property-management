@@ -190,3 +190,18 @@ describe("review regressions", () => {
     expect(parseMoneyInput("0.123")).toMatchObject({ ok: false });
   });
 });
+
+describe("legitimate rows with empty trailing values", () => {
+  const run = (csv: string, currency = "EUR") => importLedgerCsv({ csv, currency, tenancyId: null, source: "bank_import", newId: () => "id" });
+  it("a row whose last column is empty, and exports that end every line with a delimiter, are read", () => {
+    const a = run('Date,Description,Amount,Transaction ID\n01/02/2026,Rent,"2,400.00",TX-1\n01/03/2026,Rent,"2,400.00",', "AUD");
+    expect(a.rows.map((x) => x.amountMinor)).toEqual([240000, 240000]);
+    const b = run("Fecha;Concepto;Importe;\n02/11/2026;Alquiler;650,00;\n03/11/2026;Alquiler;650,00;");
+    expect(b.rows.map((x) => x.amountMinor)).toEqual([65000, 65000]);
+  });
+  it("a row with fewer cells than the header is still refused", () => {
+    const r = run("Fecha;Concepto;Importe;Saldo\n02/11/2026;Alquiler;650,00;1.000,00\n03/11/2026;650,00");
+    expect(r.rows.map((x) => x.amountMinor)).toEqual([65000]);
+    expect(r.issues[0]).toMatchObject({ row: 2, code: "column_mismatch" });
+  });
+});

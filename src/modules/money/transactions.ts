@@ -157,6 +157,12 @@ const usedCells = (cells: string[]) => {
 };
 
 /**
+ * A row lines up with a header of `width` named cells when it has at least
+ * that many cells (its last values may be empty) and nothing beyond them.
+ */
+const alignedTo = (width: number) => (cells: string[]) => cells.length >= width && cells.slice(width).every((c) => !c.trim());
+
+/**
  * A header names columns; it holds no dates or long numbers (an account
  * line such as "Movimientos desde fecha 01/11/2026, importe en EUR" is not a
  * header), and the row after it splits into the same number of cells.
@@ -167,7 +173,7 @@ function headerCandidate(rows: string[][], i: number): LedgerColumns | null {
   const columns = ledgerColumns(cells);
   if (!columns) return null;
   const next = rows[i + 1];
-  if (next && usedCells(next) > 0 && usedCells(next) !== usedCells(cells)) return null;
+  if (next && usedCells(next) > 0 && !alignedTo(usedCells(cells))(next)) return null;
   return columns;
 }
 
@@ -233,7 +239,7 @@ export function importLedgerCsv(input: {
   // A row that doesn't split into the header's cells has shifted columns (an
   // unquoted separator inside a value): it is reported, never read.
   const width = usedCells(found.rows[found.headerIndex]!);
-  const aligned = (cells: string[]) => usedCells(cells) === width;
+  const aligned = alignedTo(width);
   // Every amount cell counts, debits included, so the browser preview and the
   // server's re-parse of the same text always agree. When the unambiguous
   // amounts disagree (null style), each is still read in its only possible
@@ -244,7 +250,7 @@ export function importLedgerCsv(input: {
   const seenTxn = new Set<string>();
   data.forEach((cells, i) => {
     const row = i + 1;
-    if (!aligned(cells)) return issues.push({ row, code: "column_mismatch", message: `Row ${row}: has ${usedCells(cells)} columns, the header has ${width} (a separator inside a value?). Not read.` });
+    if (!aligned(cells)) return issues.push({ row, code: "column_mismatch", message: `Row ${row}: has ${cells.length} columns, the header has ${width} (a separator inside a value, or a missing column). Not read.` });
     if (detected === "conflict") return issues.push({ row, code: "invalid_amount", message: `Row ${row}: the file mixes "1,50" and "1.50" amount styles; not read. Export it again in one format.` });
     const date = parseLedgerDate(cells[dateCol] ?? "");
     const amount = parseAmountMinor(cells[amountCol] ?? "", decimalStyle);
