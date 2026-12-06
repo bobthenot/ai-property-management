@@ -4,7 +4,7 @@
 
 - Tests run on a disposable stack with synthetic data.
 - The founder's own local database was upgraded in place on 5 December, with their authorisation; see §4.
-- **Nothing has been applied to the hosted database, deployed or merged.**
+- **Hosted staging was migrated on 5 December** (founder authorisation; see §11). Nothing has been deployed or merged; `main` still runs M1 code, so the staging site's readiness check reports a schema mismatch until the PRs merge.
 - The live-channel gate is still hard-disabled.
 - No paid model call has been made. A $15 pilot budget is authorised on the founder's local database only.
 
@@ -239,7 +239,7 @@ Open, as release gates:
 
 ## 9. Blockers
 
-1. **Hosted staging.** Not migrated. The Vercel "Production" deployment of `main` is the stable *staging* URL (ADR-0013 F), and it reads this database. Pushing the new migrations makes that site report "not ready" until `main` carries the new code. It also freezes the migrations of PR #19 and PR #20 before Liam has reviewed them. This needs a founder decision.
+1. **Merge.** Staging's database is at `2026-12-05.pilot-controls`, but the staging URL (Vercel "Production" of `main`, ADR-0013 F) still runs M1 code. Its readiness check reports a schema mismatch until PR #20 is merged into PR #19's branch and PR #19 into `main`.
 2. **Founder acceptance** of ADR-0011, ADR-0012 and ADR-0013.
 3. **Liam's review** of PR #19 and PR #20.
 4. **Live channels** stay disabled until the release gates in [security-gates.md](security-gates.md) pass.
@@ -251,7 +251,17 @@ Open, as release gates:
 3. A review step for agent-extracted rule sets.
 4. Snapshot statements when one is issued (see the rent-history decision).
 
-## 11. Proposed staging release procedure (for approval, not executed)
+## 11. Staging release procedure (executed for the database, 5 December 2026)
+
+Done, with the founder's authorisation (treating PR #19 as reviewed):
+
+- **Backups** of staging's schema and data were taken with `supabase db dump --remote`, into `~/property-os-backups/staging-2026-12-05-before-phase2-*.sql` (mode 600).
+- **Baseline:** 1 workspace (`synthetic`), 2 members, 1 property, 4 parties, 13 audit events, 2 users.
+- **Dry run** listed exactly the 12 pending migrations and no seeds. `supabase db push --remote` applied them.
+- **After:** the same counts and content hashes, and 19 migrations recorded remotely.
+- **Release manifest:** the twelve are recorded in `supabase/released-migrations.json` as the "Phase 2" release. The populated-upgrade check stays pinned to M1.
+- **Staging site:** health OK; readiness reports `schema: mismatch` (expected until the merge).
+- **Not done:** no staging model budget. Set one in the Supabase SQL editor if staging agents should run (see [model-gateway.md](model-gateway.md)). The procedure below remains the reference for the next release.
 
 1. Freeze PR #20 and require green CI (lint, types, unit, pgTAP, security, e2e, upgrade check).
 2. Take a hosted backup (Supabase PITR or `pg_dump` by the authorised runner) and record the current schema version from `/api/v1/ready`.

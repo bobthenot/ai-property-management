@@ -154,7 +154,10 @@ const CONSOLIDATED_POINT = "20261204010000_consolidated_platform.sql";
 async function main() {
   const last = names.at(-1)!;
   const previous = names.at(-2)!;
-  const release = manifest.releases.at(-1)!;
+  // The populated-upgrade check starts from M1: its fixture is M1-shaped
+  // (tests/fixtures/db/m1-populated-workspace.sql). Later releases are covered
+  // by the static hash check and the consolidated upgrade below.
+  const release = manifest.releases.find((r) => r.name === "M1") ?? manifest.releases[0]!;
   const releasePoint = release.migrations.at(-1)!.file;
   const stamp = (f: string) => f.split("_")[0]!;
 
