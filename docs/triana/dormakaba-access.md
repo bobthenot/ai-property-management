@@ -32,6 +32,8 @@
 - a **website** (the exivo web app) → exivo: a cloud API exists, so Stages 1 and 2 are possible;
 - the **evolo smart phone app** → evolo smart: no cloud API was found, so Stage 0 only.
 
+**Answer (6 December):** Local operations sends keys from a phone app and/or a website. Admin on both a website and an app fits **exivo** (web app plus app) better than evolo smart (phone app only). Confirm with the website address or the app's name. If it is exivo, Stages 1–2 are technically possible, subject to the vendor's API terms and a separate authorisation.
+
 **For the expected-access list (Stage 0)**, each resident's line names their room door plus the shared doors (garage, house door, gates), with the agreement's start and end dates.
 
 ## Staged plan
