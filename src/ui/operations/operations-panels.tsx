@@ -1,5 +1,6 @@
 import type { InboxItem, MaintenanceCase, RequiredAction } from "@/modules/cases";
 
+import { FALLBACK_LOCALE, formatMoney } from "@/modules/locale";
 import { Badge, Card, EmptyState } from "../primitives";
 
 /** Server-safe presentational panels for the cases module. They render computed state only. */
@@ -41,7 +42,7 @@ const REPAIR_LABEL: Record<MaintenanceCase["repairStatus"], string> = {
 };
 const BASIS_LABEL = { exclusive_space: "their own space", shared_space: "a shared space", whole_premises: "the whole home", reported_by: "reported it", location_unknown: "reported it; location unknown" } as const;
 
-export function MaintenanceCaseCard({ c, spaceLabels, tenancyLabels }: { c: MaintenanceCase; spaceLabels: Record<string, string>; tenancyLabels: Record<string, string> }) {
+export function MaintenanceCaseCard({ c, spaceLabels, tenancyLabels, locale = FALLBACK_LOCALE }: { c: MaintenanceCase; spaceLabels: Record<string, string>; tenancyLabels: Record<string, string>; locale?: string }) {
   const resp = c.responsibility;
   return (
     <Card title={c.title} id={`case-${c.id}`} as="article">
@@ -62,7 +63,7 @@ export function MaintenanceCaseCard({ c, spaceLabels, tenancyLabels }: { c: Main
         {c.quotes.length > 0 && (
           <>
             <dt>Quotes</dt>
-            <dd>{c.quotes.map((q) => `${q.contractorName}: ${new Intl.NumberFormat("en-AU", { style: "currency", currency: q.amount.currency }).format(q.amount.amountMinor / 100)} (${q.status})`).join("; ")}</dd>
+            <dd>{c.quotes.map((q) => `${q.contractorName}: ${formatMoney(q.amount.amountMinor, q.amount.currency, locale)} (${q.status})`).join("; ")}</dd>
           </>
         )}
         {c.dispatches.length > 0 && (

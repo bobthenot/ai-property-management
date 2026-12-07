@@ -795,3 +795,10 @@ table.table {
   display: grid;
   gap: 2px;
 }
+
+/* Address search (Add a property) */
+.address-search { position: relative; }
+.address-suggestions { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 4px; list-style: none; max-height: 18rem; overflow-y: auto; }
+.address-suggestions li { padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.address-suggestions li.active,
+.address-suggestions li:hover { background: var(--surface-2, rgba(0, 0, 0, 0.06)); }

@@ -1,4 +1,5 @@
 import type { TenancyBalance } from "@/modules/money";
+import { formatMoney } from "@/modules/locale";
 import { tenancy } from "@/modules/records";
 
 import { isOpen } from "./commands";
@@ -47,15 +48,17 @@ export interface RequiredActionsInput {
   inbox?: InboxItem[];
   reminders?: Reminder[];
   expensesWithoutInvoice?: number;
+  /** Formats money in the property's style; defaults to the platform fallback locale. */
+  money?: (amountMinor: number, currency: string) => string;
 }
 
-const fmt = (minor: number, currency: string) => new Intl.NumberFormat("en-AU", { style: "currency", currency }).format(minor / 100);
 const RANK: Record<ActionPriority, number> = { urgent: 0, soon: 1, routine: 2 };
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function requiredActions(input: RequiredActionsInput): RequiredAction[] {
   const out: RequiredAction[] = [];
   const { today } = input;
+  const fmt = input.money ?? ((minor: number, currency: string) => formatMoney(minor, currency));
 
   for (const r of input.pendingReviews ?? []) {
     out.push({

@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
 import { localDate, tenancyFinance, type TenancyFinance } from "@/modules/money";
-import { listOpenIntakes, listTenancies, tenancy } from "@/modules/records";
+import { listOpenIntakes, listTenancies, tenancy, workspaceFormatting } from "@/modules/records";
 
 import { requiredActions, type RequiredAction } from "./required-actions";
 import { listActions, listCases, listInbox, listLoggedRequests } from "./service";
@@ -69,8 +69,10 @@ export async function ownerOverview(client: Client, workspaceId: string, opts: {
   const upcomingRent = finances.flatMap((f) => (f.upcoming[0] && f.balance ? [{ tenancyId: f.tenancy.row.id, label: f.tenancy.row.label, dueOn: f.upcoming[0].dueOn, amountMinor: f.upcoming[0].amount.amountMinor, currency: f.balance.currency }] : []))
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn));
 
+  const format = await workspaceFormatting(client, workspaceId);
   const base = requiredActions({
     today,
+    money: format.money,
     tenancies: records,
     balances: finances.flatMap((f) => (f.balance ? [{ tenancyLabel: f.tenancy.row.label, balance: f.balance }] : [])),
   });

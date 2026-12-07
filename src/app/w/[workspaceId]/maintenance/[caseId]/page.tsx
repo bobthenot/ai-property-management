@@ -4,7 +4,7 @@ import Link from "next/link";
 import { canEdit, loadOrNotFound, requirePageSession, requireUuid } from "@/lib/page-session";
 import { getCase, matchContractors } from "@/modules/cases";
 import { localDate } from "@/modules/money";
-import { getWorkspace } from "@/modules/records";
+import { getWorkspace, workspaceFormatting } from "@/modules/records";
 import { CommandButton } from "@/ui/command-button";
 import { Badge, Card, Notice, PageHeader } from "@/ui/primitives";
 import { SimpleForm } from "@/ui/simple-form";
@@ -13,7 +13,6 @@ import { ActionDecision } from "../../inbox/action-decision";
 
 export const metadata: Metadata = { title: "Repair" };
 
-const fmt = (minor: number, currency: string) => new Intl.NumberFormat("en-AU", { style: "currency", currency }).format(minor / 100);
 const NEXT: Record<string, { to: string; label: string }[]> = {
   reported: [{ to: "triaged", label: "Mark triaged" }, { to: "cancelled", label: "Cancel" }],
   triaged: [{ to: "awaiting_quote", label: "Waiting for a quote" }, { to: "scheduled", label: "Mark scheduled" }, { to: "completed", label: "Mark completed" }, { to: "cancelled", label: "Cancel" }],
@@ -30,6 +29,8 @@ export default async function CasePage({ params }: { params: Promise<{ workspace
   requireUuid(workspaceId);
   requireUuid(caseId);
   const { supabase, user } = await requirePageSession();
+  const format = await workspaceFormatting(supabase, workspaceId);
+  const fmt = format.money;
   const [{ role }, d] = await loadOrNotFound(() => Promise.all([getWorkspace(supabase, workspaceId, user.id), getCase(supabase, workspaceId, caseId)]));
   const c = d.case;
   const contractors = await matchContractors(supabase, workspaceId, c.propertyId, c.category, c.urgency);
@@ -133,7 +134,7 @@ export default async function CasePage({ params }: { params: Promise<{ workspace
 
         <div className="stack">
           <Card title="Repair status">
-            <p>{c.repairStatus.replaceAll("_", " ")}{c.completedOn ? ` · completed ${c.completedOn}` : ""}</p>
+            <p>{c.repairStatus.replaceAll("_", " ")}{c.completedOn ? ` · completed ${format.date(c.completedOn)}` : ""}</p>
             {editable && (
               <div className="row">
                 {(NEXT[c.repairStatus] ?? []).map((n) => (

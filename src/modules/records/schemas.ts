@@ -107,6 +107,15 @@ export const timezone = z
   .trim()
   .regex(/^(UTC|[A-Za-z]+(\/[A-Za-z0-9_+-]+)+)$/, "Use an IANA time zone such as Australia/Sydney");
 
+/** Display locale (BCP 47) for money and dates, e.g. es-ES. Empty or null clears it (country default). */
+export const propertyLocale = z
+  .string()
+  .trim()
+  .regex(/^([a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?)?$/, "Use a locale such as es-ES or en-US")
+  .transform((v) => (v === "" ? null : v))
+  .nullable()
+  .optional();
+
 const addressFields = {
   addressLine1: optionalText(200),
   addressLine2: optionalText(200),
@@ -135,6 +144,7 @@ export const createPropertyInput = z.object({
   timezone,
   currency: currencyCode,
   managementMode: z.enum(MANAGEMENT_MODES).default("not_recorded"),
+  locale: propertyLocale,
   ...addressFields,
 });
 export type CreatePropertyInput = z.infer<typeof createPropertyInput>;
@@ -145,6 +155,7 @@ export const updatePropertyInput = z
     label: label(120).optional(),
     managementMode: z.enum(MANAGEMENT_MODES).optional(),
     timezone: timezone.optional(),
+    locale: propertyLocale,
     status: z.enum(RECORD_STATUSES).optional(),
     ...addressFields,
   })

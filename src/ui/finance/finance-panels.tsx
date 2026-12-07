@@ -1,5 +1,7 @@
 import type { LedgerImportResult, StatementFinding, TenancyBalance } from "@/modules/money";
 
+import { FALLBACK_LOCALE, formatDate, formatMoney } from "@/modules/locale";
+
 import { Badge, Card, Notice, Stat } from "../primitives";
 
 /**
@@ -9,7 +11,6 @@ import { Badge, Card, Notice, Stat } from "../primitives";
  * recorded payment was allocated.
  */
 
-const fmt = (minor: number, currency: string) => new Intl.NumberFormat("en-AU", { style: "currency", currency }).format(minor / 100);
 
 const STATUS: Record<TenancyBalance["charges"][number]["status"], { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
   paid: { label: "Paid", tone: "success" },
@@ -18,7 +19,8 @@ const STATUS: Record<TenancyBalance["charges"][number]["status"], { label: strin
   not_yet_due: { label: "Not yet due", tone: "neutral" },
 };
 
-export function RentBalancePanel({ balance, recentPeriods = 8 }: { balance: TenancyBalance; recentPeriods?: number }) {
+export function RentBalancePanel({ balance, recentPeriods = 8, locale = FALLBACK_LOCALE }: { balance: TenancyBalance; recentPeriods?: number; locale?: string }) {
+  const fmt = (minor: number, currency: string) => formatMoney(minor, currency, locale);
   const c = balance.currency;
   const due = balance.charges.filter((x) => x.charge.dueOn <= balance.asOf);
   const shown = [...due.slice(-recentPeriods), ...balance.charges.filter((x) => x.charge.dueOn > balance.asOf).slice(0, 2)];
@@ -55,7 +57,7 @@ export function RentBalancePanel({ balance, recentPeriods = 8 }: { balance: Tena
                   {x.charge.periodStart} – {x.charge.periodEnd}
                   {x.charge.prorated && <span title={x.charge.basis}> (part period)</span>}
                 </td>
-                <td>{x.charge.dueOn}</td>
+                <td>{formatDate(x.charge.dueOn, locale)}</td>
                 <td>{fmt(x.charge.amount.amountMinor, c)}</td>
                 <td>{fmt(x.allocatedMinor, c)}</td>
                 <td>
@@ -70,7 +72,8 @@ export function RentBalancePanel({ balance, recentPeriods = 8 }: { balance: Tena
   );
 }
 
-export function LedgerImportPreview({ result, currency }: { result: LedgerImportResult; currency: string }) {
+export function LedgerImportPreview({ result, currency, locale = FALLBACK_LOCALE }: { result: LedgerImportResult; currency: string; locale?: string }) {
+  const fmt = (minor: number, cur: string) => formatMoney(minor, cur, locale);
   return (
     <Card title="Ledger import preview" id="ledger-import">
       <p>
@@ -91,7 +94,8 @@ export function LedgerImportPreview({ result, currency }: { result: LedgerImport
   );
 }
 
-export function StatementFindings({ findings, currency }: { findings: StatementFinding[]; currency: string }) {
+export function StatementFindings({ findings, currency, locale = FALLBACK_LOCALE }: { findings: StatementFinding[]; currency: string; locale?: string }) {
+  const fmt = (minor: number, cur: string) => formatMoney(minor, cur, locale);
   if (findings.length === 0) {
     return <Notice tone="success" title="Statement checked">The statement agrees with the rent schedule and the agreed management fee.</Notice>;
   }

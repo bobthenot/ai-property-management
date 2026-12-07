@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { canEdit, loadOrNotFound, requirePageSession, requireUuid } from "@/lib/page-session";
 import { localDate } from "@/modules/money";
-import { getTenancy, getWorkspace, tenancy, tenancySpaces } from "@/modules/records";
+import { getTenancy, getWorkspace, tenancy, tenancySpaces, workspaceFormatting } from "@/modules/records";
 import { CommandButton } from "@/ui/command-button";
 import { Badge, Card, Notice, PageHeader } from "@/ui/primitives";
 import { SimpleForm } from "@/ui/simple-form";
@@ -13,13 +13,14 @@ import { StartAmendment } from "./start-amendment";
 
 export const metadata: Metadata = { title: "Tenancy" };
 
-const fmt = (minor: number, currency: string) => new Intl.NumberFormat("en-AU", { style: "currency", currency }).format(minor / 100);
 
 export default async function TenancyPage({ params }: { params: Promise<{ workspaceId: string; tenancyId: string }> }) {
   const { workspaceId, tenancyId } = await params;
   requireUuid(workspaceId);
   requireUuid(tenancyId);
   const { supabase, user } = await requirePageSession();
+  const format = await workspaceFormatting(supabase, workspaceId);
+  const fmt = format.money;
   const [{ role }, d] = await loadOrNotFound(() => Promise.all([getWorkspace(supabase, workspaceId, user.id), getTenancy(supabase, workspaceId, tenancyId)]));
   const today = localDate(d.timezone);
   const rooms = d.row.scope === "part" ? await tenancySpaces(supabase, workspaceId, tenancyId, d.row.propertyId) : null;
@@ -123,7 +124,7 @@ export default async function TenancyPage({ params }: { params: Promise<{ worksp
                         {v.versionNo} · {v.title}
                       </td>
                       <td>{{ verified: "In force", superseded: "Replaced", proposed: "Under review", withdrawn: "Withdrawn" }[v.status] ?? v.status}</td>
-                      <td>{v.effectiveFrom ?? "—"}</td>
+                      <td>{v.effectiveFrom ? format.date(v.effectiveFrom) : "—"}</td>
                       <td>{v.effectiveTo ?? "—"}</td>
                     </tr>
                   ))}
@@ -148,7 +149,7 @@ export default async function TenancyPage({ params }: { params: Promise<{ worksp
                   {rooms.rights.map((r) => (
                     <li key={r.id}>
                       <span>
-                        <strong>{r.spaceLabel}</strong> <Badge tone={r.kind === "exclusive" ? "info" : "neutral"}>{r.kind === "exclusive" ? "Exclusive use" : "Shared"}</Badge> <span className="muted">from {r.effectiveFrom}</span>
+                        <strong>{r.spaceLabel}</strong> <Badge tone={r.kind === "exclusive" ? "info" : "neutral"}>{r.kind === "exclusive" ? "Exclusive use" : "Shared"}</Badge> <span className="muted">from {format.date(r.effectiveFrom)}</span>
                       </span>
                       {editable && <CommandButton url={`${api}/space-rights/${r.id}/end`} body={{ expectedVersion: r.version }} label="Remove" tone="ghost" confirm={`Remove ${r.spaceLabel} from this agreement from today?`} />}
                     </li>
@@ -182,8 +183,8 @@ export default async function TenancyPage({ params }: { params: Promise<{ worksp
                   <li key={p.id}>
                     <strong>{p.name}</strong>
                     <span className="muted">
-                      {p.role === "leaseholder" ? "Leaseholder" : p.role === "co_tenant" ? "Co-tenant" : p.role} · from {p.effectiveFrom}
-                      {p.effectiveTo ? ` to ${p.effectiveTo}` : ""}
+                      {p.role === "leaseholder" ? "Leaseholder" : p.role === "co_tenant" ? "Co-tenant" : p.role} · from {format.date(p.effectiveFrom)}
+                      {p.effectiveTo ? ` to ${format.date(p.effectiveTo)}` : ""}
                     </span>
                   </li>
                 ))}
@@ -196,7 +197,7 @@ export default async function TenancyPage({ params }: { params: Promise<{ worksp
               <p>
                 {fmt(d.bond.amountMinor, d.bond.currency)} · {{ held_not_lodged: "held, not lodged", lodged: "lodged", claim_lodged: "claim lodged", refunded: "refunded" }[d.bond.status]}
                 {d.bond.reference ? ` · reference ${d.bond.reference}` : ""}
-                {d.bond.lodgedOn ? ` · ${d.bond.lodgedOn}` : ""}
+                {d.bond.lodgedOn ? ` · ${format.date(d.bond.lodgedOn)}` : ""}
               </p>
             ) : (
               <p className="muted">No bond recorded.</p>
@@ -222,7 +223,7 @@ export default async function TenancyPage({ params }: { params: Promise<{ worksp
                 {d.notices.map((n) => (
                   <li key={n.id}>
                     <span>
-                      Notice by the {n.givenBy} on {n.givenOn}, ending {n.endsOn} {n.status === "withdrawn" && <Badge>Withdrawn</Badge>}
+                      Notice by the {n.givenBy} on {format.date(n.givenOn)}, ending {format.date(n.endsOn)} {n.status === "withdrawn" && <Badge>Withdrawn</Badge>}
                     </span>
                     {n.status === "active" && editable && (
                       <CommandButton url={`${api}/notices/${n.id}/withdraw`} body={{ expectedVersion: n.version }} label="Withdraw" tone="ghost" confirm="Record that this notice was withdrawn?" />

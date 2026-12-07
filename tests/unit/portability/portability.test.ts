@@ -13,7 +13,7 @@ const t = "2026-12-01T00:00:00Z";
 
 const property: Property = {
   id: P, workspaceId: W, label: "Sample co-living house", addressLine1: "1 Fictional Street", addressLine2: null, locality: "Sampleville", region: "Sample Region", postalCode: "00000", countryCode: "ES",
-  jurisdictionCode: "ES-AN", timezone: "Europe/Madrid", currency: "EUR", managementMode: "self_managed", usageMode: "learning_only", externalActionsEnabled: false, status: "active", createdAt: t, updatedAt: t, version: 3,
+  jurisdictionCode: "ES-AN", timezone: "Europe/Madrid", currency: "EUR", locale: null, managementMode: "self_managed", usageMode: "learning_only", externalActionsEnabled: false, status: "active", createdAt: t, updatedAt: t, version: 3,
 };
 const space = (n: number, label: string, kind: string, parent: number | null, extra: Partial<Space> = {}): Space => ({
   id: sid(n), workspaceId: W, propertyId: P, parentSpaceId: parent === null ? null : sid(parent), label, kind, accessClass: kind === "bedroom" ? "private" : "shared", description: null, status: "active", sortOrder: n, createdAt: t, updatedAt: t, version: 1, ...extra,

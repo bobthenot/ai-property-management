@@ -68,6 +68,8 @@ const MESSAGES: Record<string, string> = {
   space_archived: "The chosen space is archived.",
   property_archived: "This property is archived. Restore it before editing.",
   invalid_timezone: "Use an IANA time zone such as Australia/Sydney.",
+  address_lookup_unavailable: "Address search is not set up here. Type the address and choose the country settings below.",
+  address_lookup_failed: "Address search is not responding. Type the address and choose the country settings below.",
   idempotency_key_reused: "This request was already submitted with different values. Reload and try again.",
   request_in_progress: "The same request is still being processed. Try again in a moment.",
   cannot_change_own_membership: "You cannot change your own role or access.",

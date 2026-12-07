@@ -125,7 +125,12 @@ const storageSnapshot = async () =>
                         (select json_agg(p order by p.policyname) from (select policyname, cmd, roles::text, qual, with_check from pg_policies where schemaname = 'storage') p) as policies`),
   );
 
-/** A content hash of every fixture-workspace row in the M1 tables, per table. */
+/**
+ * A content hash of every fixture-workspace row in the M1 tables, per table.
+ * Rows are hashed as JSON without null fields, so a later migration that adds
+ * a nullable column (left NULL on existing rows, e.g. properties.locale)
+ * does not count as a change, while any changed or removed value still does.
+ */
 const FIXTURE_WS = "(select id from public.workspaces where slug = 'upgrade-fixture')";
 const M1_TABLES = [
   "workspaces:id", "workspace_memberships:workspace_id", "properties:workspace_id", "authority_versions:workspace_id",
@@ -137,7 +142,7 @@ async function fixtureFingerprint(): Promise<Record<string, string>> {
   for (const spec of M1_TABLES) {
     const [table, col] = spec.split(":") as [string, string];
     const rows = await query<{ n: string; h: string | null }>(
-      `select count(*)::text as n, md5(string_agg(t::text, '|' order by t.id)) as h from public.${table} t where t.${col} = ${FIXTURE_WS}`,
+      `select count(*)::text as n, md5(string_agg(jsonb_strip_nulls(to_jsonb(t))::text, '|' order by t.id)) as h from public.${table} t where t.${col} = ${FIXTURE_WS}`,
     );
     out[table] = `${rows[0]!.n}:${rows[0]!.h}`;
   }
