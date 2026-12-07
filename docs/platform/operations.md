@@ -21,7 +21,7 @@ A case keeps three things apart, because they resolve at different times and are
 
 | Dimension | Values | Who changes it |
 |---|---|---|
-| Repair status | reported → triaged → awaiting quote → awaiting approval → approved → scheduled → completed → closed (or cancelled; completed can reopen) | Owner commands; a `scheduled` dispatch moves an approved case to scheduled; nothing infers completion |
+| Repair status | reported → triaged → awaiting quote → awaiting approval → approved → scheduled → completed → closed (or cancelled; completed can reopen) | Owner commands. The domain model (`recordDispatchStatus`, TypeScript) moves an approved case to scheduled when a dispatch is scheduled, but the database does not do this yet, so a member updates the case. Nothing infers completion |
 | Responsibility | not assessed / proposed / agreed / disputed | An agent may only **propose**; agreeing or recording a dispute is the owner's record |
 | Impact | affected tenancies with a basis: exclusive space, shared space, whole premises, reported by, location unknown | Derived deterministically from location and space access |
 

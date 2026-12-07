@@ -32,10 +32,10 @@ describe("property income and expense summary (cash basis)", () => {
         { id: "p1", tenancyId: "ten-nsw", receivedOn: "2026-03-02", amount: { amountMinor: 65000, currency: "AUD" }, reference: "", source: "owner_entry", sourceKey: "1" },
         { id: "p2", tenancyId: "ten-nsw", receivedOn: "2026-04-02", amount: { amountMinor: 65000, currency: "AUD" }, reference: "", source: "owner_entry", sourceKey: "2" },
       ],
-      expenses: [expense({}), expense({ id: "e2", invoiceDocumentId: null, category: "water", amount: { amountMinor: 9000, currency: "AUD" } }), expense({ id: "e3", status: "estimated" })],
+      expenses: [expense({}), expense({ id: "e2", invoiceDocumentId: null, category: "utilities", amount: { amountMinor: 9000, currency: "AUD" } }), expense({ id: "e3", status: "estimated" })],
     });
     expect(s).toMatchObject({ incomeMinor: 65000, expensesMinor: 27000, netMinor: 38000, expensesWithoutInvoice: 1, estimatedExcluded: 1 });
-    expect(s.expensesByCategory).toEqual({ repairs_maintenance: 18000, water: 9000 });
+    expect(s.expensesByCategory).toEqual({ repairs_maintenance: 18000, utilities: 9000 });
   });
 });
 

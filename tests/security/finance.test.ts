@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { DOCUMENT_BUCKET, processNextLeaseExtraction } from "../../src/intelligence/lease-intake-worker";
-import { importLedgerCsv, importPayments, propertyFinanceSummary, recordPayment, tenancyFinance } from "../../src/modules/money";
+import { EXPENSE_CATEGORIES, importLedgerCsv, importPayments, propertyFinanceSummary, recordExpense, recordPayment, tenancyFinance } from "../../src/modules/money";
 import { LEASE, fakeLlm, sha } from "../support/fake-lease";
 import { admin, createTestUser, createWorkspace, grant, runId, signIn, type UserClient } from "../support/local";
 import { activate, enterTerms } from "../support/tenancy";
@@ -194,6 +194,13 @@ describe("expenses and summaries", () => {
 });
 
 describe("review fixes", () => {
+  it("every expense category the app offers is accepted by the database", async () => {
+    for (const category of EXPENSE_CATEGORIES) {
+      const e = await recordExpense(owner, propertyId, { category, payee: "Fictional Supplier", description: `Category ${category}`, incurredOn: "2026-11-15", amountMinor: 1000, status: "estimated" }, meta());
+      expect(e.category).toBe(category);
+    }
+  });
+
   it("a payment cannot be dated in the future or more than a year before the tenancy", async () => {
     const future = await owner.rpc("record_payment", { p_tenancy_id: tenancyId, p_received_on: "2099-01-01", p_amount_minor: 100, p_reference: "FUTURE" });
     expect(future.error?.message).toBe("invalid_field");

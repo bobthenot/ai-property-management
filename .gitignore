@@ -50,3 +50,6 @@ eval-results/
 
 # Integrated acceptance scenario state and screenshots (local runs)
 acceptance-results/
+
+# Disposable local Supabase stack for destructive tests (scripts/disposable-stack.sh)
+.disposable-stack/

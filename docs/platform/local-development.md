@@ -57,6 +57,17 @@ The security and e2e suites create their own random synthetic users and workspac
 
 Use this to keep an existing local database untouched (for example, one holding a founder's records) while you test with another.
 
+**The script does all of this:**
+
+```bash
+scripts/disposable-stack.sh start                     # first time: copy supabase/ to .disposable-stack/, own id and ports (553xx), start
+scripts/disposable-stack.sh reset                     # db reset of the disposable stack only, then reload the API schema
+scripts/disposable-stack.sh run -- npm run test:security
+scripts/disposable-stack.sh run -- npm run test:acceptance
+```
+
+Every command first checks that the CLI resolves to the disposable stack and refuses the founder's (54321/54322). The manual steps below are what it automates.
+
 1. Copy `supabase/` to a scratch directory and change `project_id` and every port in its `config.jsonc` (for example `55321`, `55322`, `55324`). Disable Studio. Copy the files rather than symlinking them; the CLI rejects symlinks.
 2. Run the CLI with `--workdir <scratch>`, or export `SUPABASE_WORKDIR=<scratch>`, which `db:check-migrations`/`db:check-upgrade` honour.
 3. Run the app on another port with `APP_PORT` (bootstrap) or `E2E_PORT` (e2e and acceptance), for example `3300`.

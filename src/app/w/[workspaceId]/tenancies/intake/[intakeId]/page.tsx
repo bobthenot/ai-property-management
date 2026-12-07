@@ -49,7 +49,8 @@ export default async function IntakePage({ params }: { params: Promise<{ workspa
   const api = `/api/v1/workspaces/${workspaceId}`;
 
   const review = intake.leaseVersionId ? await getLeaseReview(supabase, workspaceId, intake.propertyId, property.currency, intake.leaseVersionId) : null;
-  const check = intake.leaseVersionId ? await leaseActivationCheck(supabase, intake.leaseVersionId) : null;
+  // Only a draft can be activated; an activated or discarded intake has nothing to check.
+  const check = intake.leaseVersionId && intake.status === "awaiting_review" ? await leaseActivationCheck(supabase, intake.leaseVersionId) : null;
   const { data: tenancy } = intake.tenancyId
     ? await supabase.from("tenancies").select("id, version, status, scope").eq("id", intake.tenancyId).maybeSingle()
     : { data: null };
@@ -77,7 +78,11 @@ export default async function IntakePage({ params }: { params: Promise<{ workspa
             </Badge>
           </>
         }
-        subtitle="Nothing here takes effect until you activate the tenancy: no rent is expected, no tenant record is created and no agreement in force is changed."
+        subtitle={
+          intake.status === "activated"
+            ? "This agreement has been activated. The terms below are the ones in force."
+            : "Nothing here takes effect until you activate the tenancy: no rent is expected, no tenant record is created and no agreement in force is changed."
+        }
       />
 
       {intake.status === "activated" && tenancy && (
@@ -131,6 +136,8 @@ export default async function IntakePage({ params }: { params: Promise<{ workspa
               </>
             ) : intake.status === "awaiting_review" ? (
               <p>All essential terms are confirmed. Activating records the agreement as in force, adds the tenants, and starts the rent schedule from these terms.</p>
+            ) : intake.status === "activated" ? (
+              <p>Activated. These confirmed terms are now the agreement in force; changes need an amendment from the tenancy page.</p>
             ) : null}
             {editable && tenancy && intake.status === "awaiting_review" && (
               <div className="row">

@@ -7,6 +7,7 @@
 export * from "./dates";
 export * from "./schedule";
 export * from "./transactions";
+export { parseMoneyInput, readAmount, type AmountReading } from "./amount";
 export * from "./allocation";
 export * from "./expenses";
 export * from "./agency-statement";

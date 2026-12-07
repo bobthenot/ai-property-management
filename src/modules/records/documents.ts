@@ -224,6 +224,8 @@ export interface TermReview {
   } | null;
   /** The owner's last decision when nothing is waiting (rejected or confirmed absent). */
   decided: string | null;
+  /** The passage the confirmed value was read from (the verified proposal's evidence), so it stays visible after confirmation. */
+  factEvidence: EvidenceView[];
 }
 
 export interface LeaseReview {
@@ -305,6 +307,9 @@ export async function getLeaseReview(client: Client, workspaceId: string, proper
           }
         : null,
       decided: !open && !fact && lastDecided ? lastDecided.status : null,
+      factEvidence: fact
+        ? (forKey.find((p) => p.status === "verified")?.fact_proposal_evidence ?? []).flatMap((pe) => (pe.evidence ? [toEvidence(pe.evidence)] : []))
+        : [],
     };
   });
 
