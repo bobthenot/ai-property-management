@@ -82,6 +82,13 @@ insert into tests.ids select 'sparky', (tests.save(jsonb_build_object(
   'services', jsonb_build_array(jsonb_build_object('category', 'electrical'), jsonb_build_object('category', 'plumbing'))
 )) ->> 'contactId')::uuid;
 
+-- Saving links a contact to its properties from today (in UTC). The lookups
+-- below ask about fixed moments in December 2026, so start the links before
+-- them; otherwise the result depends on the day the suite runs.
+update public.property_parties pp set effective_from = date '2026-11-01'
+  from public.maintenance_contacts c
+ where c.party_id = pp.party_id and c.workspace_id = tests.id('ws_a') and pp.role = 'contractor';
+
 select is(jsonb_array_length(public.agent_maintenance_contacts(tests.id('ws_a'))), 3, 'three contacts on file');
 select is(
   (select count(*)::int from public.property_parties where party_id = (select party_id from public.maintenance_contacts where id = tests.id('plumber'))
