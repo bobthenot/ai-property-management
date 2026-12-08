@@ -62,7 +62,10 @@ class FakeLlm implements LlmClient {
       // A made-up id ("R999") must never count as evidence.
       const ids = this.leaseCites ? [...req.system.matchAll(/^(R\d+) /gm)].map((m) => m[1]) : [];
       const reply = this.leaseCites ? "Clause 4 says guests may stay up to 3 nights." : "Probably fine.";
-      return { refused: false, text: JSON.stringify({ reply, rule_ids: [...ids, "R999"] }) };
+      // The tenant asked where the lease says it: the agent may cite.
+      const last = req.messages.at(-1)?.content;
+      const cite = typeof last === "string" && /lease|clause/i.test(last);
+      return { refused: false, text: JSON.stringify({ reply, rule_ids: [...ids, "R999"], cite }) };
     }
     return { refused: false, text: "general reply" };
   }
@@ -163,11 +166,22 @@ describe("TestLineResponder", () => {
     const llm = new FakeLlm(byWords);
     const r = await make(llm, true).respond("+1", "are guests allowed?");
     expect(r).toMatchObject({ responder: "lease", ruleIds: ["R1"], evidence: [{ document: "Test lease", locator: "p. 2" }] });
-    expect(r.text).toBe("Clause 4 says guests may stay up to 3 nights. (lease p. 2)");
+    // No page ref unless the tenant asked what the lease says.
+    expect(r.text).toBe("Clause 4 says guests may stay up to 3 nights.");
     const sys = llm.calls.at(-1)?.system ?? "";
     expect(sys).toContain("R1 [Clause 4; info]: Guests may stay up to 3 nights.");
     expect(sys).not.toContain("Rent is due");
     expect(llm.calls.at(-1)?.documents).toBeUndefined();
+  });
+  it("adds the lease page only when the tenant asks what the lease says", async () => {
+    const r = await make(new FakeLlm(byWords), true).respond("+1", "what does the lease say about guests?");
+    expect(r.text).toBe("Clause 4 says guests may stay up to 3 nights. (lease p. 2)");
+  });
+  it("shares one human texting style across the model agents", () => {
+    for (const p of [GENERAL_PROMPT, LEASE_PROMPT, MAINTENANCE_PROMPT]) {
+      expect(p).toContain("Sound like a person, not a document.");
+      expect(p).toContain("Don't quote the lease or name clauses");
+    }
   });
   it("says it will check with the landlord when there are no rules for the topic, without calling a model", async () => {
     for (const withLease of [false, true]) {

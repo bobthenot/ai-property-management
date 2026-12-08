@@ -311,6 +311,41 @@ describe("dispatch: the job goes to the maintenance person once the owner approv
     expect(t.sms).toEqual([]);
   });
 
+  it("under the owner's standing rule, sends urgent and emergency jobs at once and copies the owner", async () => {
+    for (const urgency of ["urgent", "emergency"] as const) {
+      const t = setup({ intake: { urgency } });
+      t.approvals.mandate = ["urgent", "emergency"];
+      await t.d.onLogged(t.intake, TENANT);
+      expect(t.sms).toHaveLength(1);
+      expect(t.sms[0]).toMatchObject({ to: PLUMBER, purpose: "vendor" });
+      expect(t.store.rows.map((r) => r.status)).toEqual(["sent"]);
+      expect(t.owner.alerts.map((a) => a.kind)).toEqual(["maintenance_sent"]);
+      expect(t.owner.alerts[0]!.text).toContain("under your rule for urgent repairs");
+    }
+  });
+
+  it("still waits for approval for routine jobs, and for urgent ones without a standing rule", async () => {
+    const routine = setup({ intake: { urgency: "routine" } });
+    routine.approvals.mandate = ["urgent", "emergency"];
+    await routine.d.onLogged(routine.intake, TENANT);
+    const noRule = setup({ intake: { urgency: "urgent" } });
+    await noRule.d.onLogged(noRule.intake, TENANT);
+    for (const t of [routine, noRule]) {
+      expect(t.sms).toEqual([]);
+      expect(t.store.rows.map((r) => r.status)).toEqual(["awaiting_owner"]);
+      expect(t.owner.alerts.map((a) => a.kind)).toEqual(["maintenance_approval_needed"]);
+    }
+  });
+
+  it("under the standing rule, tries the next contact on its own when the first doesn't answer", async () => {
+    const t = setup({ intake: { urgency: "urgent" } });
+    t.approvals.mandate = ["urgent"];
+    await t.d.onLogged(t.intake, TENANT);
+    t.advance(3 * 3600_000);
+    await t.d.tick();
+    expect(t.sms.map((m) => m.to)).toEqual([PLUMBER, HANDY]);
+  });
+
   it("when the owner declines an offer, the next contact is proposed; when nobody approves in time, the owner and tenant are told, once", async () => {
     const t = setup();
     await t.d.onLogged(t.intake, TENANT);

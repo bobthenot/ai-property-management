@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { canEdit, loadOrNotFound, requirePageSession } from "@/lib/page-session";
+import { getDispatchMandate } from "@/modules/cases";
 import { describeActivity, listActivity } from "@/modules/governance";
 import {
   getCurrentAuthority,
@@ -11,6 +12,7 @@ import {
   listSpaces,
 } from "@/modules/records";
 import { AUTHORITY_MODE_LABELS, label, MANAGEMENT_MODE_LABELS, USAGE_MODE_LABELS } from "@/ui/labels";
+import { CommandButton } from "@/ui/command-button";
 import { LocalTime } from "@/ui/local-time";
 import { Badge, Card, Stat } from "@/ui/primitives";
 
@@ -23,7 +25,7 @@ export default async function PropertyOverview({
 }) {
   const { workspaceId, propertyId } = await params;
   const { supabase, user } = await requirePageSession();
-  const [{ role }, property, authority, spaces, assets, relationships, activity] = await loadOrNotFound(() =>
+  const [{ role }, property, authority, spaces, assets, relationships, activity, mandate] = await loadOrNotFound(() =>
     Promise.all([
     getWorkspace(supabase, workspaceId, user.id),
     getProperty(supabase, workspaceId, propertyId),
@@ -32,6 +34,7 @@ export default async function PropertyOverview({
     listAssets(supabase, workspaceId, propertyId),
     listPropertyParties(supabase, workspaceId, propertyId),
     listActivity(supabase, { workspaceId, propertyId, limit: 6 }),
+    getDispatchMandate(supabase, workspaceId, propertyId),
     ]),
   );
   const base = `/w/${workspaceId}/properties/${propertyId}`;
@@ -124,6 +127,33 @@ export default async function PropertyOverview({
               <dt>External actions</dt>
               <dd>
                 <Badge>Disabled</Badge> <span className="faint">No messages, dispatch, payments or notices.</span>
+              </dd>
+              <dt>Repair jobs</dt>
+              <dd>
+                {mandate ? (
+                  <>
+                    <Badge tone="warning">Urgent jobs auto-send</Badge>{" "}
+                    <span className="faint">
+                      {mandate.urgencies.join(" and ")} repairs go straight to the maintenance person and you get a copy. Routine jobs wait for your approval.
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Badge>You approve each job</Badge>{" "}
+                    <span className="faint">Every repair job waits for your approval before it goes to a maintenance person.</span>
+                  </>
+                )}
+                {canEdit(role) && property.status === "active" && (
+                  <div className="row">
+                    <CommandButton
+                      url={`/api/v1/workspaces/${workspaceId}/properties/${propertyId}/dispatch-mandate`}
+                      body={{ urgencies: mandate ? [] : ["urgent", "emergency"] }}
+                      label={mandate ? "Approve every job myself" : "Send urgent jobs automatically"}
+                      tone="secondary"
+                      {...(mandate ? {} : { confirm: "Urgent and emergency repair jobs will go to the maintenance person without asking you first. You'll get a copy of each." })}
+                    />
+                  </div>
+                )}
               </dd>
               <dt>Authority</dt>
               <dd>
