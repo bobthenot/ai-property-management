@@ -9,17 +9,36 @@ import type { RentPayment } from "./transactions";
  * tenant: responsibility is assessed separately (operations workflows).
  */
 
+// Must match the expenses_category_check constraint exactly
+// (supabase/migrations/20261205010000_tenancy_records_and_finance.sql);
+// tests/security/finance.test.ts records one expense per category.
 export const EXPENSE_CATEGORIES = [
   "repairs_maintenance",
-  "agent_fees",
-  "council_rates",
-  "water",
-  "strata_levies",
   "insurance",
+  "rates_taxes",
+  "strata_body_corporate",
+  "agent_fees",
+  "utilities",
   "cleaning",
+  "gardening",
+  "legal",
   "other",
 ] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+/** Owner-facing names: council rates and land tax, water and power, strata levies. */
+export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
+  repairs_maintenance: "Repairs and maintenance",
+  insurance: "Insurance",
+  rates_taxes: "Council rates and land tax",
+  strata_body_corporate: "Strata or body corporate levies",
+  agent_fees: "Agent fees",
+  utilities: "Water, power and other utilities",
+  cleaning: "Cleaning",
+  gardening: "Gardening",
+  legal: "Legal",
+  other: "Other",
+};
 
 export interface Expense {
   id: string;

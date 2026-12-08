@@ -124,8 +124,16 @@ export function rentSegmentsFromTenancy(t: tenancy.TenancyRecord): RentSegment[]
 export function chargeUntilFor(t: tenancy.TenancyRecord): string | null {
   const ended = t.events.find((e) => e.kind === "ended");
   if (ended) return ended.on;
-  const notice = [...t.events].reverse().find((e) => e.kind === "termination_notice" || e.kind === "notice_withdrawn");
-  if (notice?.kind === "termination_notice") return notice.endsOn;
+  const notices = t.events.filter((e) => e.kind === "termination_notice");
+  if (notices.length && notices.every((n) => n.active !== undefined)) {
+    // Stored notices say which one is in force (at most one is active), so a
+    // backdated notice or withdrawal date can never pick the wrong one (audit L10).
+    const active = notices.find((n) => n.active);
+    if (active) return active.endsOn;
+  } else {
+    const notice = [...t.events].reverse().find((e) => e.kind === "termination_notice" || e.kind === "notice_withdrawn");
+    if (notice?.kind === "termination_notice") return notice.endsOn;
+  }
   const latest = [...t.versions].sort((a, b) => b.versionNo - a.versionNo)[0];
   if (!latest) return null;
   const terms = latest.terms;

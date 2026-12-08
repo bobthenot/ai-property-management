@@ -39,7 +39,7 @@ export interface AgreementVersion {
 export type LifecycleEvent =
   | { kind: "established"; on: string; by: "owner" }
   | { kind: "renewed"; on: string; versionId: string }
-  | { kind: "termination_notice"; on: string; givenBy: "landlord" | "tenant"; endsOn: string; evidence: TermEvidence[] }
+  | { kind: "termination_notice"; on: string; givenBy: "landlord" | "tenant"; endsOn: string; evidence: TermEvidence[]; /** From the stored notice: false once withdrawn. Absent in event-only histories. */ active?: boolean }
   | { kind: "notice_withdrawn"; on: string }
   | { kind: "ended"; on: string; reason: "vacated" | "agreement" | "tribunal_order" | "other" };
 
@@ -115,8 +115,11 @@ export function tenancyStateAt(t: TenancyRecord, date: string): TenancyState {
   const withdrawn = t.events.filter((e) => e.kind === "notice_withdrawn" && e.on <= date);
   const lastNotice = notices.sort((a, b) => b.on.localeCompare(a.on))[0];
   const lastWithdrawal = withdrawn.sort((a, b) => b.on.localeCompare(a.on))[0];
-  if (lastNotice && (!lastWithdrawal || lastWithdrawal.on < lastNotice.on)) {
-    return date > lastNotice.endsOn ? { state: "ended", on: lastNotice.endsOn } : { state: "notice_given", endsOn: lastNotice.endsOn, givenBy: lastNotice.givenBy };
+  // Stored notices carry their status: the active one is in force whatever the dates say.
+  const stored = notices.length > 0 && notices.every((n) => n.active !== undefined);
+  const inForce = stored ? notices.find((n) => n.active) : lastNotice && (!lastWithdrawal || lastWithdrawal.on < lastNotice.on) ? lastNotice : undefined;
+  if (inForce) {
+    return date > inForce.endsOn ? { state: "ended", on: inForce.endsOn } : { state: "notice_given", endsOn: inForce.endsOn, givenBy: inForce.givenBy };
   }
 
   const first = [...t.versions].sort((a, b) => a.versionNo - b.versionNo)[0];

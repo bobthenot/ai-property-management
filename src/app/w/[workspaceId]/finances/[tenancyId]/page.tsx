@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { canEdit, loadOrNotFound, requirePageSession, requireUuid } from "@/lib/page-session";
-import { EXPENSE_CATEGORIES, listExpenses, tenancyFinance } from "@/modules/money";
+import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS, listExpenses, tenancyFinance } from "@/modules/money";
 import { getWorkspace, workspaceFormatting } from "@/modules/records";
 import { CommandButton } from "@/ui/command-button";
 import { RentBalancePanel } from "@/ui/finance/finance-panels";
@@ -172,7 +172,7 @@ export default async function TenancyFinancePage({ params }: { params: Promise<{
               url={`${api}/properties/${f.tenancy.row.propertyId}/expenses`}
               submitLabel="Record expense"
               fields={[
-                { name: "category", label: "Category", type: "select", options: EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c.replaceAll("_", " ") })) },
+                { name: "category", label: "Category", type: "select", options: EXPENSE_CATEGORIES.map((c) => ({ value: c, label: EXPENSE_CATEGORY_LABELS[c] })) },
                 { name: "payee", label: "Paid to", required: true },
                 { name: "description", label: "What for", required: true },
                 { name: "amountMinor", label: `Amount (${currency})`, type: "money", required: true },

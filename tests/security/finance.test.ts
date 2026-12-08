@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { DOCUMENT_BUCKET, processNextLeaseExtraction } from "../../src/intelligence/lease-intake-worker";
-import { importLedgerCsv, importPayments, propertyFinanceSummary, recordPayment, tenancyFinance } from "../../src/modules/money";
+import { EXPENSE_CATEGORIES, importLedgerCsv, importPayments, propertyFinanceSummary, recordPayment, tenancyFinance } from "../../src/modules/money";
 import { LEASE, fakeLlm, sha } from "../support/fake-lease";
 import { admin, createTestUser, createWorkspace, grant, runId, signIn, type UserClient } from "../support/local";
 import { activate, enterTerms } from "../support/tenancy";
@@ -190,6 +190,17 @@ describe("expenses and summaries", () => {
     const v = await owner.rpc("update_expense", { p_expense_id: e.data!.id, p_expected_version: e.data!.version, p_status: "void" });
     expect(v.error).toBeNull();
     expect((await owner.rpc("update_expense", { p_expense_id: e.data!.id, p_expected_version: v.data!.version, p_status: "recorded" })).error?.message).toBe("expense_void");
+  });
+
+  it("every category the app offers is accepted by the database", async () => {
+    for (const category of EXPENSE_CATEGORIES) {
+      const r = await owner.rpc("record_expense", {
+        p_property_id: propertyId, p_category: category, p_payee: "Fictional Payee", p_description: `Category ${category}`,
+        p_incurred_on: "2026-06-15", p_paid_on: "2026-06-15", p_amount_minor: 100, p_status: "recorded",
+      });
+      expect(r.error, category).toBeNull();
+      expect((await owner.rpc("update_expense", { p_expense_id: r.data!.id, p_expected_version: r.data!.version, p_status: "void" })).error).toBeNull();
+    }
   });
 });
 

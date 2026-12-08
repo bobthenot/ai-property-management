@@ -155,7 +155,7 @@ export async function getTenancy(client: Client, workspaceId: string, tenancyId:
   if (activated[0]) events.push({ kind: "established", on: activated[0].activated_at!.slice(0, 10), by: "owner" });
   for (const v of activated.slice(1)) events.push({ kind: "renewed", on: v.effective_from!, versionId: v.id });
   for (const n of notices.data ?? []) {
-    events.push({ kind: "termination_notice", on: n.given_on, givenBy: n.given_by as "landlord" | "tenant", endsOn: n.ends_on, evidence: [] });
+    events.push({ kind: "termination_notice", on: n.given_on, givenBy: n.given_by as "landlord" | "tenant", endsOn: n.ends_on, evidence: [], active: n.status === "active" });
     if (n.status === "withdrawn" && n.withdrawn_on) events.push({ kind: "notice_withdrawn", on: n.withdrawn_on });
   }
   if (t.status === "ended" && t.ended_on) events.push({ kind: "ended", on: t.ended_on, reason: (t.end_reason ?? "other") as "vacated" | "agreement" | "tribunal_order" | "other" });

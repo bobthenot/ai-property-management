@@ -24,6 +24,24 @@ function fail(error: unknown): never {
   throw fromDatabaseError(error as { code?: string; message?: string; details?: string });
 }
 
+/**
+ * Every row of a list query, read in pages. The Data API caps one response at
+ * max_rows (1000 by default) and truncates silently, which made balances and
+ * totals wrong once a workspace held more rows than that (audit M6). The
+ * query must have a total order (a unique column last) so pages never
+ * overlap or skip rows.
+ */
+export const LIST_PAGE_SIZE = 500;
+export async function readAllPages<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += LIST_PAGE_SIZE) {
+    const { data, error } = await page(from, from + LIST_PAGE_SIZE - 1);
+    if (error) fail(error);
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < LIST_PAGE_SIZE) return rows;
+  }
+}
+
 /** Rent schedule conventions version (documented in docs/platform/finance.md). */
 export const SCHEDULE_CONVENTIONS = "rent-schedule@2026-12-05.1";
 
@@ -76,10 +94,10 @@ const toDomainPayment = (p: PaymentRecord): RentPayment => ({
 
 export async function listPayments(client: Client, workspaceId: string, tenancyIds: string[]): Promise<PaymentRecord[]> {
   if (tenancyIds.length === 0) return [];
-  const { data, error } = await client.from("payments_received").select("*").eq("workspace_id", workspaceId)
-    .in("tenancy_id", tenancyIds).order("received_on").order("created_at");
-  if (error) fail(error);
-  return (data ?? []).map(toPayment);
+  const data = await readAllPages((from, to) =>
+    client.from("payments_received").select("*").eq("workspace_id", workspaceId)
+      .in("tenancy_id", tenancyIds).order("received_on").order("created_at").order("id").range(from, to));
+  return data.map(toPayment);
 }
 
 export interface TenancyFinance {
@@ -221,11 +239,12 @@ const toExpense = (e: ExpenseRow): ExpenseRecord => ({
 });
 
 export async function listExpenses(client: Client, workspaceId: string, propertyId?: string): Promise<ExpenseRecord[]> {
-  let q = client.from("expenses").select("*").eq("workspace_id", workspaceId).order("incurred_on", { ascending: false });
-  if (propertyId) q = q.eq("property_id", propertyId);
-  const { data, error } = await q;
-  if (error) fail(error);
-  return (data ?? []).map(toExpense);
+  const data = await readAllPages((from, to) => {
+    let q = client.from("expenses").select("*").eq("workspace_id", workspaceId);
+    if (propertyId) q = q.eq("property_id", propertyId);
+    return q.order("incurred_on", { ascending: false }).order("id").range(from, to);
+  });
+  return data.map(toExpense);
 }
 
 export async function recordExpense(
