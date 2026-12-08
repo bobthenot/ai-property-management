@@ -31,7 +31,7 @@ export async function executeApprovedActions(opts: {
   kinds?: OutboundActionV1["kind"][];
   log?: (...parts: unknown[]) => void;
 }): Promise<ExecutionReport> {
-  const kinds = opts.kinds ?? ["contractor_message", "tenant_message"];
+  const kinds = opts.kinds ?? ["contractor_message", "tenant_message", "tenant_form"];
   const report: ExecutionReport = { confirmed: [], failed: [], unknown: [], skipped: [] };
   for (const action of await opts.approvals.approved()) {
     if (!kinds.includes(action.kind)) {
