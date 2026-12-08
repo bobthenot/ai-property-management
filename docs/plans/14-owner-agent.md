@@ -42,9 +42,18 @@ The agent texts like a person: short, plain, one question at a time (the same st
 - **Channel-neutral engine** in `src/intelligence/owner/`: inbound message, identify, route, act, reply. SMS is v1 (email and voicemail are off the plan). WhatsApp (Sol's TRI-018) and an in-app chat panel reuse the same engine later; only the identity step differs (section 2).
 - **Code first, model second.** Reply codes, `STOP`, `HELP`, `LIST` and numbered answers are parsed by code. The model (Haiku 5.5 to route, a larger model only for open questions) is used to understand free text and draft replies. It never decides that something is approved.
 
+### 1a. Who can use it
+
+Liam, 8 December 2026: any owner or property manager on the account can use the agent, at any time.
+
+- **Everyone on the owner side.** Every workspace member (co-owners, and a property management company's staff) can enrol their own mobile and text the agent. Each person gets their own reply codes, sessions and audit trail; codes sent to one person never work for another.
+- **Each person keeps their app role.** The agent acts as that person, so the same database checks apply: a `viewer` can only ask questions; an `editor` can do the day-to-day records (repairs, expenses, vendors, decide paperwork requests); approving sends, quotes and dispatch mandates needs `admin` or `owner`, as `decide_outbound_action` already requires. If someone asks for something their role can't do, the agent says so and offers to pass it to someone who can.
+- **Any time.** Inbound texts are answered 24/7. Quiet hours limit only the agent's own non-emergency texts, not its replies.
+- **Who gets asked.** Decisions go to the members the workspace picks as approvers (default: every `owner` and `admin` with an enrolled phone). The first valid answer wins, and the others get "Liam already approved this."
+
 ### 2. Proving who the owner is
 
-**Enrolment (once).** At sign-up the owner adds their mobile number and confirms it with a 6-digit code sent to that phone and typed into the sign-up screen. That links the number to their user account (`owner_phones`: user, workspace, E.164 number, verified at, status). Adding or removing a number afterwards is a portal-or-magic-link action (tier C below), never a text, so an attacker can't add their own phone by text.
+**Enrolment (once).** At sign-up the owner adds their mobile number and confirms it with a 6-digit code sent to that phone and typed into the sign-up screen. That links the number to their user account (`owner_phones`: user, workspace, membership, E.164 number, verified at, status). Each member enrols their own number (section 1a). Adding or removing a number afterwards is a portal-or-magic-link action (tier C below), never a text, so an attacker can't add their own phone by text.
 
 **Each message.** The sender's number must match an active `owner_phones` row. That alone is not proof: SMS sender IDs can be spoofed. Two facts make it workable:
 
@@ -190,5 +199,5 @@ Slots agreed with the sibling thread: `20261210010000` is this plan's base, whic
 2. **Tier B list.** Is a quote over $500 the right line, and should recording a payment need a code?
 3. ~~Digest times~~ **Decided (Liam, 8 December):** a weekly digest, plus one whenever the owner asks. Decisions still arrive as they come, so a routine repair doesn't wait a week.
 4. ~~Rewrite or send as-is~~ **Decided (Liam, 8 December):** a whole message the owner wrote goes exactly as written; for an instruction or an owner action, the agent writes the tenant text (section 6).
-5. **Tier C by magic link** (adding a co-owner, changing who can approve): OK to keep those out of texting?
+5. **Who can use it** **Decided (Liam, 8 December):** any owner or property manager on the account can use the agent at any time, each within their app role (section 1a). Still open: should adding or removing a co-owner or PM, or changing their role, also be possible by text (with a one-time code), or stay on the magic link? Recommendation: magic link.
 6. **Sol:** the delegation wrapper changes `require_user()`, which every command uses. It needs both founders' review.
