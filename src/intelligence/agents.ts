@@ -87,7 +87,7 @@ const FOLLOW_UP_PROMISE = /\b(pass(ed|ing)? (it|this|that|your \w+) (on|along)|(
 
 export async function generalAgent(deps: AgentDeps, turns: Turn[], emergencyNumber: string): Promise<AgentReply> {
   const system = GENERAL_PROMPT.replace("{property}", deps.property.property.label).replace("{emergency_number}", emergencyNumber);
-  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, jsonSchema: GENERAL_SCHEMA, effort: "low" });
+  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, jsonSchema: GENERAL_SCHEMA, maxTokens: 1500, effort: "low" });
   if (res.refused) return { text: REFUSED, needsLandlord: true, landlordNote: "Assistant declined to answer" };
   let out: { reply: string; needs_landlord: boolean; reason: string };
   try {
@@ -144,6 +144,11 @@ export const LEASE_SCHEMA = {
 export const LEASE_NOT_FOUND =
   "I'm not sure on that one, so I'll check with the landlord and get back to you.";
 
+/** The tenant was promised an answer from the landlord: the runtime records it for the owner (audit H3). */
+function leaseNotFound(why: string): AgentReply {
+  return { text: LEASE_NOT_FOUND, needsLandlord: true, landlordNote: `Lease question: ${why}` };
+}
+
 /** Most section text one lease answer may see, so a broad topic can't pull in the whole lease. */
 export const MAX_SECTION_CHARS = 12000;
 
@@ -152,7 +157,7 @@ export async function leaseAgent(deps: AgentDeps, turns: Turn[], topic: LeaseTop
   const rules = deps.leaseRules ? rulesForTopic(deps.leaseRules, topic) : [];
   let budget = MAX_SECTION_CHARS;
   const sections = (deps.leaseSections ? sectionsForTopic(deps.leaseSections, topic) : []).filter((s) => (budget -= s.text.length) >= 0);
-  if (!rules.length && !sections.length) return { text: LEASE_NOT_FOUND };
+  if (!rules.length && !sections.length) return leaseNotFound("No lease rule or section covers this topic");
   const system = LEASE_PROMPT.replace("{property}", `${deps.property.property.label} (${deps.property.property.jurisdictionCode})`)
     .replaceAll("{topic}", topic)
     .replace("{rules}", rules.length ? rules.map((r) => `${r.id} [${r.clause ?? "no clause number"}; ${r.effect}]: ${r.statement}`).join("\n") : "(none)")
@@ -160,19 +165,19 @@ export async function leaseAgent(deps: AgentDeps, turns: Turn[], topic: LeaseTop
       "{sections}",
       sections.length ? sections.map((s) => `${s.key} [${s.clause ?? "no clause number"}: ${s.heading}; ${s.locators.join(", ")}]\n${s.text}`).join("\n\n") : "(none)",
     );
-  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, jsonSchema: LEASE_SCHEMA, maxTokens: 600, effort: "low" });
-  if (res.refused) return { text: REFUSED };
+  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, jsonSchema: LEASE_SCHEMA, maxTokens: 1500, effort: "low" });
+  if (res.refused) return { text: REFUSED, needsLandlord: true, landlordNote: "Assistant declined a lease question" };
   let out: { reply: string; rule_ids: string[]; section_ids?: string[]; cite?: boolean };
   try {
     out = JSON.parse(res.text) as typeof out;
   } catch {
-    return { text: LEASE_NOT_FOUND };
+    return leaseNotFound("Lease agent returned no usable reply");
   }
   // Evidence behind every answer (enforced in code): the reply must rest on
   // rules or sections we actually gave it, or it is not sent.
   const used = rules.filter((r) => out.rule_ids.includes(r.id));
   const usedSections = sections.filter((s) => (out.section_ids ?? []).includes(s.key));
-  if ((!used.length && !usedSections.length) || !out.reply.trim()) return { text: LEASE_NOT_FOUND };
+  if ((!used.length && !usedSections.length) || !out.reply.trim()) return leaseNotFound("The lease did not clearly answer this question");
   const title = deps.leaseRules?.leaseVersion.title ?? "lease";
   const evidence: Evidence[] = [
     ...used.flatMap((r) => r.evidence.map((e) => ({ document: title, locator: e.locator, excerpt: e.excerpt }))),

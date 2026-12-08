@@ -74,11 +74,11 @@ select is(
   'and not for emergencies the owner left off');
 
 ------------------------------------------------------------------------------
--- Uploading the same file again updates, never duplicates
+-- Uploading the same file again (matchByName, 20261210000000) updates, never duplicates
 ------------------------------------------------------------------------------
 select tests.authenticate_as('founder_a');
 select from tests.owner_save(jsonb_build_array(
-  jsonb_build_object('name', 'fixture owner plumbing', 'allProperties', true,
+  jsonb_build_object('name', 'fixture owner plumbing', 'matchByName', true, 'allProperties', true,
     'methods', jsonb_build_array(jsonb_build_object('method', 'sms', 'address', '+15555550201')),
     'services', jsonb_build_array(jsonb_build_object('category', 'plumbing'), jsonb_build_object('category', 'heating_cooling')))));
 select tests.clear_claims();

@@ -11,7 +11,7 @@ reset role;
 
 insert into tests.ids values ('req_urgent', gen_random_uuid()), ('req_routine', gen_random_uuid());
 select public.agent_save_maintenance_request(tests.id('prop_a1'), '+15555550300', jsonb_build_object(
-  'requestId', tests.id('req_urgent'), 'status', 'logged', 'version', 1, 'category', 'plumbing', 'urgency', 'urgent',
+  'requestId', tests.id('req_urgent'), 'status', 'logged', 'version', 1, 'category', 'plumbing', 'urgency', 'urgent', 'urgencySource', 'rule',
   'summary', 'Kitchen sink leaking', 'language', 'en', 'spaceIds', '[]'::jsonb, 'assetIds', '[]'::jsonb,
   'openedAt', '2026-12-07T08:00:00Z', 'updatedAt', '2026-12-07T08:00:00Z', 'loggedAt', '2026-12-07T08:05:00Z'));
 select public.agent_save_maintenance_request(tests.id('prop_a1'), '+15555550301', jsonb_build_object(
@@ -44,7 +44,7 @@ select throws_ok(
   'PT409', 'no_dispatch_mandate', 'no mandate: an urgent job still waits for the owner');
 
 ------------------------------------------------------------------------------
--- Granting it: members only, editor or above, urgent and emergency only
+-- Granting it: owners only (20261210000000), urgent and emergency only
 ------------------------------------------------------------------------------
 select tests.authenticate_as('viewer');
 select throws_ok(
@@ -58,13 +58,13 @@ select throws_ok(
   null, null, 'a member of another workspace cannot grant it');
 select tests.clear_claims();
 reset role;
-select tests.authenticate_as('founder_b');
+select tests.authenticate_as('founder_a');
 select throws_ok(
   format($$ select public.set_dispatch_mandate(%L, array['routine']) $$, tests.id('prop_a1')),
   'PT422', null, 'routine jobs can never skip approval');
 select is(
   public.set_dispatch_mandate(tests.id('prop_a1'), array['emergency', 'urgent', 'urgent']) ->> 'urgencies',
-  '["emergency", "urgent"]', 'an editor grants it for urgent and emergency jobs');
+  '["emergency", "urgent"]', 'the owner grants it for urgent and emergency jobs');
 select tests.clear_claims();
 reset role;
 select tests.authenticate_as('founder_a');
@@ -83,7 +83,7 @@ select is(
   public.agent_mandate_approve_outbound_action(tests.id('a_urgent')) ->> 'status', 'approved',
   'an urgent job is approved under the mandate');
 select is(
-  (select decided_by from public.outbound_actions where id = tests.id('a_urgent')), tests.id('user:founder_b'),
+  (select decided_by from public.outbound_actions where id = tests.id('a_urgent')), tests.id('user:founder_a'),
   'the approval is recorded as the owner who granted the mandate');
 select ok(
   (select decision_note like '%standing rule for urgent repairs%' from public.outbound_actions where id = tests.id('a_urgent')),

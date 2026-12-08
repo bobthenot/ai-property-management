@@ -155,7 +155,7 @@ export async function getTenancy(client: Client, workspaceId: string, tenancyId:
   if (activated[0]) events.push({ kind: "established", on: activated[0].activated_at!.slice(0, 10), by: "owner" });
   for (const v of activated.slice(1)) events.push({ kind: "renewed", on: v.effective_from!, versionId: v.id });
   for (const n of notices.data ?? []) {
-    events.push({ kind: "termination_notice", on: n.given_on, givenBy: n.given_by as "landlord" | "tenant", endsOn: n.ends_on, evidence: [] });
+    events.push({ kind: "termination_notice", on: n.given_on, givenBy: n.given_by as "landlord" | "tenant", endsOn: n.ends_on, evidence: [], active: n.status === "active" });
     if (n.status === "withdrawn" && n.withdrawn_on) events.push({ kind: "notice_withdrawn", on: n.withdrawn_on });
   }
   if (t.status === "ended" && t.ended_on) events.push({ kind: "ended", on: t.ended_on, reason: (t.end_reason ?? "other") as "vacated" | "agreement" | "tribunal_order" | "other" });
@@ -421,7 +421,7 @@ export async function endSpaceRight(client: Client, rightId: string, expectedVer
 
 // ---------------------------------------------------------------- URL scope
 
-type ScopedTable = "tenancies" | "tenancy_space_rights" | "lease_versions" | "lease_intakes" | "tenancy_notices" | "payments_received" | "expenses" | "maintenance_cases" | "case_quotes" | "outbound_actions";
+type ScopedTable = "tenancies" | "tenancy_space_rights" | "lease_versions" | "lease_intakes" | "tenancy_notices" | "payments_received" | "expenses" | "maintenance_cases" | "case_quotes" | "outbound_actions" | "review_flags" | "maintenance_requests";
 
 /** 404 unless the row exists in this workspace (and property, when given). The database checks roles. */
 export async function assertInWorkspace(client: Client, table: ScopedTable, id: string, workspaceId: string, propertyId?: string): Promise<{ propertyId: string }> {

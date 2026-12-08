@@ -43,8 +43,19 @@ export default async function MaintenancePage({ params }: { params: Promise<{ wo
                 </span>
                 <span className="muted">
                   {r.propertyLabel} · {r.category.replace("_", " ")} · logged {r.loggedAt?.slice(0, 16).replace("T", " ")}
+                  {r.urgency !== "routine" && r.urgencySource === "model" && " · the assistant's reading of the tenant's words; your standing rule won't send it until you confirm"}
+                  {r.urgencySource === "owner" && " · urgency set by you"}
                 </span>
-                {editable && <CommandButton url={`${api}/properties/${r.propertyId}/cases`} body={{ requestId: r.id }} label="Open a case" />}
+                {editable && (
+                  <span className="row">
+                    <CommandButton url={`${api}/properties/${r.propertyId}/cases`} body={{ requestId: r.id }} label="Open a case" />
+                    {(["routine", "urgent", "emergency"] as const)
+                      .filter((u) => u !== r.urgency || r.urgencySource === "model")
+                      .map((u) => (
+                        <CommandButton key={u} url={`${api}/maintenance-requests/${r.id}/urgency`} body={{ urgency: u }} label={u === r.urgency ? `Confirm ${u}` : `Mark ${u}`} tone="ghost" />
+                      ))}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

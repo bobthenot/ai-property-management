@@ -15,7 +15,7 @@ import {
   type SpaceRow,
 } from "../modules/records/types.js";
 import { SupabaseMaintenanceContacts } from "./maintenance/contacts.js";
-import type { MaintenanceIntake } from "./maintenance/intake.js";
+import { urgencySourceOf, type MaintenanceIntake } from "./maintenance/intake.js";
 import type { PropertyContextV1 } from "./property-context.js";
 import type { SafetyContacts, SafetyPolicy } from "./safety/index.js";
 import type { ConversationRef, ConversationStore, MaintenanceRecordStore, Session } from "./test-line-responder.js";
@@ -68,7 +68,8 @@ export class SupabaseMaintenanceRecords implements MaintenanceRecordStore {
     await call(this.db, "agent_save_maintenance_request", {
       p_property_id: this.propertyId,
       p_contact: contact,
-      p_request: JSON.parse(JSON.stringify(intake)),
+      // Whether code backs the urgency; the standing rule only applies when it does (audit H1).
+      p_request: JSON.parse(JSON.stringify({ ...intake, urgencySource: urgencySourceOf(intake) })),
       ...(conversationId ? { p_conversation_id: conversationId } : {}),
     });
   }

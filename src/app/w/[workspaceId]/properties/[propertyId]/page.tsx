@@ -143,7 +143,8 @@ export default async function PropertyOverview({
                     <span className="faint">Every repair job waits for your approval before it goes to a maintenance person.</span>
                   </>
                 )}
-                {canEdit(role) && property.status === "active" && (
+                {/* Only an owner can turn the standing rule on; any editor can turn it off. */}
+                {canEdit(role) && property.status === "active" && (mandate || role === "owner") && (
                   <div className="row">
                     <CommandButton
                       url={`/api/v1/workspaces/${workspaceId}/properties/${propertyId}/dispatch-mandate`}
