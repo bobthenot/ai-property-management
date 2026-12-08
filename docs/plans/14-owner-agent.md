@@ -200,4 +200,4 @@ Slots agreed with the sibling thread: `20261210010000` is this plan's base, whic
 3. ~~Digest times~~ **Decided (Liam, 8 December):** a weekly digest, plus one whenever the owner asks. Decisions still arrive as they come, so a routine repair doesn't wait a week.
 4. ~~Rewrite or send as-is~~ **Decided (Liam, 8 December):** a whole message the owner wrote goes exactly as written; for an instruction or an owner action, the agent writes the tenant text (section 6).
 5. **Who can use it** **Decided (Liam, 8 December):** any owner or property manager on the account can use the agent at any time, each within their app role (section 1a). Still open: should adding or removing a co-owner or PM, or changing their role, also be possible by text (with a one-time code), or stay on the magic link? Recommendation: magic link.
-6. **Sol:** the delegation wrapper changes `require_user()`, which every command uses. It needs both founders' review.
+6. ~~Delegation wrapper changes `require_user()`~~ **Approved (Liam, 8 December 2026).**
