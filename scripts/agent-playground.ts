@@ -23,6 +23,7 @@
  * text" answers from another linked phone. Link a phone in the app (it shows
  * a 6-digit code), then "/owner LINK 123456". Texts the owner approves for
  * the tenant are printed, not sent.
+ *
  * --dispatch also turns on tenant paperwork: when a tenant says yes to "want
  * me to ask the landlord?", the request is saved and shows in the app inbox.
  * If the property has a form for it, the text with the form link waits for
