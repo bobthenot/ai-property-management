@@ -4,6 +4,12 @@
 
 This plan fixes audit finding **H3** (`/mnt/project-files/audit/AUDIT_REPORT.md`, 8 December): "Tenants are told 'passed to the landlord', but nothing notifies the landlord."
 
+## Built (8 December 2026)
+
+- Every tenant hand-off now opens a typed item in the owner's SMS inbox (plan 14's `OwnerDesk.handoff`): `TestLineResponderOptions.ownerHandoffs`, wired in `scripts/sms-test-line.ts` and the playground. Kinds come from the sub-agent: `lease_question`, `complaint`, `move_out_notice`, `renewal_request`, `notice_reply`, else `general`; the item carries the tenant's number, the conversation, what the tenant was told, and the record (subject) it is about.
+- The audit thread's H3 rule is kept: the tenant hears "passed on" only if the item was saved or the owner was texted. If the inbox item can't be saved, the app review flag and the owner text are the fallback; if nothing worked, the tenant is told to contact the landlord directly.
+- Not built: the code-answered "any update?" for general hand-offs (only complaints, move-outs and renewals answer it in code).
+
 ## Current state on main (`f04db58`)
 
 - The general agent sets `needsLandlord` and a `landlordNote` (`src/intelligence/agents.ts:91-103`). `FOLLOW_UP_PROMISE` forces the flag when the reply promises a follow-up, and the model-failure fallback says "I've passed it to the landlord."

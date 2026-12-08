@@ -2,6 +2,13 @@
 
 **Ask (Liam, 8 December 2026):** "Move-out conversation: not started. Lease agent can answer move-out terms; no move-out workflow. This should also be in the SMS agent." **Risk:** medium to high: notice to end a tenancy and the deposit have legal weight, and dates matter. Live sends stay disabled.
 
+## Built (8 December 2026)
+
+- Code spots "I'm moving out" (not "how much notice do I need?"), asks for the date at most twice, reads it in code (`parseDay`: 30 March, 3/30 for US properties, end of April, in 3 weeks, Spanish dates), and works out the earliest date from the lease's verified notice rule (`moveOutNotice`). An earlier date is flagged as a request to leave early.
+- Migration `20261211040000_move_outs.sql`: `move_outs`, `move_out_events`, `agent_open_move_out`, `agent_cancel_move_out`, `cmd_confirm_move_out_notice` (records the tenant's `tenancy_notices` row in the same step), `cmd_close_move_out`.
+- The tenant is never told notice is accepted; the owner confirms it on **Tenant requests** once they have it in writing. "Never mind, I'm staying" cancels before confirmation and tells the owner.
+- Not built: the 14-day checklist text, the final inspection booking, the forwarding address, the former-tenant role, and the deposit answers.
+
 ## Current state on main (`f04db58`)
 
 - The director routes "moving out" questions to `lease`; the lease agent answers notice periods and move-out terms from the lease rules (for the 2434 Fulton lease, pp. 6 and 14).
@@ -49,7 +56,7 @@ When the owner records a landlord notice (and plan 9 sends the courtesy copy), a
 
 ## Schema and migration changes
 
-Forward migration `20261210040000_move_outs.sql`:
+Forward migration `20261211040000_move_outs.sql`:
 
 - `move_outs` (tenancy, initiated_by, requested_date, earliest_valid_date, early boolean, status `intent` → `notice_signed` → `notice_confirmed` → `checklist_sent` → `inspection_booked` → `completed`, or `cancelled`; notice_id; inspection_at; forwarding_address restricted) and `move_out_events`.
 - `channel_contacts.role`: add `former_tenant`.

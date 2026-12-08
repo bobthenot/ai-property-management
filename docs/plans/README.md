@@ -41,7 +41,7 @@ For plans 8 to 13:
 3. **Plan 9** (notices), then **plan 11** (move-out), which uses plan 9's notice copy and plan 7's signed form.
 4. **Plan 13** (screener) last, slice by slice: slice 1 (criteria and rules engine) needs no applicant data and can start any time; slices 2 to 5 wait for plan 4, the real-data gate and counsel review of the first jurisdiction.
 
-Migration slots for plans 8 to 14 (after plan 7's `20261209200000`): `20261210010000` owner inbox (plan 14, also used by plan 8), `20261210020000` notices, `20261210030000` complaints, `20261210040000` move-outs, `20261210050000` renewal requests, `20261210060000` applicant screening. Plan 14's other migrations start at `20261210070000`.
+Migration slots for plans 8 to 14 (after plan 7's `20261209200000`): `20261210010000` owner inbox (plan 14, also used by plan 8), `20261211020000` notices, `20261211030000` complaints, `20261211040000` move-outs, `20261211050000` renewal requests, `20261211060000` applicant screening (moved after the audit fixes' `20261210100000` to `20261210300000`). Plan 14's other migrations start at `20261210070000`.
 
 ## Decisions these plans follow
 

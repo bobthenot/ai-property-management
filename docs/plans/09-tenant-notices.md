@@ -2,6 +2,14 @@
 
 **Ask (Liam, 8 December 2026):** "Tenancy notice records exist for the owner; nothing is sent. Why is this not a part of the SMS agent?" Plus building-wide notices. **Risk:** medium: messages go to many tenants at once, and some notices have legal weight. Live sends stay disabled by `LIVE_CHANNELS_RELEASED = false`.
 
+## Built (8 December 2026)
+
+- Migration `20261211020000_tenant_notices.sql`: `notice_broadcasts`, `notice_recipients`, outbound kind `tenant_notice` (subject `notice_recipient`), `tenancy_notices.served_by`, `channel_contacts.language`, `agent_recent_notice`.
+- Owner page **Notices** (property menu): templates (water or power off, someone entering the homes, pest treatment, shared area works, house-rule reminder, copy of a tenancy notice, free text), audience (whole property, rooms or units, tenancies), English and Spanish. The database lists who gets it and who opted out; the owner approves the exact texts (checked by SHA-256), which creates one approved action per tenant with its own execution key.
+- Quiet hours: routine notices wait until 8 am where the property is (`holdUntil`); the executor leaves them approved until then. Urgent ones go at once. Live sends stay off.
+- Replies within 72 hours: the agents see the notice as context; anything they can't answer goes to the owner as `notice_reply`.
+- Not built yet: the per-tenant entry-notice check for "someone will enter" templates (the page shows a warning instead), the "text the tenant a copy" box on the tenancy page (use the "Copy of a tenancy notice" template), and a delivery report beyond sent / not sent.
+
 ## Current state on main (`f04db58`)
 
 - `tenancy_notices` (migration `20261205010000`) records a notice to end a tenancy (`given_by` landlord or tenant, `given_on`, `ends_on`, optional document). The owner records it in the tenancy page. Nothing is sent to anyone.
@@ -45,7 +53,7 @@ The agent never starts a building-wide notice itself. Later, other plans can pro
 
 ## Schema and migration changes
 
-Forward migration `20261210020000_tenant_notices.sql`:
+Forward migration `20261211020000_tenant_notices.sql`:
 
 - `notice_templates` (built-in and owner copies; kind, language, body with placeholders, fields).
 - `notice_broadcasts` (property, kind, audience spec, approved texts per language with SHA-256, scheduled_at, urgent, status `draft` → `approved` → `sending` → `done`, approved_by).

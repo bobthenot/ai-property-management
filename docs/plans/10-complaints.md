@@ -2,6 +2,14 @@
 
 **Ask (Liam, 8 December 2026):** "Complaints, noise, neighbour issues: partly built. General agent takes them and can flag the landlord; no complaint case type. Create a complaint type." **Risk:** medium: complaints involve other tenants' privacy, and a complaint can be protected activity (retaliation rules). Live sends stay disabled.
 
+## Built (8 December 2026)
+
+- Director route `complaint` (sixth route); legal and safety still win.
+- `src/intelligence/tenant-cases/complaints.ts`: a small model reads category, timing, place and a summary; code decides completion (category and timing known, or two questions asked) and writes the closing text. A complaint that turns out to be about danger goes to the safety desk.
+- Migration `20261211030000_tenant_complaints.sql`: `tenant_complaints`, `tenant_complaint_events`, `agent_open_complaint` (a repeat from the same number in the same category within 14 days joins the open complaint; other tenants' reports come back as a count only), `cmd_update_complaint`, protected for 6 months.
+- Owner item `complaint`, urgency `today` when it is happening now. Owner page **Tenant requests** moves complaints on and shows the protected-activity reminder before a renewal refusal.
+- Not built: the owner's "send a reminder to the other tenancy" button (use a plan 9 house-rule reminder notice), and the warning on landlord notices and rent changes in the tenancy page.
+
 ## Current state on main (`f04db58`)
 
 - The director (`src/intelligence/director.ts`) has five routes: `safety`, `legal`, `maintenance`, `lease`, `general`. A noise or neighbour complaint goes to `general`, or to `lease` if the tenant asks "what are the quiet hours?".
@@ -38,7 +46,7 @@ A small model (Haiku 5.5, like the director) gathers just enough, in the human t
 
 ## Schema and migration changes
 
-Forward migration `20261210030000_tenant_complaints.sql`:
+Forward migration `20261211030000_tenant_complaints.sql`:
 
 - `tenant_complaints` (property, tenancy nullable, conversation, category, happening_now, about_space_id nullable, summary, status, protected_until, opened_at, resolved_at, resolution_note) and `tenant_complaint_events` (append-only: tenant report, owner action, reminder sent).
 - Commands: `agent_open_complaint`, `agent_append_complaint`, `cmd_resolve_complaint`. RLS: workspace members read; the other tenant never gets access (there is no tenant login today; the rule is written down for when there is).

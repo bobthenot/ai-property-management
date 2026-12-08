@@ -2,6 +2,13 @@
 
 **Ask (Liam, 8 December 2026):** draft a plan for the Applicant Screener. **Starting point:** the original design, `docs/archive/2026-11-design-inputs/applicant-screener.md` (30 November). **Risk:** high: screening is the platform's highest legal risk (discrimination, privacy, credit-reporting rules) and holds the most sensitive data we will store. Nothing in this plan is used with real applicants until the real-data gate (TRI-001) and counsel review pass.
 
+## Built (8 December 2026): a general screener
+
+Liam (8 December): "make a general screener, we will FDE this per landlord". So no market's rules are built in: each property has its own criteria set, configured per landlord and published. The jurisdiction rules table below is **not** built; switching on for a market is done by configuring that landlord's criteria with counsel.
+
+- Migration `20261211060000_applicant_screening.sql` and `src/modules/screening/`: criteria sets (draft, published, frozen), vacancies with an application link, the applicant's page (`/apply/...`, `/a/...`), documents in a private bucket, consent, a deterministic engine (pass, fail, needs review), the owner's decision with database-checked rules, notices.
+- Not built: reading documents into draft facts with a model (slice 3), bureau checks, retention job.
+
 ## Two rules this plan keeps from the original
 
 1. **A deterministic rules engine does the scoring.** Plain, versioned code applies the property's published criteria to verified facts. Same facts and same criteria version give the same result. The model never scores, ranks, recommends or judges an applicant.
@@ -61,7 +68,7 @@ The original was written for US law (FHA, FCRA, fair-chance rules) and assumed a
 
 ## Schema and migration changes
 
-Forward migration `20261210060000_applicant_screening.sql` (one migration, but slices can ship behind a feature flag):
+Forward migration `20261211060000_applicant_screening.sql` (one migration, but slices can ship behind a feature flag):
 
 - `screening_jurisdiction_rules` (jurisdiction_code, version, allowed_fields, banned_criteria, bond_cap, lookbacks, notice_templates ref, counsel_reviewed_at; screening is refused for a property whose jurisdiction has no reviewed row).
 - `screening_criteria_sets` (immutable once published), `vacancies`, `applications`, `applicants`, `application_documents` (storage ref + SHA-256), `application_consents`, `application_facts` (draft / confirmed, evidence refs), `criterion_results`, `screening_packets`, `screening_decisions` (outcome, reason codes, departure reason, decided_by), `applicant_notices`, `application_events` (append-only).

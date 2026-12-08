@@ -2,6 +2,13 @@
 
 **Ask (Liam, 8 December 2026):** "Lease renewal conversation: not started. Owner-side renewals exist (new lease version), nothing tenant-facing. The SMS agent should pass this along to the owner." **Risk:** low to medium: the agent only passes requests on; rent and terms are always the owner's call.
 
+## Built (8 December 2026)
+
+- Code spots renewal requests (renew, stay on, another year, renovar, quedarme), opens a `renewal_requests` row and an owner item `renewal_request` straight away, and asks one question ("Are you hoping for another 12 months, or something different?") unless the term was already given. A rent question is added to the request: "That's up to the landlord".
+- Migration `20261211050000_renewal_requests.sql`: `renewal_requests`, `renewal_request_events`, `agent_open_renewal_request`, `agent_record_renewal_reply`, `cmd_answer_renewal_request`.
+- Owner page **Tenant requests**: offer or not renewing, with the complaint reminder.
+- Not built: the pre-filled renewal offer with the rent filled from the draft lease version, the tenant's yes to an offer by text, and the owner-started "ask the tenant if they want to stay".
+
 ## Current state on main (`f04db58`)
 
 - Owner side: a renewal is a new confirmed lease version (`renewTenancy` in `src/modules/records/tenancy/lifecycle.ts`). `tenancyAlerts` already raises "Fixed term ends in N days. Decide whether to renew, continue periodically or end it." Acceptance step 17a covers a renewal.
@@ -35,7 +42,7 @@ From the inbox item the owner picks one:
 
 ## Schema and migration changes
 
-Forward migration `20261210050000_renewal_requests.sql`:
+Forward migration `20261211050000_renewal_requests.sql`:
 
 - `renewal_requests` (tenancy, conversation, initiated_by `tenant`/`owner`, term_wanted text, tenant_questions text, lease_ends_on, status `requested` → `offered` → `accepted`/`declined`, or `not_renewing`/`withdrawn`; offer_version_id linking the draft lease version; offer_action_id linking the approved `outbound_actions` row).
 - Commands: `agent_open_renewal_request`, `agent_record_renewal_reply`, `cmd_offer_renewal` (checks the offer text's rent matches the draft version).
