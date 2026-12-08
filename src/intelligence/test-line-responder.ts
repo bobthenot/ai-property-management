@@ -5,6 +5,7 @@ import { direct, type Direction, type SubAgent } from "./director.js";
 import { InMemoryLegalCaseStore, type LegalCaseStore } from "./legal/case-store.js";
 import { LegalAgent } from "./legal/legal-agent.js";
 import { NO_OWNER_NOTIFIER, type OwnerNotifier } from "./owner-notifier.js";
+import type { HandoffInput } from "./owner/store.js";
 import { landlordFollowUpReason, LANDLORD_FOLLOW_UP_PREFIX } from "../integrations/contracts/landlord-follow-up.js";
 import type { LeaseRulesV1 } from "../integrations/contracts/lease-rules.js";
 import type { LeaseSection } from "../integrations/contracts/lease-sections.js";
@@ -14,6 +15,7 @@ import { downloadPhotos, visionImages, type DownloadedPhoto, type MediaFetcher, 
 import type { VisitBooked } from "./maintenance/dispatch.js";
 import { consentOfferFor, isYes, OFFER_TTL_MS, offerQuestion, requestedReply, type ConsentOffer, type PaperworkDesk } from "./paperwork/index.js";
 import type { PropertyContextV1 } from "./property-context.js";
+import { TenantCaseDesk, type CaseRefs, type CaseState, type TenantCaseStore } from "./tenant-cases/index.js";
 import { SafetyDesk, crisisLineFor, ownerNotifierSink, emergencyNumberFor, hazardSignals, looksSpanish, type Incident, type SafetyAlertSink, type SafetyContacts, type SafetyIncidentStore, type SafetyPolicy } from "./safety/index.js";
 
 /**
@@ -29,7 +31,7 @@ import { SafetyDesk, crisisLineFor, ownerNotifierSink, emergencyNumberFor, hazar
  * shared inbound pipeline and the Intake agent until they are built.
  */
 
-export type Responder = SubAgent;
+export type Responder = SubAgent | "move_out" | "renewal";
 
 export interface TestLineResponderOptions {
   /** Model for the sub-agents. */
@@ -54,6 +56,14 @@ export interface TestLineResponderOptions {
    * message was passed on unless the owner text actually went out.
    */
   followUps?: LandlordFollowUpStore;
+  /**
+   * The owner's inbox (plan 08, owner/desk.ts): saves a typed item and texts
+   * the owner. When given, every hand-off goes here first; the follow-up
+   * store and notifier are the fallback if the item could not be saved.
+   */
+  ownerHandoffs?: OwnerHandoffs;
+  /** Where complaints, move-outs and renewal requests are recorded (plans 10-12). Without it they are still handed to the owner. */
+  tenantCases?: TenantCaseStore;
   /** Where each conversation's working state is kept. Defaults to memory only (tests). */
   conversations?: ConversationStore;
   /** Where maintenance requests and their proposals are recorded. Defaults to none (tests). */
@@ -93,10 +103,25 @@ export interface ResponderResult {
   landlordNote?: string;
   /** The legal case this text was added to. */
   legalCaseId?: string;
-  /** For needsLandlord replies: whether the follow-up was saved for the owner and whether the owner was texted. */
-  handOff?: { saved: boolean; notified: boolean };
   /** The landlord's-OK request this text opened or joined (paperwork). */
   consentRequestId?: string;
+  /** For needsLandlord replies: whether the follow-up was saved for the owner and whether the owner was texted. */
+  handOff?: { saved: boolean; notified: boolean; itemId?: string; kind?: string };
+}
+
+/** The owner desk's hand-off (OwnerDesk.handoff). */
+export interface OwnerHandoffs {
+  handoff(input: HandoffInput): Promise<{ saved: boolean; sent: boolean; itemId?: string }>;
+}
+
+/** Records hand-offs in memory (unit tests only; the runtime uses the owner desk). */
+export class RecordingOwnerHandoffs implements OwnerHandoffs {
+  readonly items: HandoffInput[] = [];
+  constructor(private readonly result: { saved: boolean; sent: boolean } = { saved: true, sent: true }) {}
+  async handoff(input: HandoffInput) {
+    this.items.push(input);
+    return { ...this.result, ...(this.result.saved ? { itemId: `item-${this.items.length}` } : {}) };
+  }
 }
 
 /** Saves a landlord follow-up where the owner will see it. Throws when it was not saved. */
@@ -121,6 +146,10 @@ export interface Session {
   maintenance?: MaintenanceIntake;
   /** An open legal or accommodation case: later texts go to it until the owner closes it. */
   legalCaseId?: string;
+  /** A complaint, move-out or renewal request still collecting details. */
+  tenantCase?: CaseState;
+  /** The complaint, move-out and renewal records this number opened. */
+  cases?: CaseRefs;
   /** The lease agent offered to ask the landlord; a "yes" sends the request. */
   consentOffer?: ConsentOffer;
 }
@@ -179,6 +208,8 @@ export class TestLineResponder {
   private readonly emergencyNumber: string;
   /** The legal sub-agent; call legal.tick() on a timer for owner reminders. */
   readonly legal: LegalAgent;
+  /** Complaints, move-outs and renewal requests (plans 10-12). */
+  private readonly cases: TenantCaseDesk;
 
   constructor(private readonly opts: TestLineResponderOptions) {
     // Phase 2: no implicit paid client. Callers pass a governed LlmClient
@@ -213,6 +244,16 @@ export class TestLineResponder {
     if (opts.leaseRules && opts.leaseRules.propertyId !== opts.property.property.id) {
       throw new Error("Lease rules belong to a different property; refusing to start");
     }
+    this.cases = new TenantCaseDesk({
+      llm: this.llm,
+      model: opts.directorModel,
+      timezone: p.timezone,
+      monthFirst: p.countryCode === "US",
+      ...(opts.leaseRules ? { leaseRules: opts.leaseRules } : {}),
+      ...(opts.tenantCases ? { store: opts.tenantCases } : {}),
+      ...(opts.log ? { log: opts.log } : {}),
+      ...(opts.now ? { now: opts.now } : {}),
+    });
   }
 
   async respond(from: string, text: string, media: MediaRef[] = []): Promise<ResponderResult> {
@@ -238,7 +279,7 @@ export class TestLineResponder {
     const { session, ref } = await this.conversations.load(from);
     const before = JSON.stringify(session.maintenance ?? null);
     const loggedBefore = session.maintenance?.status === "logged" ? session.maintenance.requestId : null;
-    const result = await this.respondWith(session, from, text, media, photos, ref.conversationId);
+    const result = await this.respondWith(session, from, text, media, photos, ref);
     await this.conversations.save(from, session, ref);
     const records = this.opts.maintenanceRecords;
     const m = session.maintenance;
@@ -277,7 +318,8 @@ export class TestLineResponder {
     }
   }
 
-  private async respondWith(session: Session, from: string, text: string, media: MediaRef[], downloaded: DownloadedPhoto[] = [], conversationId?: string): Promise<ResponderResult> {
+  private async respondWith(session: Session, from: string, text: string, media: MediaRef[], downloaded: DownloadedPhoto[] = [], ref: ConversationRef = {}): Promise<ResponderResult> {
+    const conversationId = ref.conversationId;
     this.expireMaintenance(session);
     // A photo is part of the message the agents see.
     const photos = media.filter((m) => m.contentType.startsWith("image/")).length;
@@ -308,8 +350,13 @@ export class TestLineResponder {
       }
     }
 
+    // A notice the owner texted in the last 3 days (plan 9) is context for
+    // this message only; questions it doesn't answer go back to the owner.
+    const notice = (await this.opts.tenantCases?.recentNotice?.(from).catch(() => null)) ?? null;
+    const asked = notice ? `${content}\n[Context, not from the tenant: the landlord texted them this notice recently: "${notice.text.slice(0, 640)}"]` : content;
+
     // 2. Director picks the sub-agent.
-    const direction = await direct(this.llm, this.opts.directorModel, content, session.turns);
+    const direction = await direct(this.llm, this.opts.directorModel, asked, session.turns);
     let agent: SubAgent = direction.agent;
 
     // 3. Safety first, even inside an open legal case.
@@ -330,6 +377,19 @@ export class TestLineResponder {
     if (session.lastResponder === "maintenance" && session.repairOpen && agent === "general") agent = "maintenance";
     if (photos && session.maintenance && agent === "general") agent = "maintenance";
 
+    // 5. Complaints, move-outs and renewal requests (plans 10-12): code flows,
+    //    and a complaint that turns out to be about danger goes to the safety desk.
+    const caseTurn = await this.cases.handle(session, from, text, [...session.turns, { role: "user", content }], agent, ref.conversationId);
+    if (caseTurn?.unsafe) return { ...(await this.safetyReply(session, from, text, content, ["director_other_danger"])), direction };
+    if (caseTurn) {
+      let caseReply = caseTurn.reply;
+      let caseHandOff: ResponderResult["handOff"];
+      if (caseReply.needsLandlord) ({ reply: caseReply, handOff: caseHandOff } = await this.handOff(from, text, caseReply, caseTurn.responder, ref));
+      return { ...this.finish(session, content, caseReply, caseTurn.responder, []), direction, ...(caseHandOff ? { handOff: caseHandOff } : {}) };
+    }
+    // A complaint the case desk could not take (it always takes them) falls back to general.
+    if (agent === "complaint") agent = "general";
+
     const deps: AgentDeps = {
       llm: this.llm,
       model: this.opts.model,
@@ -337,7 +397,7 @@ export class TestLineResponder {
       ...(this.opts.leaseRules ? { leaseRules: this.opts.leaseRules } : {}),
       ...(this.opts.leaseSections ? { leaseSections: this.opts.leaseSections } : {}),
     };
-    const turns: Turn[] = [...session.turns, { role: "user", content }];
+    const turns: Turn[] = [...session.turns, { role: "user", content: asked }];
     const visit = session.maintenance?.visit;
     if (agent === "maintenance" && visit && Date.parse(visit.end) > Date.now() && CANT_DO_VISIT.test(text)) {
       return { ...this.finish(session, content, { text: await this.visitClash(session.maintenance!, text) }, "maintenance", []), direction };
@@ -366,8 +426,11 @@ export class TestLineResponder {
       };
     }
     if (reply.maintenance) session.maintenance = reply.maintenance;
+    if (notice && reply.needsLandlord && !reply.handoff && agent !== "maintenance") {
+      reply = { ...reply, handoff: { kind: "notice_reply", summary: `Reply to your notice: ${reply.landlordNote ?? ""} They wrote: "${text.slice(0, 300)}"`.slice(0, 600) } };
+    }
     let handOff: ResponderResult["handOff"];
-    if (reply.needsLandlord) ({ reply, handOff } = await this.handOff(from, text, reply));
+    if (reply.needsLandlord) ({ reply, handOff } = await this.handOff(from, text, reply, agent, ref));
     // A lease answer resting on a "needs the landlord's consent" rule offers to ask.
     if (agent === "lease" && this.opts.paperwork) {
       const next = consentOfferFor(this.opts.leaseRules, direction.leaseTopic, reply.ruleIds, text, now);
@@ -381,27 +444,65 @@ export class TestLineResponder {
 
   /**
    * The tenant was told (or is about to be told) that the landlord will get
-   * back to them (audit H3). Save it for the owner's Inbox and text the owner.
-   * If neither worked, the tenant is told plainly to contact the landlord.
+   * back to them (audit H3, plan 08). The owner's inbox item is saved and the
+   * owner texted; without the owner desk (or if it could not save), the
+   * follow-up store and notifier are used. If nothing worked, the tenant is
+   * told plainly to contact the landlord.
    */
-  private async handOff(from: string, text: string, reply: AgentReply): Promise<{ reply: AgentReply; handOff: { saved: boolean; notified: boolean } }> {
+  private async handOff(
+    from: string,
+    text: string,
+    reply: AgentReply,
+    agent: Responder = "general",
+    ref: ConversationRef = {},
+  ): Promise<{ reply: AgentReply; handOff: NonNullable<ResponderResult["handOff"]> }> {
     const log = this.opts.log ?? (() => undefined);
     const reason = landlordFollowUpReason(reply.landlordNote ?? "", text);
+    const note = reason.slice(LANDLORD_FOLLOW_UP_PREFIX.length).trim();
     let saved = false;
-    if (this.opts.followUps) {
-      try {
-        await this.opts.followUps.record(from, reason);
-        saved = true;
-      } catch (err) {
-        log("landlord follow-up not saved:", err instanceof Error ? err.name : "error");
+    let notified = false;
+    let itemId: string | undefined;
+    const t = reply.handoff ?? {};
+    const kind = t.kind ?? (agent === "lease" ? "lease_question" : "general");
+    if (this.opts.ownerHandoffs) {
+      const r = await this.opts.ownerHandoffs
+        .handoff({
+          kind,
+          summary: (t.summary ?? note).slice(0, 600) || "A tenant is waiting for your reply.",
+          ...(t.urgency ? { urgency: t.urgency } : {}),
+          tenantPromise: reply.text.slice(0, 600),
+          contactAddress: from,
+          ...(ref.conversationId ? { conversationId: ref.conversationId } : {}),
+          ...(t.subjectKind && t.subjectId ? { subjectKind: t.subjectKind, subjectId: t.subjectId } : {}),
+          ...(t.tenancyId ? { tenancyId: t.tenancyId } : {}),
+        })
+        .catch((err: unknown) => {
+          log("owner hand-off failed:", err instanceof Error ? err.name : "error");
+          return { saved: false, sent: false, itemId: undefined };
+        });
+      saved = r.saved;
+      notified = r.sent;
+      itemId = r.itemId;
+    }
+    if (!saved) {
+      if (this.opts.followUps) {
+        try {
+          await this.opts.followUps.record(from, reason);
+          saved = true;
+        } catch (err) {
+          log("landlord follow-up not saved:", err instanceof Error ? err.name : "error");
+        }
+      }
+      if (!notified) {
+        const label = this.opts.property.property.label;
+        const r = await (this.opts.ownerNotifier ?? NO_OWNER_NOTIFIER)
+          .notify({ kind: "landlord_follow_up", caseId: "follow-up", text: `${label}: a tenant is waiting for your reply. ${note}` })
+          .catch(() => ({ sent: false as const, reason: "notify failed" }));
+        notified = r.sent;
       }
     }
-    const label = this.opts.property.property.label;
-    const r = await (this.opts.ownerNotifier ?? NO_OWNER_NOTIFIER)
-      .notify({ kind: "landlord_follow_up", caseId: "follow-up", text: `${label}: a tenant is waiting for your reply. ${reason.slice(LANDLORD_FOLLOW_UP_PREFIX.length)}` })
-      .catch(() => ({ sent: false as const, reason: "notify failed" }));
-    const handOff = { saved, notified: r.sent };
-    if (saved || r.sent) return { reply, handOff };
+    const handOff = { saved, notified, kind, ...(itemId ? { itemId } : {}) };
+    if (saved || notified) return { reply, handOff };
     const es = looksSpanish(text);
     return {
       reply: {

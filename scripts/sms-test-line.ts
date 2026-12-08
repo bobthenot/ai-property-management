@@ -31,6 +31,7 @@ import { AnthropicLlm } from "../src/intelligence/llm.js";
 import { governedLlm } from "../src/intelligence/governed-llm.js";
 import { assertLiveChannelsAllowed } from "../src/integrations/policy.js";
 import { call } from "../src/integrations/supabase/agent-db.js";
+import { SupabaseTenantCaseStore } from "../src/intelligence/tenant-cases/index.js";
 import { OwnerDesk, SupabaseOwnerStore } from "../src/intelligence/owner/index.js";
 import { executeApprovedActions } from "../src/intelligence/action-executor.js";
 import { startAgentRuntime } from "./lib/agent-runtime.js";
@@ -175,9 +176,13 @@ const responder: TestLineResponder = new TestLineResponder({
   safety: { contacts: safetyContacts, policy: safetyPolicy, store: new SupabaseSafetyIncidentStore(db, propertyId), log },
   legalCases: new SupabaseLegalCaseStore(db, propertyId),
   conversations: new SupabaseConversationStore(db, endpointId),
-  // "The landlord will follow up" is saved as a review flag in the owner's Inbox (audit H3).
+  // "The landlord will follow up" opens a typed item in the owner's SMS inbox and texts the owner (plan 08).
+  ownerHandoffs: { handoff: (input) => ownerDesk.handoff(input) },
+  // Fallback if the inbox item could not be saved: a review flag in the app (audit H3).
   followUps: { record: (contact, reason) => store.flagForReview(contact, reason) },
   maintenanceRecords: new SupabaseMaintenanceRecords(db, propertyId),
+  // Complaints, move-outs and renewal requests (plans 10-12).
+  tenantCases: new SupabaseTenantCaseStore(db, propertyId),
   ownerNotifier,
   llm,
   // Telnyx inbound media links are pre-signed; the key is only tried if they answer 401/403.
@@ -255,7 +260,7 @@ async function process_(rawBody: string): Promise<void> {
   const d = result.direction;
   // Ids and labels only: no message text, summaries or proposal content in logs.
   log("answered by", result.responder, d ? `(director: ${d.agent}, hazard ${d.hazard}, ${d.confidence})` : `(signals: ${result.safetySignals.length})`);
-  if (result.needsLandlord) log("landlord follow-up", result.handOff ? `saved: ${result.handOff.saved}, owner texted: ${result.handOff.notified}` : "");
+  if (result.needsLandlord) log("landlord follow-up", result.handOff ? `${result.handOff.kind ?? "general"}: saved ${result.handOff.saved}, owner texted ${result.handOff.notified}` : "");
   if (result.legalCaseId) log("legal case", result.legalCaseId.slice(0, 6).toUpperCase(), `(in Supabase: legal_cases)`);
   if (result.proposal) log("maintenance proposal recorded");
   if (result.maintenance) log("maintenance request recorded");

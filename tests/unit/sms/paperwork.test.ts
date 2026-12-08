@@ -27,7 +27,7 @@ const property = JSON.parse(
 const RULES: LeaseRulesV1 = {
   schemaVersion: 1,
   propertyId: property.property.id,
-  leaseVersion: { id: "00000000-0000-4000-8000-00000000f001", title: "Test lease", sourceSha256: "a".repeat(64), verificationStatus: "proposed" },
+  leaseVersion: { id: "00000000-0000-4000-8000-00000000f001", title: "Test lease", sourceSha256: "a".repeat(64), verificationStatus: "verified" },
   extractedBy: { agentId: "lease-rules-extractor", agentVersion: "0.1", model: "m" },
   extractedAt: "2026-12-03T00:00:00.000Z",
   rules: [

@@ -340,7 +340,7 @@ describe("landlord follow-ups (audit H3)", () => {
       followUps: { record: (contact, reason) => store.flagForReview(contact, reason) },
     });
     const r = await responder.respond("+15550000005", "when do the bins go out?");
-    expect(r.handOff).toEqual({ saved: true, notified: false });
+    expect(r.handOff).toMatchObject({ saved: true, notified: false });
     expect(r.text).toMatch(/landlord will follow up/);
 
     const inbox = await listInbox(editor, workspaceId);
