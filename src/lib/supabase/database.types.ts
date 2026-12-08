@@ -193,6 +193,72 @@ isOneToOne: false
       referencedColumns: ["workspace_id","id"]
     }
                   ]
+                },"consent_form_templates": {
+                  Row: {
+                    "agreement": string,"agreement_sha256": string,"created_at": string,"id": string,"language": string,"property_id": string,"published_at": string,"published_by": string,"questions": NonNullable<Json>,"request_type": string,"retired_at": string | null,"retired_by": string | null,"status": string,"template_version": number,"title": string,"updated_at": string,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "agreement": string,"agreement_sha256": string,"created_at"?: string,"id"?: string,"language": string,"property_id": string,"published_at"?: string,"published_by": string,"questions": NonNullable<Json>,"request_type": string,"retired_at"?: string | null,"retired_by"?: string | null,"status"?: string,"template_version": number,"title": string,"updated_at"?: string,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "agreement"?: string,"agreement_sha256"?: string,"created_at"?: string,"id"?: string,"language"?: string,"property_id"?: string,"published_at"?: string,"published_by"?: string,"questions"?: NonNullable<Json>,"request_type"?: string,"retired_at"?: string | null,"retired_by"?: string | null,"status"?: string,"template_version"?: number,"title"?: string,"updated_at"?: string,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "consent_form_templates_property_fkey"
+      columns: ["workspace_id","property_id"]
+isOneToOne: false
+      referencedRelation: "properties"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"consent_requests": {
+                  Row: {
+                    "conversation_id": string | null,"created_at": string,"decided_at": string | null,"decided_by": string | null,"decision_note": string | null,"form_sent_at": string | null,"id": string,"language": string,"property_id": string,"request_type": string,"signed_at": string | null,"status": string,"summary": string,"template_id": string | null,"tenant_contact": string,"token_expires_at": string | null,"token_hash": string | null,"updated_at": string,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conversation_id"?: string | null,"created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"form_sent_at"?: string | null,"id"?: string,"language"?: string,"property_id": string,"request_type": string,"signed_at"?: string | null,"status"?: string,"summary": string,"template_id"?: string | null,"tenant_contact": string,"token_expires_at"?: string | null,"token_hash"?: string | null,"updated_at"?: string,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "conversation_id"?: string | null,"created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"form_sent_at"?: string | null,"id"?: string,"language"?: string,"property_id"?: string,"request_type"?: string,"signed_at"?: string | null,"status"?: string,"summary"?: string,"template_id"?: string | null,"tenant_contact"?: string,"token_expires_at"?: string | null,"token_hash"?: string | null,"updated_at"?: string,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "consent_requests_property_fkey"
+      columns: ["workspace_id","property_id"]
+isOneToOne: false
+      referencedRelation: "properties"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "consent_requests_template_fkey"
+      columns: ["workspace_id","template_id"]
+isOneToOne: false
+      referencedRelation: "consent_form_templates"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"consent_signatures": {
+                  Row: {
+                    "agreement_sha256": string,"answers": NonNullable<Json>,"id": string,"ip": string | null,"property_id": string,"request_id": string,"signed_at": string,"signer_kind": string,"signer_name": string,"signer_user_id": string | null,"user_agent": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "agreement_sha256": string,"answers"?: NonNullable<Json>,"id"?: string,"ip"?: string | null,"property_id": string,"request_id": string,"signed_at"?: string,"signer_kind": string,"signer_name": string,"signer_user_id"?: string | null,"user_agent"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "agreement_sha256"?: string,"answers"?: NonNullable<Json>,"id"?: string,"ip"?: string | null,"property_id"?: string,"request_id"?: string,"signed_at"?: string,"signer_kind"?: string,"signer_name"?: string,"signer_user_id"?: string | null,"user_agent"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "consent_signatures_request_fkey"
+      columns: ["workspace_id","request_id"]
+isOneToOne: false
+      referencedRelation: "consent_requests"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
                 },"conversations": {
                   Row: {
                     "agent_state": NonNullable<Json>,"channel": string,"closed_at": string | null,"contact_address": string,"created_at": string,"created_by": string | null,"endpoint_id": string,"id": string,"last_responder": string | null,"opened_at": string,"property_id": string,"status": string,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
@@ -1587,8 +1653,14 @@ isOneToOne: false
 "agent_confirm_owner_phone":
 { Args: { "p_code": string,"p_phone": string,"p_property_id": string }; Returns: Json
                            },
+"agent_consent_form":
+{ Args: { "p_property_id": string,"p_token_hash": string }; Returns: Json
+                           },
 "agent_consent_history":
 { Args: { "p_address": string,"p_endpoint_id": string }; Returns: Json
+                           },
+"agent_consent_requests_needing_form":
+{ Args: { "p_property_id": string }; Returns: Json
                            },
 "agent_current_lease":
 { Args: { "p_property_id": string }; Returns: Json
@@ -1793,6 +1865,9 @@ isOneToOne: false
 "agent_property_context":
 { Args: { "p_property_id": string }; Returns: Json
                            },
+"agent_propose_consent_form":
+{ Args: { "p_payload": Json,"p_request_id": string,"p_summary": string,"p_token_hash": string }; Returns: Json
+                           },
 "agent_propose_outbound_action":
 { Args: { "p_expires_at"?: string,"p_kind": string,"p_payload": Json,"p_property_id": string,"p_subject_id": string,"p_subject_kind": string,"p_summary": string }; Returns: Json
                            },
@@ -1836,6 +1911,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"agent_request_consent":
+{ Args: { "p_contact": string,"p_conversation_id"?: string,"p_language"?: string,"p_property_id": string,"p_request_type": string,"p_summary": string }; Returns: Json
+                           },
 "agent_reserve_model_budget":
 { Args: { "p_budget_id": string,"p_estimate_micros": number,"p_model": string,"p_operation": string }; Returns: string
                            },
@@ -1914,6 +1992,9 @@ isOneToOne: false
       } },
 "agent_settle_model_budget":
 { Args: { "p_actual_micros"?: number,"p_reservation_id": string }; Returns: undefined
+                           },
+"agent_sign_consent_form":
+{ Args: { "p_agreement_sha256": string,"p_answers": Json,"p_ip"?: string,"p_property_id": string,"p_signer_name": string,"p_token_hash": string,"p_user_agent"?: string }; Returns: Json
                            },
 "agent_sync_owner_approvals":
 { Args: { "p_property_id": string }; Returns: number
@@ -2078,6 +2159,9 @@ isOneToOne: false
       } },
 "decide_case_quote":
 { Args: { "p_correlation_id"?: string,"p_decision": string,"p_expected_version": number,"p_note"?: string,"p_quote_id": string }; Returns: Json
+                           },
+"decide_consent_request":
+{ Args: { "p_correlation_id"?: string,"p_decision": string,"p_expected_version": number,"p_message"?: string,"p_note"?: string,"p_request_id": string }; Returns: Json
                            },
 "decide_outbound_action":
 { Args: { "p_action_id": string,"p_correlation_id"?: string,"p_decision": string,"p_expected_version": number,"p_note"?: string,"p_payload_sha256"?: string }; Returns: {
@@ -2284,6 +2368,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"publish_form_template":
+{ Args: { "p_agreement": string,"p_correlation_id"?: string,"p_language": string,"p_property_id": string,"p_questions": Json,"p_request_type": string,"p_title": string }; Returns: Json
+                           },
 "record_authority_version":
 { Args: { "p_correlation_id"?: string,"p_effective_from"?: string,"p_expected_current_version_no": number,"p_mode": string,"p_note"?: string,"p_property_id": string }; Returns: {
               "created_at": string,

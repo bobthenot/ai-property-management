@@ -10,6 +10,7 @@ Six plans, one per build item Liam asked for on 8 December 2026. Each covers the
 | 4 | [Separate, limited database access for agents](04-agent-runtime-identity.md) | release blocker 1 in `docs/platform/consolidation.md` §6 | high (security) | none; blocks any hosted agent runtime |
 | 5 | [Lease extraction fixes](05-lease-extraction-fixes.md) | phase-2 §10 item 1 (real reader) | medium | none |
 | 6 | [Remaining texting fixes](06-texting-fixes.md) | TRI-018 groundwork | medium | none (dispatch stays gated) |
+| 7 | [Agent-sent paperwork for tenant requests](07-tenant-paperwork.md) | new (Liam, 7 December) | medium (tenant signs) | none; closes plan 6's landlord-alert gap |
 
 ## Later plans
 
