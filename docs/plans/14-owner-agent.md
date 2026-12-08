@@ -37,7 +37,8 @@ The agent texts like a person: short, plain, one question at a time (the same st
 
 ### 1. One owner line, one engine
 
-- **A separate owner number.** Tenants text the property line; owners text (and are texted from) a different platform number. The owner number never appears to tenants, and the tenant agent never reads owner messages. This keeps the two prompt contexts apart (section 7).
+- **One number, routed by sender** (Liam, 8 December 2026). Owners and tenants text the same property number. Before any model runs, code looks up the sender: a number in `owner_phones` goes to the owner agent; every other number goes to the tenant director as today. The two agents never share a prompt or a conversation, so tenant text still can't reach the owner agent as instructions (section 7).
+- **Edge cases.** If a number is both an owner and a tenant (for example an owner who rents elsewhere on the platform), the owner match wins only for the workspaces where that number is enrolled as an owner. A tenant who borrows the owner's phone is treated as the owner, which is one more reason writes need reply codes. An unknown number is never treated as an owner.
 - **Channel-neutral engine** in `src/intelligence/owner/`: inbound message, identify, route, act, reply. SMS is v1 (email and voicemail are off the plan). WhatsApp (Sol's TRI-018) and an in-app chat panel reuse the same engine later; only the identity step differs (section 2).
 - **Code first, model second.** Reply codes, `STOP`, `HELP`, `LIST` and numbered answers are parsed by code. The model (Haiku 5.5 to route, a larger model only for open questions) is used to understand free text and draft replies. It never decides that something is approved.
 
@@ -181,7 +182,7 @@ Slots agreed with the sibling thread: `20261210010000` is this plan's base, whic
 
 ## Open questions for Liam
 
-1. **Separate owner number, or the same number as tenants?** Recommendation: separate.
+1. ~~Separate owner number, or the same number as tenants?~~ **Decided (Liam, 8 December):** the same number, with the agent picked from the sender's phone number (section 1).
 2. **Tier B list.** Is a quote over $500 the right line, and should recording a payment need a code?
 3. **Digest times.** 9am and 5pm by default, or one daily digest?
 4. **Rewrite or send as-is** for owner messages to tenants, by default? Recommendation: rewrite and show.
