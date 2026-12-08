@@ -53,7 +53,7 @@ Liam, 8 December 2026: any owner or property manager on the account can use the 
 
 ### 2. Proving who the owner is
 
-**Enrolment (once).** At sign-up the owner adds their mobile number and confirms it with a 6-digit code sent to that phone and typed into the sign-up screen. That links the number to their user account (`owner_phones`: user, workspace, membership, E.164 number, verified at, status). Each member enrols their own number (section 1a). Adding or removing a number afterwards is a portal-or-magic-link action (tier C below), never a text, so an attacker can't add their own phone by text.
+**Enrolment (once).** At sign-up the owner adds their mobile number and confirms it with a 6-digit code sent to that phone and typed into the sign-up screen. That links the number to their user account (`owner_phones`: user, workspace, membership, E.164 number, verified at, status). Each member enrols their own number (section 1a). Adding or removing a number afterwards is tier B: it needs a one-time code sent to an already-enrolled phone, and the new phone must confirm its own code, so an attacker can't add their own phone with a spoofed text.
 
 **Each message.** The sender's number must match an active `owner_phones` row. That alone is not proof: SMS sender IDs can be spoofed. Two facts make it workable:
 
@@ -66,8 +66,8 @@ Liam, 8 December 2026: any owner or property manager on the account can use the 
 |---|---|---|
 | **R** (read) | Questions, lists, status | Number match |
 | **A** (routine) | Approving a routine repair, a form send, a message to a tenant, recording an expense, adding a vendor | Number match + the 4-digit **reply code** printed in the prompt the agent sent. The code is random per prompt, single-use, expires in 72 hours, and is bound to the item and its `payload_sha256`. 5 wrong codes lock tier A for an hour. |
-| **B** (risky) | Money, tenancy status, legal notices, quotes over the owner's limit, granting a standing mandate | Number match + a **one-time code sent in a separate text**, 6 digits, valid 10 minutes, one use, bound to the exact action and payload hash. The confirmation text repeats exactly what will happen. A copy goes to the owner's email. |
-| **C** (never by text) | Adding or removing members or owner phones, changing roles, deleting or exporting all data, admin commands | The agent texts a short-lived magic link to a single confirm screen that needs a normal sign-in. This is the one place the portal is still needed. |
+| **B** (risky) | Money, tenancy status, legal notices, quotes over the owner's limit, granting a standing mandate, adding or removing a co-owner or PM, changing their role, adding or removing an enrolled phone (Liam, 8 December 2026) | Number match + a **one-time code sent in a separate text**, 6 digits, valid 10 minutes, one use, bound to the exact action and payload hash. The confirmation text repeats exactly what will happen. A copy goes to the owner's email. |
+| **C** (never by text) | Deleting or exporting all of the account's data, platform admin commands | The agent texts a short-lived magic link to a single confirm screen that needs a normal sign-in. This is the one place the portal is still needed. |
 
 **SIM swap.** If the owner's carrier changes (Telnyx number lookup, checked daily and before any tier B action), tier B is frozen for 72 hours and the owner is emailed. A `STOP` from the enrolled number pauses all owner texts; it doesn't revoke the account.
 
@@ -104,7 +104,9 @@ The agent acts as the owner through a new delegation wrapper (section 4), so eac
 | `create_property`, `update_property`, `set_property_locale` | `add_property`, `update_property` | A | "add 5 Elm St" (address search confirms) |
 | `create_space`, `update_space`, `create_asset`, `update_asset` | `add_unit`, `add_appliance` | A | "unit 3 has a new dishwasher" |
 | `create_party`, `update_party`, `link_property_party`, `update_property_party` | `add_person`, `link_person` | A | "Maria's new number is ..." |
-| `change_membership_role`, `revoke_membership`, `admin_*` | none | C | magic link only |
+| `change_membership_role`, `revoke_membership`, invite a member | `change_role`, `remove_member`, `add_member` | B (only `owner`; a new member enrols their own phone themselves) | "add Sam from Acme PM as a manager" |
+| enrol or remove an owner phone | `add_phone`, `remove_phone` | B; the new phone must also confirm its own code | "add my work phone" |
+| `admin_*`, delete or export all data | none | C | magic link only |
 | GET routes (properties, context, activity, changes, members, parties, maintenance contacts, lease activation, export) | `ask` | R | "what's still open at Fulton?" |
 | document file download | `get_document` | R, sent as a 15-minute single-use link | "send me Tom's lease" |
 
@@ -182,7 +184,7 @@ Slots agreed with the sibling thread: `20261210010000` is this plan's base, whic
 2. **Reply codes:** inbound owner texts, enrolment, tier A by code only (`YES 4821`, `1 yes 2 no`), the weekly and on-request digest.
 3. **Questions:** read tools, the workspace picker, the eval.
 4. **Messages to tenants:** drafting, outbound checks, tenant replies, talk mode.
-5. **Tier B and the full command table:** one-time codes, SIM-swap check, magic links for tier C.
+5. **Tier B and the full command table:** one-time codes, SIM-swap check, member and phone changes by text, magic links for tier C.
 6. **WhatsApp and in-app chat** on the same engine.
 
 ## Tests
@@ -199,5 +201,5 @@ Slots agreed with the sibling thread: `20261210010000` is this plan's base, whic
 2. **Tier B list.** Is a quote over $500 the right line, and should recording a payment need a code?
 3. ~~Digest times~~ **Decided (Liam, 8 December):** a weekly digest, plus one whenever the owner asks. Decisions still arrive as they come, so a routine repair doesn't wait a week.
 4. ~~Rewrite or send as-is~~ **Decided (Liam, 8 December):** a whole message the owner wrote goes exactly as written; for an instruction or an owner action, the agent writes the tenant text (section 6).
-5. **Who can use it** **Decided (Liam, 8 December):** any owner or property manager on the account can use the agent at any time, each within their app role (section 1a). Still open: should adding or removing a co-owner or PM, or changing their role, also be possible by text (with a one-time code), or stay on the magic link? Recommendation: magic link.
+5. **Who can use it** **Decided (Liam, 8 December):** any owner or property manager on the account can use the agent at any time, each within their app role (section 1a). Adding or removing a co-owner or PM, or changing their role, works by text with a one-time code (tier B).
 6. ~~Delegation wrapper changes `require_user()`~~ **Approved (Liam, 8 December 2026).**
