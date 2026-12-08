@@ -198,7 +198,7 @@ Slots agreed with the sibling thread: `20261210010000` is this plan's base, whic
 ## Open questions for Liam
 
 1. ~~Separate owner number, or the same number as tenants?~~ **Decided (Liam, 8 December):** the same number, with the agent picked from the sender's phone number (section 1).
-2. **Tier B list.** Is a quote over $500 the right line, and should recording a payment need a code?
+2. **Tier B list.** **Decided (Liam, 8 December):** quotes over $500 need the extra one-time code. Still open: should recording a payment need it too? (The plan says yes for now.)
 3. ~~Digest times~~ **Decided (Liam, 8 December):** a weekly digest, plus one whenever the owner asks. Decisions still arrive as they come, so a routine repair doesn't wait a week.
 4. ~~Rewrite or send as-is~~ **Decided (Liam, 8 December):** a whole message the owner wrote goes exactly as written; for an instruction or an owner action, the agent writes the tenant text (section 6).
 5. **Who can use it** **Decided (Liam, 8 December):** any owner or property manager on the account can use the agent at any time, each within their app role (section 1a). Adding or removing a co-owner or PM, or changing their role, works by text with a one-time code (tier B).
