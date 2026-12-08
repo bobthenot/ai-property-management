@@ -188,6 +188,22 @@ Slots agreed with the sibling thread: `20261210010000` is this plan's base, whic
 5. **Tier B and the full command table:** one-time codes, SIM-swap check, member and phone changes by text, magic links for tier C.
 6. **WhatsApp and in-app chat** on the same engine.
 
+## Build status (10 December 2026 slot, steps 1 and 2)
+
+Liam (8 December 2026): "build on the plan. The inbox should be sms not an actual inbox". So the owner inbox is the owner's texts: items are stored in Supabase and texted, and there is no inbox screen.
+
+Built in `20261210010000_owner_texting.sql` and `src/intelligence/owner/`:
+
+- **Tables:** `owner_phones`, `owner_inbox_items`, `owner_inbox_events` (append-only), `owner_reply_codes` (hash only, bound to the item and, for approvals, the action's payload hash; 72 hours).
+- **Linking a phone:** `POST /api/v1/workspaces/{id}/owner-phones` returns a 6-digit code once; the member texts it to the line within 15 minutes.
+- **Routing:** the SMS line checks the sender first: a linked phone goes to the owner desk, anyone else to the tenant agents.
+- **Alerts:** jobs waiting for approval and tenant hand-offs are texted to every owner and admin phone, each with its own 4-digit code. Reminders: routine daily, `today` every 2 hours, emergencies every 30 minutes, 3 texts at most, then the backup contact. PAUSE stops all but emergencies.
+- **Answers:** `YES 4821`, `NO 4821` (several in one text), `REPLY 4821 <message>` (the owner's exact words to the tenant, as an approved `tenant_message`), `DONE 4821`, `LIST`, `MENU`, `PAUSE`, `RESUME`. A bare "yes" approves nothing. 5 wrong codes lock the phone for an hour.
+- **Acting as the member:** `agent_owner_decide` sets the member's claims for that one call and runs the same `cmd_decide_outbound_action` the app runs, so role checks are the app's (approving and texting tenants need owner or admin, DONE needs editor). `require_user()` is unchanged. Every decision is in `audit_events` as `owner_text.decision`.
+- **Hand-off API for plan 08:** `OwnerDesk.handoff(item)` returns `{ saved, sent }`; the tenant may be told the owner knows only when `sent` is true. The responder wiring is the sibling thread's.
+
+Not built yet: the digest, questions (step 3), the agent writing tenant texts from an instruction (step 4), tier B (step 5). Free text that isn't a command gets "I can't answer that by text yet".
+
 ## Tests
 
 - Unit: every intent maps to the right tier; a reply code for item 1 can't approve item 2; a used or expired code fails; a code is refused after the payload changed; 5 bad codes lock tier A.

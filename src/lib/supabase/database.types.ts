@@ -911,6 +911,92 @@ isOneToOne: false
       referencedColumns: ["workspace_id","id"]
     }
                   ]
+                },"owner_inbox_events": {
+                  Row: {
+                    "at": string,"detail": NonNullable<Json>,"id": string,"item_id": string,"kind": string,"property_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "at"?: string,"detail"?: NonNullable<Json>,"id"?: string,"item_id": string,"kind": string,"property_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "at"?: string,"detail"?: NonNullable<Json>,"id"?: string,"item_id"?: string,"kind"?: string,"property_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "owner_inbox_events_item_fkey"
+      columns: ["workspace_id","item_id"]
+isOneToOne: false
+      referencedRelation: "owner_inbox_items"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"owner_inbox_items": {
+                  Row: {
+                    "alert_count": number,"answer": Json | null,"answered_at": string | null,"answered_by": string | null,"backup_alerted_at": string | null,"contact_address": string | null,"conversation_id": string | null,"created_at": string,"created_by_agent": string,"due_at": string | null,"first_alerted_at": string | null,"id": string,"kind": string,"last_alert_error": string | null,"owner_acknowledged_at": string | null,"owner_alerted_at": string | null,"property_id": string,"status": string,"subject_id": string | null,"subject_kind": string | null,"summary": string,"tenancy_id": string | null,"tenant_promise": string | null,"updated_at": string,"urgency": string,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "alert_count"?: number,"answer"?: Json | null,"answered_at"?: string | null,"answered_by"?: string | null,"backup_alerted_at"?: string | null,"contact_address"?: string | null,"conversation_id"?: string | null,"created_at"?: string,"created_by_agent": string,"due_at"?: string | null,"first_alerted_at"?: string | null,"id"?: string,"kind": string,"last_alert_error"?: string | null,"owner_acknowledged_at"?: string | null,"owner_alerted_at"?: string | null,"property_id": string,"status"?: string,"subject_id"?: string | null,"subject_kind"?: string | null,"summary": string,"tenancy_id"?: string | null,"tenant_promise"?: string | null,"updated_at"?: string,"urgency"?: string,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "alert_count"?: number,"answer"?: Json | null,"answered_at"?: string | null,"answered_by"?: string | null,"backup_alerted_at"?: string | null,"contact_address"?: string | null,"conversation_id"?: string | null,"created_at"?: string,"created_by_agent"?: string,"due_at"?: string | null,"first_alerted_at"?: string | null,"id"?: string,"kind"?: string,"last_alert_error"?: string | null,"owner_acknowledged_at"?: string | null,"owner_alerted_at"?: string | null,"property_id"?: string,"status"?: string,"subject_id"?: string | null,"subject_kind"?: string | null,"summary"?: string,"tenancy_id"?: string | null,"tenant_promise"?: string | null,"updated_at"?: string,"urgency"?: string,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "owner_inbox_items_property_fkey"
+      columns: ["workspace_id","property_id"]
+isOneToOne: false
+      referencedRelation: "properties"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"owner_phones": {
+                  Row: {
+                    "created_at": string,"enrol_code_hash": string | null,"enrol_expires_at": string | null,"failed_codes": number,"id": string,"locked_until": string | null,"phone": string,"status": string,"updated_at": string,"user_id": string,"verified_at": string | null,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"enrol_code_hash"?: string | null,"enrol_expires_at"?: string | null,"failed_codes"?: number,"id"?: string,"locked_until"?: string | null,"phone": string,"status"?: string,"updated_at"?: string,"user_id": string,"verified_at"?: string | null,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"enrol_code_hash"?: string | null,"enrol_expires_at"?: string | null,"failed_codes"?: number,"id"?: string,"locked_until"?: string | null,"phone"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string,"verified_at"?: string | null,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "owner_phones_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"owner_reply_codes": {
+                  Row: {
+                    "code_hash": string,"created_at": string,"expires_at": string,"id": string,"item_id": string,"owner_phone_id": string,"payload_sha256": string | null,"property_id": string,"revoked_at": string | null,"used_at": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code_hash": string,"created_at"?: string,"expires_at": string,"id"?: string,"item_id": string,"owner_phone_id": string,"payload_sha256"?: string | null,"property_id": string,"revoked_at"?: string | null,"used_at"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "code_hash"?: string,"created_at"?: string,"expires_at"?: string,"id"?: string,"item_id"?: string,"owner_phone_id"?: string,"payload_sha256"?: string | null,"property_id"?: string,"revoked_at"?: string | null,"used_at"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "owner_reply_codes_item_fkey"
+      columns: ["workspace_id","item_id"]
+isOneToOne: false
+      referencedRelation: "owner_inbox_items"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "owner_reply_codes_phone_fkey"
+      columns: ["workspace_id","owner_phone_id"]
+isOneToOne: false
+      referencedRelation: "owner_phones"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
                 },"parties": {
                   Row: {
                     "created_at": string,"created_by": string | null,"display_name": string,"id": string,"kind": string,"status": string,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
@@ -1495,6 +1581,12 @@ isOneToOne: false
 "agent_claim_extraction":
 { Args: { "p_worker": string }; Returns: Json
                            },
+"agent_close_owner_item":
+{ Args: { "p_item_id": string,"p_property_id": string,"p_status": string }; Returns: Json
+                           },
+"agent_confirm_owner_phone":
+{ Args: { "p_code": string,"p_phone": string,"p_property_id": string }; Returns: Json
+                           },
 "agent_consent_history":
 { Args: { "p_address": string,"p_endpoint_id": string }; Returns: Json
                            },
@@ -1641,6 +1733,9 @@ isOneToOne: false
 "agent_flag_for_review":
 { Args: { "p_address": string,"p_endpoint_id": string,"p_provider_message_id"?: string,"p_reason": string }; Returns: string
                            },
+"agent_issue_owner_code":
+{ Args: { "p_item_id": string,"p_owner_phone_id": string,"p_property_id": string }; Returns: Json
+                           },
 "agent_lease_rules":
 { Args: { "p_property_id": string }; Returns: Json
                            },
@@ -1677,6 +1772,24 @@ isOneToOne: false
 "agent_open_dispatch":
 { Args: { "p_dispatch": Json,"p_property_id": string,"p_request_id": string }; Returns: Json
                            },
+"agent_open_owner_item":
+{ Args: { "p_item": Json,"p_property_id": string }; Returns: Json
+                           },
+"agent_owner_approvers":
+{ Args: { "p_property_id": string }; Returns: Json
+                           },
+"agent_owner_decide":
+{ Args: { "p_code": string,"p_correlation_id"?: string,"p_decision": string,"p_owner_phone_id": string,"p_property_id": string,"p_text"?: string }; Returns: Json
+                           },
+"agent_owner_item_answer":
+{ Args: { "p_item_id": string,"p_property_id": string }; Returns: Json
+                           },
+"agent_owner_open_items":
+{ Args: { "p_property_id": string }; Returns: Json
+                           },
+"agent_owner_sender":
+{ Args: { "p_phone": string,"p_property_id": string }; Returns: Json
+                           },
 "agent_property_context":
 { Args: { "p_property_id": string }; Returns: Json
                            },
@@ -1697,6 +1810,9 @@ isOneToOne: false
                            },
 "agent_record_outbound":
 { Args: { "p_endpoint_id": string,"p_message": Json,"p_parts": Json }; Returns: string
+                           },
+"agent_record_owner_alert":
+{ Args: { "p_error"?: string,"p_item_id": string,"p_property_id": string,"p_recipient": string,"p_sent": boolean }; Returns: Json
                            },
 "agent_register_endpoint":
 { Args: { "p_address": string,"p_channel": string,"p_label"?: string,"p_property_id": string,"p_provider": string }; Returns: {
@@ -1776,6 +1892,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"agent_set_owner_phone_status":
+{ Args: { "p_owner_phone_id": string,"p_property_id": string,"p_status": string }; Returns: Json
+                           },
 "agent_set_safety_policy":
 { Args: { "p_policy": Json,"p_property_id": string }; Returns: {
               "created_at": string,
@@ -1795,6 +1914,9 @@ isOneToOne: false
       } },
 "agent_settle_model_budget":
 { Args: { "p_actual_micros"?: number,"p_reservation_id": string }; Returns: undefined
+                           },
+"agent_sync_owner_approvals":
+{ Args: { "p_property_id": string }; Returns: number
                            },
 "agent_update_dispatch":
 { Args: { "p_deadline_at"?: string,"p_detail"?: Json,"p_dispatch_id": string,"p_event": string,"p_expected_version": number,"p_status": string,"p_visit"?: Json }; Returns: Json
@@ -2506,6 +2628,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"start_owner_phone_enrolment":
+{ Args: { "p_correlation_id"?: string,"p_phone": string,"p_workspace_id": string }; Returns: Json
+                           },
 "update_asset":
 { Args: { "p_asset_id": string,"p_category": string,"p_condition": string,"p_correlation_id"?: string,"p_description": string,"p_expected_version": number,"p_installed_on": string,"p_label": string,"p_manufacturer": string,"p_model": string,"p_space_id": string,"p_status": string,"p_warranty_expires_on": string }; Returns: {
               "category": string,
