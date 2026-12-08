@@ -5,6 +5,7 @@ import { rulesForTopic } from "./lease-rules.js";
 import { sectionsForTopic } from "./lease-sections.js";
 import type { Evidence, LlmClient } from "./llm.js";
 import type { MaintenanceIntake } from "./maintenance/intake.js";
+import type { OwnerItemKind, OwnerUrgency } from "./owner/store.js";
 import type { PropertyContextV1 } from "./property-context.js";
 import { SMS_STYLE } from "./sms-style.js";
 
@@ -36,6 +37,22 @@ export interface AgentReply {
   needsLandlord?: boolean;
   /** General only: why the landlord is needed. */
   landlordNote?: string;
+  /**
+   * What the owner's inbox item should say (plan 08). Sub-agents that open
+   * their own records (complaints, move-outs, renewals) set the kind and the
+   * record; otherwise lease questions are lease_question and the rest general.
+   */
+  handoff?: TypedHandoff;
+}
+
+export interface TypedHandoff {
+  kind?: OwnerItemKind;
+  urgency?: OwnerUrgency;
+  subjectKind?: string;
+  subjectId?: string;
+  tenancyId?: string;
+  /** One or two sentences for the owner; defaults to the landlord note. */
+  summary?: string;
 }
 
 export interface AgentDeps {

@@ -42,7 +42,7 @@ import { startAgentRuntime } from "./lib/agent-runtime.js";
 import { TestLineResponder, type ResponderResult } from "../src/intelligence/test-line-responder.js";
 import { governedLlm } from "../src/intelligence/governed-llm.js";
 import { AnthropicLlm } from "../src/intelligence/llm.js";
-import { OwnerDesk, SupabaseOwnerStore } from "../src/intelligence/owner/index.js";
+import { OwnerDesk, SupabaseOwnerStore, type HandoffInput } from "../src/intelligence/owner/index.js";
 import { executeApprovedActions } from "../src/intelligence/action-executor.js";
 import { SupabaseConversationStore } from "../src/intelligence/supabase-stores.js";
 
@@ -120,6 +120,8 @@ const responder: TestLineResponder = new TestLineResponder({
   ...(leaseRules ? { leaseRules } : {}),
   ...(leaseSections ? { leaseSections } : {}),
   ownerNotifier,
+  // Answers that need the owner open a typed item in the owner's inbox (plan 08).
+  ...(ownerDesk ? { ownerHandoffs: { handoff: (input: HandoffInput) => ownerDesk.handoff(input) } } : {}),
   // Paid calls only through the governed client (durable budget, timeout, usage).
   llm,
   ...(dispatcher ? { dispatcher, maintenanceRecords: new SupabaseMaintenanceRecords(runtime.db, runtime.propertyId) } : {}),
@@ -127,22 +129,9 @@ const responder: TestLineResponder = new TestLineResponder({
   ...(ownerOn && runtime.endpointId ? { conversations: new SupabaseConversationStore(runtime.db, runtime.endpointId) } : {}),
 });
 
-/**
- * Plan 08 stand-in: the sibling build wires this into the responder itself.
- * Here, an answer that needs the owner is handed to the owner desk.
- */
-async function handOff(from: string, r: ResponderResult): Promise<void> {
-  if (!ownerDesk || !r.needsLandlord) return;
-  const conversationId = runtime.endpointId
-    ? ((await new SupabaseConversationStore(runtime.db, runtime.endpointId).load(from)).ref.conversationId ?? undefined)
-    : undefined;
-  const h = await ownerDesk.handoff({
-    kind: r.responder === "lease" ? "lease_question" : "general",
-    summary: (r.landlordNote ?? r.text).slice(0, 600),
-    tenantPromise: r.text.slice(0, 600),
-    ...(conversationId ? { conversationId, contactAddress: from } : {}),
-  });
-  console.info(`  owner hand-off: saved ${h.saved}, owner texted ${h.sent}`);
+/** Shows what reached the owner. */
+function handOff(r: ResponderResult): void {
+  if (r.handOff) console.info(`  owner hand-off: ${r.handOff.kind ?? "general"}, saved ${r.handOff.saved}, owner texted ${r.handOff.notified}`);
 }
 const FROM = "+10000000000"; // one fake tenant; the conversation carries over between messages
 
@@ -248,7 +237,7 @@ async function main() {
     const body = photo ? text.slice(6).trim() : text;
     const r = await responder.respond(from, body, photo ? [{ url: `https://media.invalid/playground-${Date.now()}.jpg`, contentType: "image/jpeg" }] : []);
     show(r);
-    await handOff(from, r);
+    handOff(r);
   }
 }
 
