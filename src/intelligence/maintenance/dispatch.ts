@@ -86,6 +86,12 @@ export interface DispatcherOptions {
   llm: LlmClient;
   /** Model that reads a proposed time; small is enough. */
   model: string;
+  /**
+   * Owner texting (src/intelligence/owner): texts the owner the job with a
+   * reply code. True when the owner was texted; otherwise they are told to
+   * approve it in the app.
+   */
+  onAwaitingOwner?: () => Promise<boolean>;
   /** The tenant's conversation learns the booked visit, so status questions can answer it. */
   onVisitBooked?: (tenantAddress: string, requestId: string, visit: VisitBooked) => Promise<void>;
   now?: () => Date;
@@ -216,6 +222,8 @@ export class Dispatcher {
       }
     }
     this.log("dispatch", job.ref, `attempt ${d.attemptNo} waiting for the owner's approval`);
+    const texted = this.opts.onAwaitingOwner ? await this.opts.onAwaitingOwner().catch(() => false) : false;
+    if (texted) return;
     const unbacked = job.urgency !== "routine" && job.urgencySource === "model"
       ? ` The assistant rated it ${job.urgency} from the tenant's words alone, so your standing rule doesn't apply; you can change the urgency in Property OS.`
       : "";

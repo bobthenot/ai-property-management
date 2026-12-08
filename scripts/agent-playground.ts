@@ -16,6 +16,14 @@
  * routine ones wait until you approve them in the app inbox, checked every
  * few seconds here. "/plumber YES ABCD" answers as the last contact texted.
  *
+ * --owner: also the owner's texting line (implies --dispatch). Jobs waiting
+ * for approval and tenant questions for the owner are texted (printed) to
+ * every linked owner phone with a reply code. "/owner YES 4821" answers as
+ * the owner (PLAYGROUND_OWNER_PHONE, default +15550000900); "/owner +1555...
+ * text" answers from another linked phone. Link a phone in the app (it shows
+ * a 6-digit code), then "/owner LINK 123456". Texts the owner approves for
+ * the tenant are printed, not sent.
+ *
  * --dispatch also turns on tenant paperwork: when a tenant says yes to "want
  * me to ask the landlord?", the request is saved and shows in the app inbox.
  * If the property has a form for it, the text with the form link waits for
@@ -44,6 +52,8 @@ import { startAgentRuntime } from "./lib/agent-runtime.js";
 import { TestLineResponder, type ResponderResult } from "../src/intelligence/test-line-responder.js";
 import { governedLlm } from "../src/intelligence/governed-llm.js";
 import { AnthropicLlm } from "../src/intelligence/llm.js";
+import { OwnerDesk, SupabaseOwnerStore } from "../src/intelligence/owner/index.js";
+import { SupabaseConversationStore } from "../src/intelligence/supabase-stores.js";
 
 const runtime = await startAgentRuntime();
 const property = runtime.property.context;
@@ -56,7 +66,38 @@ const ownerNotifier: OwnerNotifier = {
     return { sent: true };
   },
 };
-const dispatchOn = process.argv.includes("--dispatch");
+const ownerOn = process.argv.includes("--owner");
+const dispatchOn = ownerOn || process.argv.includes("--dispatch");
+const OWNER_PHONE = process.env.PLAYGROUND_OWNER_PHONE ?? "+15550000900";
+const approvals = new SupabaseOutboundApprovals(runtime.db, runtime.propertyId);
+const ownerDesk: OwnerDesk | undefined = ownerOn
+  ? new OwnerDesk({
+      store: new SupabaseOwnerStore(runtime.db, runtime.propertyId),
+      // Printed, never sent.
+      send: async (to, body) => {
+        console.info(`  text to owner (${to}, not sent): ${body}`);
+        return { sent: true };
+      },
+      propertyLabel: property.property.label,
+      ...(runtime.property.safetyContacts.backup ? { backupPhone: runtime.property.safetyContacts.backup } : {}),
+      onDecided: async () => {
+        await dispatcher?.executeApproved();
+        await sendTenantTexts();
+      },
+      log: (...parts) => console.info("  owner desk    :", ...parts),
+    })
+  : undefined;
+/** What the owner approved for the tenant, printed exactly as approved. */
+const sendTenantTexts = () =>
+  executeApprovedActions({
+    approvals,
+    provider: "playground",
+    kinds: ["tenant_message"],
+    send: async (_channel, to, text) => {
+      console.info(`  text to tenant (${to}, not sent): ${text}`);
+      return { sent: true };
+    },
+  });
 const llm = governedLlm(new AnthropicLlm(), runtime.db, "agent-playground", process.env, { texting: true });
 /** The last maintenance person texted, so "/plumber ..." can answer as them. */
 let lastVendor: string | null = null;
@@ -64,7 +105,7 @@ const dispatcher: Dispatcher | undefined = dispatchOn
   ? new Dispatcher({
       property,
       store: new SupabaseDispatchStore(runtime.db, runtime.propertyId),
-      approvals: new SupabaseOutboundApprovals(runtime.db, runtime.propertyId),
+      approvals,
       contacts: new SupabaseMaintenanceContacts(runtime.db),
       // Printed, never sent.
       sms: async (to, body, purpose) => {
@@ -77,6 +118,7 @@ const dispatcher: Dispatcher | undefined = dispatchOn
       llm,
       model: process.env.DIRECTOR_MODEL ?? "claude-haiku-5-5",
       onVisitBooked: (tenant, requestId, visit) => responder.noteVisit(tenant, requestId, visit),
+      ...(ownerDesk ? { onAwaitingOwner: async () => (await ownerDesk.tick()) > 0 } : {}),
       log: (...parts) => console.info("  dispatch      :", ...parts),
     })
   : undefined;
@@ -100,8 +142,28 @@ const responder: TestLineResponder = new TestLineResponder({
   // Paid calls only through the governed client (durable budget, timeout, usage).
   llm,
   ...(dispatcher ? { dispatcher, maintenanceRecords: new SupabaseMaintenanceRecords(runtime.db, runtime.propertyId) } : {}),
+  // With --owner the conversation is kept in Supabase, so the owner's reply can reach it.
+  ...(ownerOn && runtime.endpointId ? { conversations: new SupabaseConversationStore(runtime.db, runtime.endpointId) } : {}),
   ...(paperwork ? { paperwork } : {}),
 });
+
+/**
+ * Plan 08 stand-in: the sibling build wires this into the responder itself.
+ * Here, an answer that needs the owner is handed to the owner desk.
+ */
+async function handOff(from: string, r: ResponderResult): Promise<void> {
+  if (!ownerDesk || !r.needsLandlord) return;
+  const conversationId = runtime.endpointId
+    ? ((await new SupabaseConversationStore(runtime.db, runtime.endpointId).load(from)).ref.conversationId ?? undefined)
+    : undefined;
+  const h = await ownerDesk.handoff({
+    kind: r.responder === "lease" ? "lease_question" : "general",
+    summary: (r.landlordNote ?? r.text).slice(0, 600),
+    tenantPromise: r.text.slice(0, 600),
+    ...(conversationId ? { conversationId, contactAddress: from } : {}),
+  });
+  console.info(`  owner hand-off: saved ${h.saved}, owner texted ${h.sent}`);
+}
 const FROM = "+10000000000"; // one fake tenant; the conversation carries over between messages
 
 /** Texts the general agent should handle (or bounce back with one question), each in a new conversation. */
@@ -151,6 +213,10 @@ async function main() {
     console.info("Dispatch on: logged requests are saved to Supabase; approve routine jobs in the app inbox.");
     // Sends what the owner approved in the app, and moves on when a contact doesn't answer.
     setInterval(() => {
+      if (ownerDesk) {
+        void ownerDesk.tick().catch((err) => console.error("  owner alerts failed:", err));
+        void sendTenantTexts().catch((err) => console.error("  owner texts failed:", err));
+      }
       void dispatcher.executeApproved().catch((err) => console.error("  dispatch failed:", err));
       void dispatcher.tick().catch((err) => console.error("  dispatch timer failed:", err));
     }, 5_000).unref();
@@ -190,13 +256,13 @@ async function main() {
     }
     return;
   }
-  const oneShot = process.argv.slice(2).filter((a) => a !== "--dispatch").join(" ").trim();
+  const oneShot = process.argv.slice(2).filter((a) => a !== "--dispatch" && a !== "--owner").join(" ").trim();
   if (oneShot) {
     show(await responder.respond(FROM, oneShot));
     return;
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  console.info(`Type a tenant text. Start it with "/photo " to attach a photo. "/reset" starts a new conversation${dispatcher ? ', "/plumber YES ABCD" answers as the maintenance person' : ""}. Ctrl+C quits.`);
+  console.info(`Type a tenant text. Start it with "/photo " to attach a photo. "/reset" starts a new conversation${dispatcher ? ', "/plumber YES ABCD" answers as the maintenance person' : ""}${ownerDesk ? ', "/owner YES 4821" answers as the owner' : ""}. Ctrl+C quits.`);
   let from = FROM;
   let n = 0;
   for (;;) {
@@ -211,6 +277,17 @@ async function main() {
       console.info(`  reply to maintenance: ${r.reply ?? "(none)"}`);
       continue;
     }
+    if (text.startsWith("/owner ")) {
+      if (!ownerDesk) {
+        console.info("  (start with --owner)");
+        continue;
+      }
+      const m = /^\/owner\s+(\+[1-9]\d{6,14})\s+([\s\S]+)$/.exec(text);
+      const phone = m ? m[1]! : OWNER_PHONE;
+      const r = await ownerDesk.handle(phone, m ? m[2]! : text.slice(7).trim());
+      console.info(r.handled ? `  reply to owner (${phone}): ${r.reply ?? "(none)"}` : `  (${phone} is not a linked owner phone; it would go to the tenant agents)`);
+      continue;
+    }
     if (text === "/reset") {
       from = `+1000000000${++n}`;
       console.info("  (new conversation)");
@@ -218,7 +295,9 @@ async function main() {
     }
     const photo = text.startsWith("/photo");
     const body = photo ? text.slice(6).trim() : text;
-    show(await responder.respond(from, body, photo ? [{ url: `https://media.invalid/playground-${Date.now()}.jpg`, contentType: "image/jpeg" }] : []));
+    const r = await responder.respond(from, body, photo ? [{ url: `https://media.invalid/playground-${Date.now()}.jpg`, contentType: "image/jpeg" }] : []);
+    show(r);
+    await handOff(from, r);
   }
 }
 

@@ -31,6 +31,8 @@ import { AnthropicLlm } from "../src/intelligence/llm.js";
 import { governedLlm } from "../src/intelligence/governed-llm.js";
 import { assertLiveChannelsAllowed } from "../src/integrations/policy.js";
 import { call } from "../src/integrations/supabase/agent-db.js";
+import { OwnerDesk, SupabaseOwnerStore } from "../src/intelligence/owner/index.js";
+import { executeApprovedActions } from "../src/intelligence/action-executor.js";
 import { startAgentRuntime } from "./lib/agent-runtime.js";
 
 // Consolidation release gate: no live provider, live send or real inbound
@@ -98,12 +100,44 @@ const email = process.env.RESEND_API_KEY && process.env.EMAIL_FROM
       allowedAddresses: (process.env.EMAIL_ALLOWED_ADDRESSES ?? "").split(",").map((s) => s.trim()).filter(Boolean),
     })
   : undefined;
+// The owner's inbox is their texts: items needing them are kept in Supabase
+// and texted to every linked owner and admin phone with a reply code.
+const approvals = new SupabaseOutboundApprovals(db, propertyId);
+const sendToOwner = async (to: string, body: string) => {
+  if (!fromNumber) return { sent: false, reason: "SMS_FROM_NUMBER is not set" };
+  const r = await adapter.send({ to, from: fromNumber, body, purpose: "landlord" });
+  return r.sent ? { sent: true } : { sent: false, reason: r.reason };
+};
+// Texts the owner approved for tenants (their own words, by REPLY code), exactly as approved, once.
+const sendTenantTexts = () =>
+  executeApprovedActions({
+    approvals,
+    provider: provider.name,
+    kinds: ["tenant_message"],
+    send: async (channel, to, text) => {
+      if (channel !== "sms" || !fromNumber) return { sent: false, reason: "tenant texts go by SMS from SMS_FROM_NUMBER" };
+      const r = await adapter.send({ to, from: fromNumber, body: text, purpose: "transactional" });
+      return r.sent ? { sent: true } : { sent: false, reason: r.reason };
+    },
+    log,
+  });
+const ownerDesk: OwnerDesk = new OwnerDesk({
+  store: new SupabaseOwnerStore(db, propertyId),
+  send: sendToOwner,
+  propertyLabel: property.property.label,
+  ...(safetyContacts.backup ? { backupPhone: safetyContacts.backup } : {}),
+  onDecided: async () => {
+    await dispatcher.executeApproved();
+    await sendTenantTexts();
+  },
+  log,
+});
 const photoStore = new SupabasePhotoStore(db, property.workspaceId, propertyId);
 const llm = governedLlm(new AnthropicLlm(), db, "sms-test-line", process.env, { texting: true });
 const dispatcher: Dispatcher = new Dispatcher({
   property,
   store: new SupabaseDispatchStore(db, propertyId),
-  approvals: new SupabaseOutboundApprovals(db, propertyId),
+  approvals,
   contacts: new SupabaseMaintenanceContacts(db),
   sms: async (to, body, purpose) => {
     if (!fromNumber) return { sent: false, reason: "SMS_FROM_NUMBER is not set" };
@@ -118,6 +152,7 @@ const dispatcher: Dispatcher = new Dispatcher({
   llm,
   model: env("SCHEDULE_MODEL", env("DIRECTOR_MODEL", "claude-haiku-5-5")),
   onVisitBooked: (tenant, requestId, visit): Promise<void> => responder.noteVisit(tenant, requestId, visit),
+  onAwaitingOwner: async () => (await ownerDesk.tick()) > 0,
   log,
 });
 
@@ -194,6 +229,16 @@ async function process_(rawBody: string): Promise<void> {
   const { message } = outcome;
   if (!allowed.includes(message.from)) {
     log("ignored message from a number not on the allowed list");
+    return;
+  }
+  // An owner or admin texting from a linked phone (or linking one) never reaches the tenant agents.
+  const owner = await ownerDesk.handle(message.from, message.body);
+  if (owner.handled) {
+    log("owner text handled");
+    if (owner.reply) {
+      const sent = await adapter.send({ to: message.from, from: message.to, body: owner.reply, purpose: "landlord" });
+      log("reply", sent.sent ? `sent in ${sent.parts} part(s)` : `not sent: ${sent.reason}`);
+    }
     return;
   }
   // A maintenance person answering a job (YES/NO, their visit time) never reaches the tenant agents.
@@ -292,6 +337,12 @@ setInterval(() => {
   dispatcher.executeApproved().catch((err) => log("approved dispatch failed:", err));
   // Form links for requests whose form the owner published after the tenant asked.
   paperwork.tick().catch((err) => log("paperwork timer failed:", err));
+}, 60_000).unref();
+
+// Owner texts: new approvals and hand-offs, reminders, and what the owner approved by text.
+setInterval(() => {
+  ownerDesk.tick().catch((err) => log("owner alerts failed:", err));
+  sendTenantTexts().catch((err) => log("owner texts to tenants failed:", err));
 }, 60_000).unref();
 
 // Raw provider payloads are kept at most 30 days (agent_purge_raw_payloads).

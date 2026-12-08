@@ -40,6 +40,7 @@
     "db:check-upgrade": "tsx scripts/check-migrations.ts --runtime",
     "property:dry-run": "tsx scripts/property-dry-run.ts",
     "actions:execute": "tsx scripts/execute-approved-actions.ts",
+    "owner:trial": "tsx scripts/owner-texting-trial.ts",
     "test:acceptance": "tsx scripts/acceptance.ts"
   },
   "dependencies": {
