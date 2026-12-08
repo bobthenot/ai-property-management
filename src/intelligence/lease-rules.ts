@@ -200,11 +200,12 @@ const MAX_RELATED = 10;
 /**
  * The rules the lease agent sees for a topic: that topic's rules, any filed
  * under "other", and up to MAX_RELATED rules from other topics that mention
- * it. Rejected rules are never used. This is the stand-in for
+ * it. Only rules a person has verified are used (audit M7): unreviewed
+ * extraction output never answers a tenant. This is the stand-in for
  * get_lease_clause(topic) from docs/intelligence.md.
  */
 export function rulesForTopic(rules: LeaseRulesV1, topic: LeaseTopic): LeaseRule[] {
-  const usable = rules.rules.filter((r) => r.verificationStatus !== "rejected");
+  const usable = rules.rules.filter((r) => r.verificationStatus === "verified");
   const own = usable.filter((r) => r.topic === topic || r.topic === "other");
   const words = TOPIC_WORDS[topic];
   if (!words) return own;

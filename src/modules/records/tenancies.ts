@@ -421,7 +421,7 @@ export async function endSpaceRight(client: Client, rightId: string, expectedVer
 
 // ---------------------------------------------------------------- URL scope
 
-type ScopedTable = "tenancies" | "tenancy_space_rights" | "lease_versions" | "lease_intakes" | "tenancy_notices" | "payments_received" | "expenses" | "maintenance_cases" | "case_quotes" | "outbound_actions" | "review_flags";
+type ScopedTable = "tenancies" | "tenancy_space_rights" | "lease_versions" | "lease_intakes" | "tenancy_notices" | "payments_received" | "expenses" | "maintenance_cases" | "case_quotes" | "outbound_actions" | "review_flags" | "maintenance_requests";
 
 /** 404 unless the row exists in this workspace (and property, when given). The database checks roles. */
 export async function assertInWorkspace(client: Client, table: ScopedTable, id: string, workspaceId: string, propertyId?: string): Promise<{ propertyId: string }> {

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { MediaRef } from "../../integrations/channels/types.js";
 import { maintenanceProposalV1, type MaintenanceProposalV1 } from "../../integrations/contracts/maintenance-proposal.js";
 import type { PropertyContextV1 } from "../property-context.js";
+import { isHazardSignal } from "../safety/screen.js";
 
 /**
  * The maintenance request being collected in one conversation. The model
@@ -191,15 +192,26 @@ export function missingRequired(intake: MaintenanceIntake, places: PlaceIndex): 
  * match one tenant message. These never reply to anyone; the hazard screen
  * and safety agent own danger. Model suggestions can raise urgency, never lower it.
  */
-const RULES: { signal: string; level: Urgency; all: RegExp[] }[] = [
+const RULES: { signal: string; level: Urgency; all: RegExp[]; none?: RegExp[] }[] = [
   { signal: "no_water_supply", level: "emergency", all: [/\bno (running )?water\b(?! *(pressure))|\bwater (is |has been )?(off|cut)\b|\bsin agua\b(?! caliente)/i] },
-  { signal: "sewage_backup", level: "emergency", all: [/\bsewage|\bsewer\b|aguas (negras|residuales)/i] },
+  // Sewage coming up or overflowing, not a smell or a question about the sewer (audit H1).
+  {
+    signal: "sewage_backup",
+    level: "emergency",
+    all: [/\bsewage\b|\bsewer\b|aguas (negras|residuales)/i, /\bback(ed|ing|s)? up\b|\boverflow\w*|\bcoming (up|out|through)\b|\bflood\w*|\beverywhere\b|\ball over\b|\bdesbord\w*|\brebos\w*|\bsalen?\b/i],
+  },
   { signal: "no_power", level: "emergency", all: [/\bno (power|electricity)\b|\bpower (is |went )?out\b|\bsin (luz|electricidad)\b/i] },
   { signal: "security_lock", level: "emergency", all: [/\b(front|main|entrance|street|building)\b.*\bdoor\b.*\b(won'?t|doesn'?t|can'?t|cannot|not|isn'?t) (lock|close|shut)|\blocked out\b|\bpuerta\b.*\bno (cierra|se cierra)\b|\bno puedo entrar\b/i] },
   { signal: "ceiling_collapse", level: "emergency", all: [/\bceiling\b.*\b(collaps|fall|caving|came down)|\btecho\b.*\b(ca[ií]d|cayendo|derrumb)/i] },
   { signal: "no_hot_water", level: "urgent", all: [/\bno hot water\b|\bhot water\b.*\b(not|isn'?t|doesn'?t|stopped|broken)\b|\bsin agua caliente\b|\bno (hay|sale) agua caliente\b/i] },
   { signal: "no_heating", level: "urgent", all: [/\bno heat(ing)?\b|\b(heating|heater|radiators?|boiler)\b.*\b(not|isn'?t|doesn'?t|stopped|broken|off|cold)\b|\bcalefacci[oó]n\b.*\bno\b|\bsin calefacci[oó]n\b/i] },
-  { signal: "water_leak", level: "urgent", all: [/\bleak(s|ing|ed)?\b|\bfuga\b|\bgotera\b|\bwater (coming|dripping) (through|from) the (ceiling|wall)\b/i] },
+  // An active leak, not a dripping tap or a slow or old one (audit H1).
+  {
+    signal: "water_leak",
+    level: "urgent",
+    all: [/\bleak(s|ing|ed)?\b|\bfuga\b|\bgotera\b|\bwater (coming|dripping) (through|from) the (ceiling|wall)\b/i],
+    none: [/\b(slow|small|tiny|little|minor|old|slight)(ly)? leak|\b(tap|faucet|grifo)\b.*\b(leak|drip|gotea)\w*|\bleak\w*\b.*\b(tap|faucet)\b|\b(used to|was) leak|\bno (longer )?leak|\bnot leaking\b|\bpeque[nñ]a fuga\b/i],
+  },
   { signal: "toilet_unusable", level: "urgent", all: [/\btoilet\b|\bv[aá]ter\b|\binodoro\b|\bwc\b/i, /\b(block|clog|overflow|won'?t flush|not flushing|doesn'?t flush|atascad|no funciona)/i] },
   { signal: "fridge_not_cooling", level: "urgent", all: [/\b(fridge|refrigerator|freezer|nevera|frigor[ií]fico|congelador)\b/i, /\b(not|isn'?t|stopped|broken|warm|died|dead|no (enfr[ií]a|funciona)|caliente)\b/i] },
 ];
@@ -208,12 +220,35 @@ export function urgencyFromText(texts: string[]): { urgency: Urgency; signals: s
   let urgency: Urgency = "routine";
   const signals: string[] = [];
   for (const r of RULES) {
-    if (texts.some((t) => r.all.every((re) => re.test(t)))) {
+    if (texts.some((t) => r.all.every((re) => re.test(t)) && !(r.none ?? []).some((re) => re.test(t)))) {
       signals.push(r.signal);
       if (URGENCIES.indexOf(r.level) > URGENCIES.indexOf(urgency)) urgency = r.level;
     }
   }
   return { urgency, signals };
+}
+
+const RULE_LEVEL = new Map<string, Urgency>(RULES.map((r) => [r.signal, r.level]));
+
+/**
+ * The highest urgency that code backs for these signals: a rule above, or the
+ * hazard screen (an emergency). Director signals ("director_*") come from a
+ * model and back nothing (audit H1).
+ */
+export function codeSupportedUrgency(signals: readonly string[]): Urgency {
+  let u: Urgency = "routine";
+  for (const s of signals) {
+    const level = RULE_LEVEL.get(s) ?? (isHazardSignal(s) ? "emergency" : undefined);
+    if (level && URGENCIES.indexOf(level) > URGENCIES.indexOf(u)) u = level;
+  }
+  return u;
+}
+
+/** "rule" when code backs the urgency; "model" when only the model's reading of the tenant's words raised it. */
+export type UrgencySource = "rule" | "model";
+export function urgencySourceOf(r: { urgency: string; signals: readonly string[] }): UrgencySource {
+  const level = URGENCIES.indexOf(r.urgency as Urgency);
+  return level <= URGENCIES.indexOf(codeSupportedUrgency(r.signals)) ? "rule" : "model";
 }
 
 /** Raise (never lower) urgency and add signals. */

@@ -65,6 +65,8 @@ export interface RequestRow {
   summary: string;
   category: string;
   urgency: string;
+  /** rule: code backs the urgency; model: only the assistant's reading; owner: a member set it. */
+  urgencySource: string;
   loggedAt: string | null;
   caseId: string | null;
 }
@@ -72,7 +74,7 @@ export interface RequestRow {
 /** Logged maintenance requests (from the channels), with the case they are on, if any. */
 export async function listLoggedRequests(client: Client, workspaceId: string): Promise<RequestRow[]> {
   const [reqs, reports] = await Promise.all([
-    client.from("maintenance_requests").select("id, property_id, summary, category, urgency, logged_at, properties(label)")
+    client.from("maintenance_requests").select("id, property_id, summary, category, urgency, urgency_source, logged_at, properties(label)")
       .eq("workspace_id", workspaceId).eq("status", "logged").order("logged_at", { ascending: false }).limit(200),
     client.from("case_reports").select("maintenance_request_id, case_id").eq("workspace_id", workspaceId).not("maintenance_request_id", "is", null),
   ]);
@@ -81,8 +83,16 @@ export async function listLoggedRequests(client: Client, workspaceId: string): P
   const onCase = new Map((reports.data ?? []).map((r) => [r.maintenance_request_id!, r.case_id]));
   return (reqs.data ?? []).map((r) => ({
     id: r.id, propertyId: r.property_id, propertyLabel: (r as unknown as { properties: { label: string } | null }).properties?.label ?? "",
-    summary: r.summary, category: r.category, urgency: r.urgency, loggedAt: r.logged_at, caseId: onCase.get(r.id) ?? null,
+    summary: r.summary, category: r.category, urgency: r.urgency, urgencySource: r.urgency_source, loggedAt: r.logged_at, caseId: onCase.get(r.id) ?? null,
   }));
+}
+
+/** Sets a request's urgency (up or down). Editors and above; the assistant never overrides it (audit H1). */
+export async function setRequestUrgency(client: Client, requestId: string, urgency: "routine" | "urgent" | "emergency", meta: Meta): Promise<{ id: string; urgency: string; urgencySource: string }> {
+  const r = await client.rpc("set_request_urgency", { p_request_id: requestId, p_urgency: urgency, p_correlation_id: meta.correlationId });
+  if (r.error) fail(r.error);
+  const row = r.data as { id: string; urgency: string; urgencySource: string };
+  return { id: row.id, urgency: row.urgency, urgencySource: row.urgencySource };
 }
 
 export interface CaseDetail {

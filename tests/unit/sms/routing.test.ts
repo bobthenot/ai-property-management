@@ -85,8 +85,8 @@ const RULES: LeaseRulesV1 = {
   extractedBy: { agentId: "lease-rules-extractor", agentVersion: "0.1", model: "m" },
   extractedAt: "2026-12-03T00:00:00.000Z",
   rules: [
-    { id: "R1", topic: "guests_and_occupants", clause: "Clause 4", effect: "info", statement: "Guests may stay up to 3 nights.", evidence: [{ locator: "p. 2", excerpt: "Guests may stay up to 3 nights." }], verificationStatus: "proposed" },
-    { id: "R2", topic: "rent_and_payments", clause: "Clause 2", effect: "info", statement: "Rent is due on the 1st.", evidence: [{ locator: "p. 1", excerpt: "Rent is due on the first day of each month." }], verificationStatus: "proposed" },
+    { id: "R1", topic: "guests_and_occupants", clause: "Clause 4", effect: "info", statement: "Guests may stay up to 3 nights.", evidence: [{ locator: "p. 2", excerpt: "Guests may stay up to 3 nights." }], verificationStatus: "verified" },
+    { id: "R2", topic: "rent_and_payments", clause: "Clause 2", effect: "info", statement: "Rent is due on the 1st.", evidence: [{ locator: "p. 1", excerpt: "Rent is due on the first day of each month." }], verificationStatus: "verified" },
   ],
 };
 

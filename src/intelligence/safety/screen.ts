@@ -131,6 +131,11 @@ export function looksLikeHazard(text: string): boolean {
 
 const KIND_OF_SIGNAL = new Map<string, SafetyKind>(HAZARDS.map(([s, k]) => [s, k]));
 
+/** A signal from this code screen (not from the director model). */
+export function isHazardSignal(signal: string): boolean {
+  return KIND_OF_SIGNAL.has(signal);
+}
+
 /** Director hazard kinds (director.ts HAZARD_KINDS) onto safety kinds. */
 const KIND_OF_DIRECTOR: Record<string, SafetyKind> = {
   gas: "gas",

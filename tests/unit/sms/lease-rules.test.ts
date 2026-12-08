@@ -55,8 +55,8 @@ describe("lease rules", () => {
     expect(extractPrompt(["other"])).toContain("pets");
   });
 
-  it("adds rules from other topics that mention the asked topic", () => {
-    const rule = (id: string, topic: LeaseRule["topic"], statement: string, status: LeaseRule["verificationStatus"] = "proposed"): LeaseRule => ({
+  it("adds rules from other topics that mention the asked topic, and uses only verified rules", () => {
+    const rule = (id: string, topic: LeaseRule["topic"], statement: string, status: LeaseRule["verificationStatus"] = "verified"): LeaseRule => ({
       id, topic, clause: null, effect: "info", statement, evidence: [{ locator: "p. 1", excerpt: "e" }], verificationStatus: status,
     });
     const file = {
@@ -71,6 +71,7 @@ describe("lease rules", () => {
         rule("R3", "insurance_and_liability", "Tenant is liable for injuries caused by a dog.", "rejected"),
         rule("R4", "other", "Satellite dishes need consent."),
         rule("R5", "rent_and_payments", "Rent is due on the 1st."),
+        rule("R6", "pets", "Two cats allowed.", "proposed"),
       ],
     };
     expect(rulesForTopic(file, "pets").map((r) => r.id)).toEqual(["R4", "R1"]);

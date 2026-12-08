@@ -11,7 +11,7 @@ reset role;
 
 insert into tests.ids values ('req_urgent', gen_random_uuid()), ('req_routine', gen_random_uuid());
 select public.agent_save_maintenance_request(tests.id('prop_a1'), '+15555550300', jsonb_build_object(
-  'requestId', tests.id('req_urgent'), 'status', 'logged', 'version', 1, 'category', 'plumbing', 'urgency', 'urgent',
+  'requestId', tests.id('req_urgent'), 'status', 'logged', 'version', 1, 'category', 'plumbing', 'urgency', 'urgent', 'urgencySource', 'rule',
   'summary', 'Kitchen sink leaking', 'language', 'en', 'spaceIds', '[]'::jsonb, 'assetIds', '[]'::jsonb,
   'openedAt', '2026-12-07T08:00:00Z', 'updatedAt', '2026-12-07T08:00:00Z', 'loggedAt', '2026-12-07T08:05:00Z'));
 select public.agent_save_maintenance_request(tests.id('prop_a1'), '+15555550301', jsonb_build_object(
