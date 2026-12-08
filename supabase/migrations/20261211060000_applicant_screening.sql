@@ -475,7 +475,6 @@ $$;
 create function private.require_started(p_app public.applications)
 returns void
 language plpgsql
-stable
 set search_path = ''
 as $$
 begin
@@ -606,7 +605,6 @@ declare
   v_actor uuid := private.require_user();
   v_row public.vacancies;
   v_app public.applications;
-  v_lang text;
 begin
   select * into v_row from public.vacancies where id = p_vacancy_id;
   if not found then
@@ -674,6 +672,9 @@ begin
   returning * into v_row;
   perform private.application_event(v_app, case when p_confirm then 'fact_confirmed' else 'fact_set' end, 'user', v_actor,
     jsonb_build_object('name', p_name));
+  perform private.record_change(v_app.workspace_id, v_app.property_id, 'user', v_actor,
+    'application.fact_set', 'application', v_app.id, v_app.version, p_correlation_id,
+    jsonb_build_object('name', p_name, 'confirmed', coalesce(p_confirm, false)));
   return to_jsonb(v_row);
 end;
 $$;
@@ -710,6 +711,9 @@ begin
   returning * into v_row;
   perform private.application_event(v_app, 'evaluated', 'user', v_actor,
     jsonb_build_object('evaluation_id', v_row.id, 'recommendation', v_row.recommendation));
+  perform private.record_change(v_app.workspace_id, v_app.property_id, 'user', v_actor,
+    'application.evaluated', 'application', v_app.id, v_app.version, p_correlation_id,
+    jsonb_build_object('evaluation_id', v_row.id, 'recommendation', v_row.recommendation));
   return to_jsonb(v_row);
 end;
 $$;
@@ -736,6 +740,8 @@ begin
     perform private.raise_error(409, 'no_open_accommodation_request');
   end if;
   perform private.application_event(v_app, 'accommodation_handled', 'user', v_actor);
+  perform private.record_change(v_app.workspace_id, v_app.property_id, 'user', v_actor,
+    'application.accommodation_handled', 'application', v_app.id, v_app.version, p_correlation_id);
   return to_jsonb(v_app) - 'token_hash';
 end;
 $$;
