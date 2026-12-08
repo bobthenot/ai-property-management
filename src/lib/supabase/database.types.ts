@@ -2446,6 +2446,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"save_maintenance_contacts":
+{ Args: { "p_contacts": Json,"p_correlation_id"?: string,"p_workspace_id": string }; Returns: Json
+                           },
 "set_dispatch_mandate":
 { Args: { "p_correlation_id"?: string,"p_property_id": string,"p_urgencies": (string)[] }; Returns: Json
                            },
