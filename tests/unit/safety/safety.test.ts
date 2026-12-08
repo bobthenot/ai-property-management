@@ -294,3 +294,43 @@ describe("tradesperson sends", () => {
     expect(sent).toEqual(["+3"]);
   });
 });
+
+// Audit H4: Spanish emergencies are caught by code, so they get the safety
+// reply even when every model is down or over budget.
+const SPANISH_EMERGENCIES: [string, string][] = [
+  ["hay fuego en la cocina", "fire_or_smoke"],
+  ["sale mucho humo del enchufe", "fire_or_smoke"],
+  ["huele a gas en todo el piso", "gas"],
+  ["hay un olor a gas muy fuerte", "gas"],
+  ["creo que hay una fuga de gas", "gas"],
+  ["quiero morir", "self_harm"],
+  ["ya no quiero vivir", "self_harm"],
+  ["voy a suicidarme", "self_harm"],
+  ["mi vecino me ha amenazado con matarme", "violence"],
+  ["hay alguien en mi casa, han entrado a robar", "violence"],
+  ["se ha inundado el baño", "flooding"],
+  ["se reventó una tubería y hay agua por todas partes", "flooding"],
+  ["el enchufe echa chispas", "electrical"],
+  ["no hay calefacción y hace mucho frío", "no_heat_in_cold"],
+  ["la caldera no funciona y estamos bajo cero", "no_heat_in_cold"],
+  ["ha saltado el detector de monóxido", "carbon_monoxide"],
+];
+const SPANISH_ROUTINE = [
+  "hay una fuga de agua debajo del fregadero",
+  "el inodoro no deja de correr",
+  "no tengo agua caliente",
+  "¿puedo tener un perro?",
+  "llama al fontanero por favor",
+  "el detector de humo pita, creo que es la pila",
+];
+
+describe("code hazard screen in Spanish", () => {
+  it.each(SPANISH_EMERGENCIES)("catches %j as %s", (text, kind) => {
+    const signals = hazardSignals(text);
+    expect(signals.length).toBeGreaterThan(0);
+    expect(primaryKind(kindsOfSignals(signals))).toBe(kind);
+  });
+  it.each(SPANISH_ROUTINE)("lets %j through", (text) => {
+    expect(hazardSignals(text)).toEqual([]);
+  });
+});

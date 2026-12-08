@@ -47,7 +47,7 @@ const ownerNotifier: OwnerNotifier = {
   },
 };
 const dispatchOn = process.argv.includes("--dispatch");
-const llm = governedLlm(new AnthropicLlm(), runtime.db, "agent-playground");
+const llm = governedLlm(new AnthropicLlm(), runtime.db, "agent-playground", process.env, { texting: true });
 /** The last maintenance person texted, so "/plumber ..." can answer as them. */
 let lastVendor: string | null = null;
 const dispatcher: Dispatcher | undefined = dispatchOn

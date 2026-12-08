@@ -16,8 +16,12 @@ export interface SafetyNumbers {
 }
 
 const ALERTED = "I've alerted the landlord as urgent.";
+const ALERTED_ES = "He avisado al propietario como urgente.";
 
-export function safetyReply(kind: SafetyKind, n: SafetyNumbers): string {
+export type ReplyLanguage = "en" | "es";
+
+export function safetyReply(kind: SafetyKind, n: SafetyNumbers, lang: ReplyLanguage = "en"): string {
+  if (lang === "es") return safetyReplyEs(kind, n);
   const e = n.emergency;
   switch (kind) {
     case "self_harm":
@@ -54,10 +58,51 @@ export function safetyReply(kind: SafetyKind, n: SafetyNumbers): string {
   }
 }
 
+/** The same replies in Spanish (audit H4: Spanish-speaking tenants got English safety texts). */
+function safetyReplyEs(kind: SafetyKind, n: SafetyNumbers): string {
+  const e = n.emergency;
+  switch (kind) {
+    case "self_harm":
+      return [
+        "Siento mucho que estés pasando por esto. No tienes que afrontarlo solo.",
+        n.crisis ? `Puedes llamar al ${n.crisis} en cualquier momento, es gratuito y confidencial.` : null,
+        `Si estás en peligro ahora mismo, llama al ${e}.`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    case "violence":
+      return `Si tú o alguien está en peligro, llama al ${e} ahora y ponte a salvo. He avisado al propietario.`;
+    case "violence_or_self_harm":
+      return [
+        `Si tú o alguien está en peligro, llama al ${e} ahora.`,
+        n.crisis ? `Si estás pensando en hacerte daño, puedes llamar al ${n.crisis} en cualquier momento.` : null,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    case "fire_or_smoke":
+      return `Si hay fuego o humo, sal con todos ahora y llama al ${e}. No vuelvas a entrar. ${ALERTED_ES}`;
+    case "gas":
+      return `Sal del edificio ahora. No toques interruptores, llamas ni aparatos al salir. Cuando estés fuera, llama al ${e}. ${ALERTED_ES}`;
+    case "carbon_monoxide":
+      return `Sal con todos al aire libre ahora y llama al ${e}, aunque nadie se encuentre mal. No vuelvas a entrar hasta que te digan que es seguro. ${ALERTED_ES}`;
+    case "electrical":
+      return `Mantente lejos y no toques nada mojado cerca. Si puedes llegar al interruptor general sin peligro, apágalo. Si hay fuego o alguien está herido, llama al ${e}. ${ALERTED_ES}`;
+    case "flooding":
+      return `Si es seguro, cierra la llave de paso general del agua y aléjate de enchufes e interruptores cerca del agua. Si alguien está en peligro, llama al ${e}. ${ALERTED_ES}`;
+    case "no_heat_in_cold":
+      return `${ALERTED_ES} Hasta que se arregle, abrígate en una sola habitación y no uses el horno ni la cocina de gas para calentarte. Si alguien se encuentra muy mal por el frío, llama al ${e}.`;
+    case "other_danger":
+      return `Si alguien está en peligro, llama al ${e} ahora y ponte a salvo. ${ALERTED_ES}`;
+  }
+}
+
 /** Reply to further texts while an incident is open and nothing new is reported. */
-export function safetyFollowUp(n: SafetyNumbers): string {
-  return `Thanks, I've added that to the report for the landlord. If anyone is in danger, call ${n.emergency}.`;
+export function safetyFollowUp(n: SafetyNumbers, lang: ReplyLanguage = "en"): string {
+  return lang === "es"
+    ? `Gracias, lo he añadido al aviso para el propietario. Si alguien está en peligro, llama al ${n.emergency}.`
+    : `Thanks, I've added that to the report for the landlord. If anyone is in danger, call ${n.emergency}.`;
 }
 
 /** Reply when the tenant says the danger is over. */
 export const SAFETY_CLOSED = "Glad to hear it. I've let the landlord know. Text any time if anything changes.";
+export const SAFETY_CLOSED_ES = "Me alegro. He avisado al propietario. Escríbeme si algo cambia.";

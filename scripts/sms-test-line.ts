@@ -98,7 +98,7 @@ const email = process.env.RESEND_API_KEY && process.env.EMAIL_FROM
     })
   : undefined;
 const photoStore = new SupabasePhotoStore(db, property.workspaceId, propertyId);
-const llm = governedLlm(new AnthropicLlm(), db, "sms-test-line");
+const llm = governedLlm(new AnthropicLlm(), db, "sms-test-line", process.env, { texting: true });
 const dispatcher: Dispatcher = new Dispatcher({
   property,
   store: new SupabaseDispatchStore(db, propertyId),
@@ -127,7 +127,7 @@ const responder: TestLineResponder = new TestLineResponder({
   ...(leaseRules ? { leaseRules } : {}),
   ...(leaseSections ? { leaseSections } : {}),
   // Safety alerts go through ownerNotifier (gated by SMS_LIVE_SENDS and the allowlist).
-  safety: { contacts: safetyContacts, policy: safetyPolicy, store: new SupabaseSafetyIncidentStore(db, propertyId) },
+  safety: { contacts: safetyContacts, policy: safetyPolicy, store: new SupabaseSafetyIncidentStore(db, propertyId), log },
   legalCases: new SupabaseLegalCaseStore(db, propertyId),
   conversations: new SupabaseConversationStore(db, endpointId),
   maintenanceRecords: new SupabaseMaintenanceRecords(db, propertyId),
@@ -140,7 +140,12 @@ const responder: TestLineResponder = new TestLineResponder({
   log,
 });
 // Safety escalation timer (owner re-alert, backup contact).
-setInterval(() => void responder.safety.tick(), 60_000).unref();
+setInterval(() => {
+  responder.safety.tick().catch((err: unknown) => log("safety escalation failed:", err instanceof Error ? err.name : "error"));
+}, 60_000).unref();
+// Last line of defence (audit H5): one failed promise must not stop texting,
+// dispatch and safety escalation for every tenant. Logged without content.
+process.on("unhandledRejection", (err) => log("unhandled rejection:", err instanceof Error ? `${err.name}: ${err.message.slice(0, 120)}` : "error"));
 // Without a Telnyx public key (the default while live channels are not
 // released) the webhook route is closed.
 const publicKey = process.env.TELNYX_PUBLIC_KEY;

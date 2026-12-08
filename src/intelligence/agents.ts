@@ -87,7 +87,7 @@ const FOLLOW_UP_PROMISE = /\b(pass(ed|ing)? (it|this|that|your \w+) (on|along)|(
 
 export async function generalAgent(deps: AgentDeps, turns: Turn[], emergencyNumber: string): Promise<AgentReply> {
   const system = GENERAL_PROMPT.replace("{property}", deps.property.property.label).replace("{emergency_number}", emergencyNumber);
-  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, jsonSchema: GENERAL_SCHEMA, effort: "low" });
+  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, jsonSchema: GENERAL_SCHEMA, maxTokens: 1500, effort: "low" });
   if (res.refused) return { text: REFUSED, needsLandlord: true, landlordNote: "Assistant declined to answer" };
   let out: { reply: string; needs_landlord: boolean; reason: string };
   try {
@@ -160,7 +160,7 @@ export async function leaseAgent(deps: AgentDeps, turns: Turn[], topic: LeaseTop
       "{sections}",
       sections.length ? sections.map((s) => `${s.key} [${s.clause ?? "no clause number"}: ${s.heading}; ${s.locators.join(", ")}]\n${s.text}`).join("\n\n") : "(none)",
     );
-  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, jsonSchema: LEASE_SCHEMA, maxTokens: 600, effort: "low" });
+  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, jsonSchema: LEASE_SCHEMA, maxTokens: 1500, effort: "low" });
   if (res.refused) return { text: REFUSED };
   let out: { reply: string; rule_ids: string[]; section_ids?: string[]; cite?: boolean };
   try {

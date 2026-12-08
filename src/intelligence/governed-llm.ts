@@ -122,8 +122,22 @@ export function pricesFromEnv(json: string | undefined): Record<string, ModelPri
   );
 }
 
-/** Builds the governed client from the environment (APP_ENV, MODEL_BUDGET_ID, MODEL_GATEWAY_PRICES_JSON, MODEL_TIMEOUT_MS). */
-export function governedLlm(inner: LlmClient, db: AgentClient, operation: string, env: Record<string, string | undefined> = process.env): LlmClient {
+/** Texting must answer fast: a hung call holds up that tenant's later texts (audit M9). */
+export const TEXTING_TIMEOUT_MS = 25_000;
+
+/**
+ * Builds the governed client from the environment (APP_ENV, MODEL_BUDGET_ID,
+ * MODEL_GATEWAY_PRICES_JSON, and the timeout). Lease extraction uses
+ * MODEL_TIMEOUT_MS (default 15 minutes); texting passes `{ texting: true }`
+ * and uses SMS_MODEL_TIMEOUT_MS (default 25 seconds) instead.
+ */
+export function governedLlm(
+  inner: LlmClient,
+  db: AgentClient,
+  operation: string,
+  env: Record<string, string | undefined> = process.env,
+  opts: { texting?: boolean } = {},
+): LlmClient {
   // Fails closed: APP_ENV must say local or staging explicitly.
   const appEnv = env.APP_ENV;
   if (!appEnv || !SPEND_ENVIRONMENTS.has(appEnv)) {
@@ -138,8 +152,9 @@ export function governedLlm(inner: LlmClient, db: AgentClient, operation: string
     operation,
     budgetId: env.MODEL_BUDGET_ID ?? "default",
     prices: pricesFromEnv(env.MODEL_GATEWAY_PRICES_JSON),
-    // Long streamed extractions (32k output tokens) can take several minutes.
-    timeoutMs: Number(env.MODEL_TIMEOUT_MS ?? 900_000),
+    // Long streamed extractions (32k output tokens) can take several minutes;
+    // a text reply must not.
+    timeoutMs: opts.texting ? Number(env.SMS_MODEL_TIMEOUT_MS ?? TEXTING_TIMEOUT_MS) : Number(env.MODEL_TIMEOUT_MS ?? 900_000),
     log: (...parts) => console.info(...parts),
   });
 }

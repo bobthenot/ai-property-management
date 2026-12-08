@@ -162,10 +162,10 @@ export async function readProposedTime(llm: LlmClient, model: string, input: Rea
     system,
     messages: [{ role: "user", content: input.text }],
     jsonSchema: SCHEDULE_SCHEMA,
-    maxTokens: 200,
+    maxTokens: 1000,
     effort: "low",
   });
-  if (res.refused) return { kind: "unclear" };
+  if (res.refused || res.truncated) return { kind: "unclear" };
   let out: { kind: string; start: string; end: string; fits_tenant_times: boolean };
   try {
     out = JSON.parse(res.text) as typeof out;

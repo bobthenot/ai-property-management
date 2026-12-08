@@ -12,7 +12,7 @@ import { buildProposal, raise, type MaintenanceIntake } from "./maintenance/inta
 import { downloadPhotos, visionImages, type DownloadedPhoto, type MediaFetcher, type PhotoStore } from "./maintenance/photos.js";
 import type { VisitBooked } from "./maintenance/dispatch.js";
 import type { PropertyContextV1 } from "./property-context.js";
-import { SafetyDesk, crisisLineFor, ownerNotifierSink, emergencyNumberFor, hazardSignals, type Incident, type SafetyAlertSink, type SafetyContacts, type SafetyIncidentStore, type SafetyPolicy } from "./safety/index.js";
+import { SafetyDesk, crisisLineFor, ownerNotifierSink, emergencyNumberFor, hazardSignals, looksSpanish, type Incident, type SafetyAlertSink, type SafetyContacts, type SafetyIncidentStore, type SafetyPolicy } from "./safety/index.js";
 
 /**
  * Replies for the SMS test line:
@@ -41,7 +41,7 @@ export interface TestLineResponderOptions {
   leaseSections?: LeaseSection[];
   llm?: LlmClient;
   /** Safety desk settings for this property. Without contacts, alerts are only recorded. */
-  safety?: { contacts?: SafetyContacts; policy?: Partial<SafetyPolicy>; sink?: SafetyAlertSink; store?: SafetyIncidentStore; now?: () => Date };
+  safety?: { contacts?: SafetyContacts; policy?: Partial<SafetyPolicy>; sink?: SafetyAlertSink; store?: SafetyIncidentStore; now?: () => Date; log?: (...parts: unknown[]) => void };
   /** Where legal and accommodation cases are recorded. Defaults to memory only. */
   legalCases?: LegalCaseStore;
   /** How the owner is alerted. Defaults to none (tenants are then told only that a person will contact them). */
@@ -304,8 +304,16 @@ export class TestLineResponder {
           : agent === "lease"
             ? await leaseAgent(deps, turns, direction.leaseTopic)
             : await generalAgent(deps, turns, this.emergencyNumber);
-    } catch {
-      reply = { text: "Thanks, got your message. I'm having trouble right now; the landlord will follow up shortly." };
+    } catch (err) {
+      // Model down, timed out or over budget (audit H4): the tenant still gets
+      // the emergency number, in their language, and the landlord is flagged.
+      reply = {
+        text: looksSpanish(text)
+          ? `Gracias, he recibido tu mensaje. Ahora mismo tengo problemas para responder. Si alguien está en peligro, llama al ${this.emergencyNumber}. El propietario te contestará.`
+          : `Thanks, got your message. I'm having trouble replying right now. If anyone is in danger, call ${this.emergencyNumber}. The landlord will follow up.`,
+        needsLandlord: true,
+        landlordNote: `Assistant could not reply (${err instanceof Error ? err.name : "error"}); please answer the tenant`,
+      };
     }
     if (reply.maintenance) session.maintenance = reply.maintenance;
     return { ...this.finish(session, content, reply, agent, []), direction };
