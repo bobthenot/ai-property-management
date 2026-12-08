@@ -11,6 +11,14 @@ Six plans, one per build item Liam asked for on 8 December 2026. Each covers the
 | 5 | [Lease extraction fixes](05-lease-extraction-fixes.md) | phase-2 §10 item 1 (real reader) | medium | none |
 | 6 | [Remaining texting fixes](06-texting-fixes.md) | TRI-018 groundwork | medium | none (dispatch stays gated) |
 
+## Later plans
+
+| # | Plan | Risk | Depends on |
+|---|---|---|---|
+| 14 | [The owner agent (run everything by text)](14-owner-agent.md) | high (acts as the owner) | plan 4; plan 7 for forms; plans 08 to 13 for hand-off kinds |
+
+Plans 07 (tenant paperwork) and 08 to 13 (tenant hand-offs, notices, complaints, move-out, renewals, screener) are on their own branches.
+
 ## Suggested order
 
 1. **Plan 5** (lease extraction) and **plan 6** (texting fixes) first: both are code-only or close to it, already have a known test bed (the 2434 Fulton lease and the maintenance eval), and unblock what the agents say and know.
