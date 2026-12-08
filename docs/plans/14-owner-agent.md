@@ -121,7 +121,7 @@ Agreed with the sibling thread (plans 08 to 13), which builds on this table rath
 - **Commands:** `agent_open_owner_item(...)` for the tenant side; `agent_owner_item_answer(item_id)` so a sub-agent can read the owner's typed answer (`approve`, `reject`, or reply text).
 - **Tenant-side rule (sibling plan 08):** save the item first, then notify. The tenant hears "I've passed this to the landlord" only when the notify returned `sent: true`; saved but not sent gives "I've noted it for the landlord" and retries.
 - **Reminders:** routine items remind at 24 hours and go to the backup contact at 48; `today` items at 2 and 6 hours; emergencies follow the safety desk. **Silence is never a yes.**
-- **Batching.** Emergencies go at once. `today` items go at once inside the owner's waking hours. Routine items are batched into a digest at times the owner picks (default 9am and 5pm, property time zone), numbered so the owner can answer "1 yes 2 no 3 tell her Thursday". At most 3 non-emergency texts an hour.
+- **When the owner hears from the agent** (Liam, 8 December 2026: weekly digest, plus one on request). Emergencies go at once. Anything waiting on the owner's decision (a routine repair, a form send, a hand-off) is texted when it arrives, inside the owner's waking hours, at most 3 non-emergency texts an hour, numbered so the owner can answer "1 yes 2 no 3 tell her Thursday". Everything else (what was handled, rent in, jobs done, items still open) goes in **one weekly digest**, and the owner can text "digest" or "what's new?" at any time for one covering the period since the last.
 
 ### 6. Owner to tenant, through the SMS agent
 
@@ -154,7 +154,7 @@ Tenant words reach the owner agent through inbox items, quotes and Q&A answers. 
 - **Budget** `owner_agent:<workspace>`: daily cap $2 and per-request cap $0.10 to start (to be set from the eval's real costs). When it runs out, the agent still works by code: reply codes, `LIST`, digests and alerts keep flowing; free-text questions get "I can't look that up right now, try the app or ask me in a bit."
 - **Rate limits:** 60 inbound owner texts an hour, 5 one-time codes an hour, 30 outbound non-emergency texts a day per owner (SMS-pumping and cost guard).
 - **Safety rules:** the agent never approves anything itself; emergencies stay with the safety desk and the dispatch mandate; legal, accommodation and fair-housing questions get a plain "worth checking with a lawyer" and the facts, never advice; one tenant's details are never sent to another tenant; nothing is ever sent to a number not in the records.
-- **Audit:** every inbound and outbound owner text in `messages` (conversation kind `owner`); every command in `audit_events` with `actor_kind = 'owner_via_text'`; every code issued, used, failed and expired in `owner_proof_events`; a weekly "here's what I did for you" digest to the owner.
+- **Audit:** every inbound and outbound owner text in `messages` (conversation kind `owner`); every command in `audit_events` with `actor_kind = 'owner_via_text'`; every code issued, used, failed and expired in `owner_proof_events`; the weekly digest (section 5) doubles as "here's what I did for you".
 
 ## Schema and migration changes
 
@@ -166,7 +166,7 @@ Slots agreed with the sibling thread: `20261210010000` is this plan's base, whic
 ## Build order
 
 1. **Inbox and notify (no model):** migration 1, the tenant-side rule, owner alerts with reminders. Closes H3 even before the owner can reply.
-2. **Reply codes:** inbound owner texts, enrolment, tier A by code only (`YES 4821`, `1 yes 2 no`), digests.
+2. **Reply codes:** inbound owner texts, enrolment, tier A by code only (`YES 4821`, `1 yes 2 no`), the weekly and on-request digest.
 3. **Questions:** read tools, the workspace picker, the eval.
 4. **Messages to tenants:** drafting, outbound checks, tenant replies, talk mode.
 5. **Tier B and the full command table:** one-time codes, SIM-swap check, magic links for tier C.
@@ -184,7 +184,7 @@ Slots agreed with the sibling thread: `20261210010000` is this plan's base, whic
 
 1. ~~Separate owner number, or the same number as tenants?~~ **Decided (Liam, 8 December):** the same number, with the agent picked from the sender's phone number (section 1).
 2. **Tier B list.** Is a quote over $500 the right line, and should recording a payment need a code?
-3. **Digest times.** 9am and 5pm by default, or one daily digest?
+3. ~~Digest times~~ **Decided (Liam, 8 December):** a weekly digest, plus one whenever the owner asks. Decisions still arrive as they come, so a routine repair doesn't wait a week.
 4. **Rewrite or send as-is** for owner messages to tenants, by default? Recommendation: rewrite and show.
 5. **Tier C by magic link** (adding a co-owner, changing who can approve): OK to keep those out of texting?
 6. **Sol:** the delegation wrapper changes `require_user()`, which every command uses. It needs both founders' review.
