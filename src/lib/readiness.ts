@@ -11,7 +11,7 @@ import { getAppConfig } from "@/lib/env";
  */
 
 /** Must match the version string returned by public.platform_readiness(). */
-export const EXPECTED_SCHEMA_VERSION = "2026-12-09.owner-vendors";
+export const EXPECTED_SCHEMA_VERSION = "2026-12-10.applicant-screening";
 
 type Check = "ok" | "unreachable" | "mismatch" | "not_configured" | "error";
 
