@@ -76,3 +76,12 @@ Importing again updates each contact by name: methods, services and property lin
 - Licences and insurance (`CONTRACTOR_CREDENTIAL` in [architecture.md](../architecture.md)).
 - The safety agent's `urgent_tradie` contact (in `channel_contacts`) is separate; it could later be read from here (`safety`, `emergency`).
 - The maintenance agent architecture itself: dispatch, waiting for a reply, trying the next contact, owner approvals.
+
+## Owner setup in the app (20261209100000)
+
+Owners no longer need the command line. **Maintenance → Your vendors → Add your vendors** (`/w/<workspace>/maintenance/vendors`) offers:
+
+- **Add a vendor:** name, mobile, optional email, and what they do. The trade is guessed from the name ("Rapid Plumbing" ticks Plumbing), local phone numbers are read for the property's country, and emergencies default on for plumbing, electrical, heating and cooling, and locks and safety. "More options" holds office number, person to ask for, business hours only, text or email, which properties, per-trade urgencies, first call or backup, and notes.
+- **Upload your contacts:** a CSV (any columns; Google Contacts and Outlook exports work as they are), contact cards (.vcf) from a phone, cells pasted from a spreadsheet, or a typed list. Every row is shown for review (fix, untick, pick trades) before saving.
+
+Both call `public.save_maintenance_contacts(workspace, contacts[])` (editor or above): all rows or none, an error names the row, a name already on file is updated (the upload adds new details and trades to it), and the save is shared with `agent_save_maintenance_contact`. New vendors for a trade that already has someone become the backup. Local review: `/local-review/vendors`.
