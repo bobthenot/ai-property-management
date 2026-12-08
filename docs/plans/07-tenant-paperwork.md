@@ -2,6 +2,8 @@
 
 **Ask (Liam, 7 December 2026):** "We need to create a way for the agent itself to send paperwork. IE when we asked our landlord if we could have a dog he sent us paperwork to fill out where we agreed to be responsible for all damages related to the dog etc. But there are many other scenarios where you would need another approval."
 
+**Status (8 December 2026):** built on branch `claude/tenant-paperwork-plan` (local, no PR). See "What was built" at the end.
+
 **Risk:** medium. The tenant signs something with legal weight, so the words they sign must always be ones the owner approved, and the decision always stays with the owner. Live sends stay disabled by `LIVE_CHANNELS_RELEASED = false` (`src/integrations/policy.ts`); the link page works locally and in the playground.
 
 ## What it should feel like
@@ -124,3 +126,27 @@ A typed name, an "I agree" box, and a stored record of exactly what was signed a
 3. **Where does the paperwork come from?** Recommendation: both: our editable starter text, and upload your own PDF.
 4. **Signature:** typed name and "I agree" for now (recommended), or a DocuSign-style service from the start?
 5. **Owner countersign:** does Approve count as the owner's signature on the PDF (recommended), or should the owner type their name too?
+
+## Decisions (Liam, 8 December 2026)
+
+1. **The owner approves every send.** Option B: each form link is an `outbound_actions` row of kind `tenant_form` that waits for the owner, and every request (with or without a form) waits for the owner's approve or decline. There is no autosend setting.
+2. Request types: pet, sublet, long-stay guest, alterations.
+3. Paperwork: editable starter text, or the owner's own words (pasted into the form editor).
+4. Signature: typed name and an "I agree" box. DocuSign can come later.
+5. The owner's Approve on a signed form is recorded as the owner's signature.
+
+## What was built
+
+- **Migration `20261209200000_tenant_paperwork.sql`**: `consent_form_templates` (versioned, immutable once published, agreement SHA-256), `consent_requests` (`requested → form_sent → signed → approved | declined`, one open per tenant and type, token hash only), `consent_signatures` (append-only). Outbound kind `tenant_form` and subject `consent_request`; the generic propose command still refuses that kind, so a form link only comes from `agent_propose_consent_form`, which attaches the current published form and a fresh token in the same step. A confirmed send moves the request to `form_sent` and starts the link's 14 days. Owner commands `publish_form_template` and `decide_consent_request` (editor or above); the decision queues the tenant's text as an approved `tenant_message`, since the owner's click is the approval of the text shown with the button. Runtime commands (service role only): `agent_request_consent`, `agent_consent_requests_needing_form`, `agent_propose_consent_form`, `agent_consent_form`, `agent_sign_consent_form`. Anon still has no access to anything: the tenant's page is served by the agent runtime, like the job page.
+- **Agent side** (`src/intelligence/paperwork/`): a lease answer resting on a `needs_consent` rule for pets, guests, subletting or alterations offers to ask the landlord (and adds the question if the model didn't); a short "yes" records the request in code without a model call. The owner is told, and when a form is published the text with the link is proposed for approval. `tick()` prepares links for requests that arrived before the form was published. The tenant is never told they're approved by the agent.
+- **Tenant page** `/f/<token>` (runtime HTTP server: `sms:test-line`, and the playground on `localhost:8787`): the form, the agreement, typed signature; POST only; then a read-only signed record and `/f/<token>/pdf`.
+- **Signed PDF**: built from the locked records (published template plus append-only signatures), so it is the same document every time; owner copy at `/api/v1/workspaces/<ws>/consent-requests/<id>/pdf`. It is not stored as a file in Documents yet.
+- **Owner app**: property page "Tenant paperwork" card (use the starter form, or edit and publish); inbox "Tenant requests" card (status, answers, signed copy, Approve / Approve and sign / Decline, with the tenant's text shown before sending). The form link itself appears in "Waiting for your decision" as "Form link prepared by the assistant".
+- **Tests**: `supabase/tests/database/13_tenant_paperwork.test.sql` (37), `tests/unit/sms/paperwork.test.ts` (13, including the page over HTTP and the PDF).
+
+## Not done yet
+
+- Uploading the owner's own PDF addendum (the editor takes text only).
+- Storing the signed PDF as a document in Documents.
+- Request types beyond the four, and owner-started forms (for example a renewal).
+- Photo uploads on the form (vaccination proof).

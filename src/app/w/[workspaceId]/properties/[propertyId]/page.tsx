@@ -3,6 +3,7 @@ import Link from "next/link";
 import { canEdit, loadOrNotFound, requirePageSession } from "@/lib/page-session";
 import { getDispatchMandate } from "@/modules/cases";
 import { describeActivity, listActivity } from "@/modules/governance";
+import { listFormTemplates } from "@/modules/paperwork";
 import {
   getCurrentAuthority,
   getProperty,
@@ -16,6 +17,7 @@ import { CommandButton } from "@/ui/command-button";
 import { LocalTime } from "@/ui/local-time";
 import { Badge, Card, Stat } from "@/ui/primitives";
 
+import { PaperworkCard } from "./paperwork-card";
 import { PropertyDetailsForm } from "./property-details-form";
 
 export default async function PropertyOverview({
@@ -25,7 +27,7 @@ export default async function PropertyOverview({
 }) {
   const { workspaceId, propertyId } = await params;
   const { supabase, user } = await requirePageSession();
-  const [{ role }, property, authority, spaces, assets, relationships, activity, mandate] = await loadOrNotFound(() =>
+  const [{ role }, property, authority, spaces, assets, relationships, activity, mandate, formTemplates] = await loadOrNotFound(() =>
     Promise.all([
     getWorkspace(supabase, workspaceId, user.id),
     getProperty(supabase, workspaceId, propertyId),
@@ -35,6 +37,7 @@ export default async function PropertyOverview({
     listPropertyParties(supabase, workspaceId, propertyId),
     listActivity(supabase, { workspaceId, propertyId, limit: 6 }),
     getDispatchMandate(supabase, workspaceId, propertyId),
+    listFormTemplates(supabase, workspaceId, propertyId),
     ]),
   );
   const base = `/w/${workspaceId}/properties/${propertyId}`;
@@ -170,6 +173,13 @@ export default async function PropertyOverview({
               </dd>
             </dl>
           </Card>
+          <PaperworkCard
+            workspaceId={workspaceId}
+            propertyId={propertyId}
+            templates={formTemplates}
+            language={property.locale?.startsWith("es") || (!property.locale && property.countryCode === "ES") ? "es" : "en"}
+            editable={canEdit(role) && property.status === "active"}
+          />
           <Card title="Recent activity" actions={<Link href={`${base}/activity`}>View all</Link>}>
             {activity.length === 0 ? (
               <p className="muted">No activity recorded yet.</p>
