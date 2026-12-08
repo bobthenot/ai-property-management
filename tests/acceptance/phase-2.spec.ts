@@ -28,7 +28,7 @@ test("phase 2: after a restart, both founders see the same persisted records; ou
   await a.page.goto(`/w/${state.workspaceId}/tenancies/${state.tenancyId}`);
   await expect(a.page.getByText("Riley Chen (fictional)").first()).toBeVisible();
   await a.page.goto(`/w/${state.workspaceId}/maintenance/${state.caseId}`);
-  await expect(a.page.getByText(/completed \d{4}-\d{2}-\d{2}/)).toBeVisible();
+  await expect(a.page.getByText(/completed \d{1,2} [A-Z][a-z]{2} \d{4}/)).toBeVisible();
 
   // 20-21. The second founder sees the same records and the same figures.
   const apiB = await signIn(state.founderB);
