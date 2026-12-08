@@ -18,7 +18,7 @@ export function Topbar({
           <span className="brand-mark" aria-hidden="true" /> Property OS
         </Link>
         {context && (
-          <Link href={context.href} className="muted">
+          <Link href={context.href} className="muted topbar-context">
             {context.label}
           </Link>
         )}

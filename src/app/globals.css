@@ -2,35 +2,40 @@
    Plain CSS (no runtime styling) so the strict CSP needs no inline styles. */
 
 :root {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Warm & friendly look (Dec 2026): sand ground, white rounded surfaces,
+     deep teal for actions, coral brand mark. The font comes from next/font
+     (self-hosted, so the strict CSP still holds) via --font-brand. */
+  --font-sans: var(--font-brand, ui-rounded), ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
-  --bg: #f6f7f9;
+  --bg: #f7f2ea;
   --surface: #ffffff;
-  --surface-muted: #f1f3f6;
-  --border: #dfe3ea;
-  --border-strong: #c5ccd8;
-  --text: #17202e;
-  --text-muted: #556175;
-  --text-faint: #7a8597;
+  --surface-muted: #f3ede4;
+  --border: #ebe3d7;
+  --border-strong: #d8ccbb;
+  --text: #2b2620;
+  --text-muted: #6b6157;
+  --text-faint: #857b70;
 
-  --accent: #1f5f8b;
-  --accent-strong: #174a6d;
-  --accent-soft: #e6f0f7;
-  --focus: #2b7bb9;
+  --accent: #2c6e63;
+  --accent-strong: #21574e;
+  --accent-soft: #e1efeb;
+  --focus: #2c6e63;
+  --brand-spark: #f08a5d;
 
-  --success: #1d6b45;
-  --success-soft: #e5f4ec;
-  --warning: #8a5a00;
-  --warning-soft: #fdf3dc;
-  --danger: #a12a2a;
-  --danger-soft: #fbe9e9;
-  --info: #2f4f8f;
-  --info-soft: #e9eefb;
+  --success: #2f7a4d;
+  --success-soft: #e3f3e8;
+  --warning: #8f5400;
+  --warning-soft: #fdeed3;
+  --danger: #b23a2a;
+  --danger-soft: #fde5df;
+  --info: #3a5a9a;
+  --info-soft: #e7edfa;
 
-  --radius-sm: 6px;
-  --radius: 10px;
-  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+  --radius-sm: 12px;
+  --radius: 20px;
+  --radius-pill: 999px;
+  --shadow: 0 2px 6px rgba(70, 50, 20, 0.05), 0 10px 30px rgba(70, 50, 20, 0.06);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -53,8 +58,8 @@ html {
 body {
   margin: 0;
   font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 17px;
+  line-height: 1.55;
   color: var(--text);
   background: var(--bg);
 }
@@ -74,16 +79,17 @@ h3 {
   margin: 0;
 }
 h1 {
-  font-size: 1.55rem;
-  font-weight: 650;
+  font-size: 2.1rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
 h2 {
-  font-size: 1.15rem;
-  font-weight: 620;
+  font-size: 1.25rem;
+  font-weight: 800;
 }
 h3 {
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: 1.05rem;
+  font-weight: 700;
 }
 p {
   margin: 0;
@@ -572,9 +578,7 @@ table.table {
 .table th {
   color: var(--text-muted);
   font-weight: 600;
-  font-size: 0.82rem;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  font-size: 0.92rem;
 }
 .table tr[aria-selected="true"] td {
   background: var(--accent-soft);
@@ -802,6 +806,219 @@ table.table {
 .address-suggestions li { padding: 8px 10px; border-radius: 6px; cursor: pointer; }
 .address-suggestions li.active,
 .address-suggestions li:hover { background: var(--surface-2, rgba(0, 0, 0, 0.06)); }
+
+/* ---------- Friendly look: shell and components (Dec 2026) ----------
+   Shared rules only, so owner pages pick the look up without per-page edits. */
+
+.env-banner {
+  border-bottom: 0;
+}
+
+.topbar {
+  background: transparent;
+  border-bottom: 0;
+  padding: var(--space-3) var(--space-5) 0;
+}
+.topbar-inner {
+  max-width: 1340px;
+  background: var(--surface);
+  border-radius: 28px;
+  box-shadow: var(--shadow);
+  padding: 10px 14px 10px 20px;
+  gap: var(--space-2) var(--space-3);
+}
+.brand {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+.brand:hover {
+  text-decoration: none;
+}
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--brand-spark);
+  position: relative;
+}
+/* A little house cut out of the mark. */
+.brand-mark::after {
+  content: "";
+  position: absolute;
+  inset: 8px 7px 6px;
+  background: #fff;
+  clip-path: polygon(50% 0, 100% 45%, 100% 100%, 0 100%, 0 45%);
+}
+.topbar-context {
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+.topbar-nav {
+  gap: 2px;
+}
+.topbar-nav a {
+  padding: 8px 11px;
+  border-radius: var(--radius-pill);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.topbar-nav a[aria-current="page"],
+.topbar-nav a[aria-current="page"]:hover {
+  background: var(--accent);
+  color: #fff;
+}
+.topbar-user {
+  font-size: 0.88rem;
+}
+/* The signed-in address is secondary; drop it before the menu has to wrap. */
+@media (max-width: 1500px) {
+  .topbar-user span {
+    display: none;
+  }
+}
+fieldset {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+legend {
+  font-weight: 700;
+  padding: 0 var(--space-2);
+}
+@media (max-width: 880px) {
+  .topbar {
+    padding: var(--space-2) var(--space-2) 0;
+  }
+  .topbar-inner {
+    border-radius: var(--radius);
+  }
+}
+
+.page {
+  gap: 28px;
+  padding-top: var(--space-6);
+}
+
+.card {
+  border: 0;
+  padding: 28px;
+  gap: 18px;
+}
+.card-subtle {
+  border: 1px solid var(--border);
+}
+
+/* Overview numbers sit on their own tiles. */
+.metric-grid {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.metric-grid > .stat {
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px 22px;
+}
+.stat {
+  gap: 4px;
+}
+.stat-value {
+  font-size: clamp(1.5rem, 2.2vw, 2rem);
+  font-weight: 800;
+}
+.stat-label {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.stat-attention {
+  background: var(--warning-soft) !important;
+}
+.stat-danger .stat-value {
+  color: var(--danger);
+}
+
+.btn {
+  border-radius: var(--radius-pill);
+  padding: 11px 22px;
+  font-size: 1rem;
+  font-weight: 800;
+  min-height: 44px;
+}
+.btn-small {
+  padding: 7px 16px;
+  font-size: 0.92rem;
+  min-height: 36px;
+}
+.btn-secondary {
+  border-width: 2px;
+}
+a.btn:hover {
+  text-decoration: none;
+}
+
+.badge {
+  font-size: 0.82rem;
+  font-weight: 800;
+  border: 0;
+  padding: 3px 12px;
+}
+
+/* Lists of things to look at: roomy rows with soft dividers. */
+.action-list {
+  gap: 0;
+}
+.action-list li {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  gap: 4px;
+}
+.action-list li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.action-list li > .badge {
+  justify-self: start;
+}
+.action-list li > a {
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+table.table {
+  font-size: 1rem;
+}
+.table th,
+.table td {
+  padding: 14px 12px;
+}
+.table th {
+  font-weight: 700;
+}
+
+.notice {
+  border-radius: var(--radius-sm);
+}
+.empty {
+  border-radius: var(--radius);
+}
+
+.input,
+.select {
+  padding: 10px 14px;
+  min-height: 44px;
+}
+.textarea {
+  padding: 10px 14px;
+}
+@media (max-width: 600px) {
+  /* One swipeable row of menu items instead of three wrapped rows. */
+  .topbar-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    width: 100%;
+    scrollbar-width: none;
+  }
+}
 
 /* ---------- Maintenance vendors ---------- */
 

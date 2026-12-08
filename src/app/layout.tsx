@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Nunito } from "next/font/google";
 import type { ReactNode } from "react";
 
 import { getAppConfig } from "@/lib/env";
@@ -8,6 +9,9 @@ import "./globals.css";
 // Every response is rendered per request: authenticated data must never be
 // served from a shared cache, and the strict CSP needs a per-request nonce.
 export const dynamic = "force-dynamic";
+
+// Self-hosted at build time by next/font, so the CSP's font-src 'self' holds.
+const brandFont = Nunito({ subsets: ["latin"], weight: ["400", "600", "700", "800"], variable: "--font-brand", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Property OS", template: "%s · Property OS" },
@@ -31,7 +35,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     // Pages surface the configuration error themselves.
   }
   return (
-    <html lang="en">
+    <html lang="en" className={brandFont.variable}>
       <body>
         <a className="skip-link" href="#main">
           Skip to content

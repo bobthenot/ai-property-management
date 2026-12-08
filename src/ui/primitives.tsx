@@ -98,9 +98,10 @@ export function EmptyState({ title, children, action }: { title: ReactNode; chil
   );
 }
 
-export function Stat({ value, label }: { value: ReactNode; label: ReactNode }) {
+/** `tone` draws the eye: "attention" for something waiting on the owner, "danger" for money owed. */
+export function Stat({ value, label, tone }: { value: ReactNode; label: ReactNode; tone?: "attention" | "danger" }) {
   return (
-    <div className="stat">
+    <div className={tone ? `stat stat-${tone}` : "stat"}>
       <span className="stat-value">{value}</span>
       <span className="stat-label">{label}</span>
     </div>

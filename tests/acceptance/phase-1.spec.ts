@@ -177,7 +177,7 @@ test("phase 1: from an agreement to the owner's required actions", async ({ brow
   await expect(page.getByText("Expense: $180.00")).toBeVisible();
   await expect(page.getByText(/estimated/).first()).toBeVisible();
   await page.getByRole("button", { name: "Mark completed" }).click();
-  await expect(page.getByText(/completed \d{4}-\d{2}-\d{2}/)).toBeVisible();
+  await expect(page.getByText(/completed \d{1,2} [A-Z][a-z]{2} \d{4}/)).toBeVisible();
 
   // 17. The owner's required-actions dashboard.
   await page.goto(`/w/${ws.id}`);

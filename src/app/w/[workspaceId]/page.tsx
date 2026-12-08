@@ -58,10 +58,10 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
               <Stat key={`rec-${m.currency}`} value={fmt(m.receivedThisMonthMinor, m.currency)} label={`received this month (${m.currency})`} />
             ))}
             {o.money.map((m) => (
-              <Stat key={`out-${m.currency}`} value={fmt(m.outstandingMinor, m.currency)} label={`outstanding (${m.currency})`} />
+              <Stat key={`out-${m.currency}`} value={fmt(m.outstandingMinor, m.currency)} label={`outstanding (${m.currency})`} tone={m.outstandingMinor > 0 ? "danger" : undefined} />
             ))}
             <Stat value={o.openCases} label={o.openCases === 1 ? "open repair" : "open repairs"} />
-            <Stat value={o.awaitingApproval} label="waiting for your approval" />
+            <Stat value={o.awaitingApproval} label="waiting for your approval" tone={o.awaitingApproval > 0 ? "attention" : undefined} />
           </div>
           <div className="split">
             <RequiredActionsList actions={o.actions} hrefFor={(a) => actionHref(workspaceId, a)} />
