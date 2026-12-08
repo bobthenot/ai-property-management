@@ -1298,6 +1298,6 @@ language sql
 stable
 security invoker
 set search_path = ''
-as $$ select jsonb_build_object('status', 'ok', 'schema_version', '2026-12-10.applicant-screening') $$;
+as $$ select jsonb_build_object('status', 'ok', 'schema_version', '2026-12-11.applicant-screening') $$;
 revoke all on function public.platform_readiness() from public, anon, authenticated, service_role;
 grant execute on function public.platform_readiness() to anon, authenticated;

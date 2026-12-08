@@ -1,4 +1,4 @@
--- Applicant screening (20261210060000): criteria, vacancies, the applicant's
+-- Applicant screening (20261211060000): criteria, vacancies, the applicant's
 -- token-gated functions, and the owner's decision rules. All names, numbers
 -- and contact details are fictional.
 begin;

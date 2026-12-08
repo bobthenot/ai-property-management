@@ -63,7 +63,7 @@ select is_empty(
      where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'EXECUTE')
        and p.oid <> 'public.platform_readiness()'::regprocedure
        -- Applicants are not signed in: these token-gated functions are the
-       -- only other way in (20261210060000_applicant_screening.sql).
+       -- only other way in (20261211060000_applicant_screening.sql).
        and not (n.nspname = 'public' and p.oid::regprocedure::text in (
          'applicant_vacancy(text)', 'applicant_start(text,text,text,text,text,text)', 'applicant_view(text)',
          'applicant_save_answers(text,jsonb)', 'applicant_add_person(text,text,text)',
