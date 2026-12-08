@@ -323,6 +323,38 @@ export async function decideAction(client: Client, actionId: string, input: { ex
   return toAction(r.data as ActionDb);
 }
 
+// ---------------------------------------------------------------- standing dispatch rule
+
+export type MandateUrgency = "urgent" | "emergency";
+export interface DispatchMandate {
+  urgencies: MandateUrgency[];
+  grantedAt: string;
+}
+
+/**
+ * The owner's standing rule for repair jobs at a property: which urgencies go
+ * to the maintenance person without a per-job approval. Null: every job waits.
+ */
+export async function getDispatchMandate(client: Client, workspaceId: string, propertyId: string): Promise<DispatchMandate | null> {
+  const { data, error } = await client
+    .from("dispatch_mandates")
+    .select("urgencies, granted_at")
+    .eq("workspace_id", workspaceId)
+    .eq("property_id", propertyId)
+    .is("revoked_at", null)
+    .maybeSingle();
+  if (error) fail(error);
+  return data ? { urgencies: data.urgencies as MandateUrgency[], grantedAt: data.granted_at } : null;
+}
+
+/** Grants, changes or (with no urgencies) withdraws the rule. Editors and above. */
+export async function setDispatchMandate(client: Client, propertyId: string, urgencies: MandateUrgency[], meta: Meta): Promise<DispatchMandate | null> {
+  const r = await client.rpc("set_dispatch_mandate", { p_property_id: propertyId, p_urgencies: urgencies, p_correlation_id: meta.correlationId });
+  if (r.error) fail(r.error);
+  const row = r.data as { urgencies: MandateUrgency[]; granted_at: string } | null;
+  return row ? { urgencies: row.urgencies, grantedAt: row.granted_at } : null;
+}
+
 // ---------------------------------------------------------------- inbox
 
 export interface InboxEntry {

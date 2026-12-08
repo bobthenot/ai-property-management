@@ -2,13 +2,18 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
-import { call, type AgentClient } from "../integrations/supabase/agent-db.js";
+import { AgentDbError, call, type AgentClient } from "../integrations/supabase/agent-db.js";
 
 /**
  * The agent runtime's side of the ONE outbound-action lifecycle
  * (outbound_actions, migration 20261205020000):
  *
  *   propose -> (owner approves in the app) -> begin -> send -> finish
+ *
+ * One exception, granted by the owner: a standing dispatch mandate
+ * (dispatch_mandates, migration 20261208010000) lets the runtime approve
+ * urgent or emergency repair jobs itself. The database checks the mandate
+ * and the request's stored urgency, and records the owner who granted it.
  *
  * The database refuses to begin anything that is not approved, unexpired and
  * byte-identical to what was approved (payload SHA-256), and an action begins
@@ -51,6 +56,12 @@ export interface OutboundApprovals {
   finish(action: OutboundActionV1, outcome: "confirmed" | "failed" | "unknown", detail?: { providerRef?: string; evidence?: Record<string, unknown>; failureCode?: string }): Promise<OutboundActionV1>;
   /** Records expiry of open actions past their expiry and cancels their attempts. */
   expire(): Promise<number>;
+  /**
+   * Approves a contractor dispatch under the owner's standing mandate, or
+   * returns null when no active mandate covers it. `urgency` is a hint for
+   * in-memory stores only: the database uses the request's stored urgency.
+   */
+  mandateApprove(action: OutboundActionV1, urgency: string): Promise<OutboundActionV1 | null>;
 }
 
 export class SupabaseOutboundApprovals implements OutboundApprovals {
@@ -85,6 +96,15 @@ export class SupabaseOutboundApprovals implements OutboundApprovals {
     return outboundActionV1.parse(await call(this.db, "agent_begin_outbound_action", { p_action_id: action.id, p_payload_sha256: action.payload_sha256, p_provider: provider }));
   }
 
+  async mandateApprove(action: OutboundActionV1): Promise<OutboundActionV1 | null> {
+    try {
+      return outboundActionV1.parse(await call(this.db, "agent_mandate_approve_outbound_action", { p_action_id: action.id }));
+    } catch (err) {
+      if (err instanceof AgentDbError && err.code === "no_dispatch_mandate") return null;
+      throw err;
+    }
+  }
+
   async finish(action: OutboundActionV1, outcome: "confirmed" | "failed" | "unknown", detail: { providerRef?: string; evidence?: Record<string, unknown>; failureCode?: string } = {}): Promise<OutboundActionV1> {
     return outboundActionV1.parse(
       await call(this.db, "agent_finish_outbound_action", {
@@ -107,7 +127,17 @@ const sha = (payload: Record<string, unknown>) => createHash("sha256").update(JS
  */
 export class InMemoryOutboundApprovals implements OutboundApprovals {
   readonly actions: OutboundActionV1[] = [];
+  /** The owner's standing dispatch mandate: urgencies sent without approval (urgent, emergency). */
+  mandate: string[] = [];
   constructor(private readonly propertyId: string) {}
+
+  async mandateApprove(action: OutboundActionV1, urgency: string): Promise<OutboundActionV1 | null> {
+    const a = this.actions.find((x) => x.id === action.id);
+    if (!a || a.kind !== "contractor_dispatch" || a.status !== "awaiting_approval") return null;
+    if (urgency === "routine" || !this.mandate.includes(urgency)) return null;
+    a.status = "approved";
+    return a;
+  }
 
   async propose(input: ProposeInput): Promise<OutboundActionV1> {
     const open = this.actions.find((a) => a.subject_id === input.subjectId && a.kind === input.kind && ["awaiting_approval", "approved", "executing", "unknown"].includes(a.status));

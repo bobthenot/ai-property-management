@@ -219,6 +219,26 @@ isOneToOne: false
       referencedColumns: ["workspace_id","id"]
     }
                   ]
+                },"dispatch_mandates": {
+                  Row: {
+                    "created_at": string,"granted_at": string,"granted_by": string,"id": string,"property_id": string,"revoked_at": string | null,"revoked_by": string | null,"updated_at": string,"urgencies": (string)[],"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"granted_at"?: string,"granted_by": string,"id"?: string,"property_id": string,"revoked_at"?: string | null,"revoked_by"?: string | null,"updated_at"?: string,"urgencies": (string)[],"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"granted_at"?: string,"granted_by"?: string,"id"?: string,"property_id"?: string,"revoked_at"?: string | null,"revoked_by"?: string | null,"updated_at"?: string,"urgencies"?: (string)[],"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "dispatch_mandates_property_fkey"
+      columns: ["workspace_id","property_id"]
+isOneToOne: false
+      referencedRelation: "properties"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
                 },"document_links": {
                   Row: {
                     "created_at": string,"created_by": string | null,"document_id": string,"id": string,"lease_version_id": string | null,"link_kind": string,"property_id": string,"tenancy_id": string | null,"workspace_id": string
@@ -1648,6 +1668,9 @@ isOneToOne: false
 "agent_maintenance_photos":
 { Args: { "p_property_id": string,"p_request_id": string }; Returns: Json
                            },
+"agent_mandate_approve_outbound_action":
+{ Args: { "p_action_id": string }; Returns: Json
+                           },
 "agent_mark_inbound_seen":
 { Args: { "p_endpoint_id": string,"p_provider_message_id": string }; Returns: boolean
                            },
@@ -2423,6 +2446,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"set_dispatch_mandate":
+{ Args: { "p_correlation_id"?: string,"p_property_id": string,"p_urgencies": (string)[] }; Returns: Json
+                           },
 "set_property_locale":
 { Args: { "p_correlation_id"?: string,"p_expected_version": number,"p_locale": string,"p_property_id": string }; Returns: {
               "address_line1": string | null,
