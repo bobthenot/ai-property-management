@@ -84,11 +84,14 @@ export async function direct(
       model,
       system: DIRECTOR_PROMPT,
       messages: [{ role: "user", content }],
-      maxTokens: 300,
+      // Haiku 5.5 thinks by default and thinking counts toward max_tokens: 300
+      // cut Spanish answers off mid-JSON (audit L1, SMS reply test 8 Dec).
+      maxTokens: 1500,
       jsonSchema: DIRECTOR_SCHEMA,
       effort: "low",
     });
     if (res.refused) throw new Error("refused");
+    if (res.truncated) throw new Error("truncated");
     const p = JSON.parse(res.text) as { agent: SubAgent; hazard: HazardKind; lease_topic: LeaseTopic; confidence: number; summary: string };
     if (!AGENTS.includes(p.agent) || !HAZARD_KINDS.includes(p.hazard)) throw new Error("bad output");
     const leaseTopic: LeaseTopic = LEASE_TOPICS.includes(p.lease_topic) ? p.lease_topic : "other";

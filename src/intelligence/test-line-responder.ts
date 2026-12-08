@@ -5,6 +5,7 @@ import { direct, type Direction, type SubAgent } from "./director.js";
 import { InMemoryLegalCaseStore, type LegalCaseStore } from "./legal/case-store.js";
 import { LegalAgent } from "./legal/legal-agent.js";
 import { NO_OWNER_NOTIFIER, type OwnerNotifier } from "./owner-notifier.js";
+import { landlordFollowUpReason, LANDLORD_FOLLOW_UP_PREFIX } from "../integrations/contracts/landlord-follow-up.js";
 import type { LeaseRulesV1 } from "../integrations/contracts/lease-rules.js";
 import type { LeaseSection } from "../integrations/contracts/lease-sections.js";
 import type { Evidence, LlmClient } from "./llm.js";
@@ -13,7 +14,7 @@ import { downloadPhotos, visionImages, type DownloadedPhoto, type MediaFetcher, 
 import type { VisitBooked } from "./maintenance/dispatch.js";
 import { consentOfferFor, isYes, OFFER_TTL_MS, offerQuestion, requestedReply, type ConsentOffer, type PaperworkDesk } from "./paperwork/index.js";
 import type { PropertyContextV1 } from "./property-context.js";
-import { SafetyDesk, crisisLineFor, ownerNotifierSink, emergencyNumberFor, hazardSignals, type Incident, type SafetyAlertSink, type SafetyContacts, type SafetyIncidentStore, type SafetyPolicy } from "./safety/index.js";
+import { SafetyDesk, crisisLineFor, ownerNotifierSink, emergencyNumberFor, hazardSignals, looksSpanish, type Incident, type SafetyAlertSink, type SafetyContacts, type SafetyIncidentStore, type SafetyPolicy } from "./safety/index.js";
 
 /**
  * Replies for the SMS test line:
@@ -42,11 +43,17 @@ export interface TestLineResponderOptions {
   leaseSections?: LeaseSection[];
   llm?: LlmClient;
   /** Safety desk settings for this property. Without contacts, alerts are only recorded. */
-  safety?: { contacts?: SafetyContacts; policy?: Partial<SafetyPolicy>; sink?: SafetyAlertSink; store?: SafetyIncidentStore; now?: () => Date };
+  safety?: { contacts?: SafetyContacts; policy?: Partial<SafetyPolicy>; sink?: SafetyAlertSink; store?: SafetyIncidentStore; now?: () => Date; log?: (...parts: unknown[]) => void };
   /** Where legal and accommodation cases are recorded. Defaults to memory only. */
   legalCases?: LegalCaseStore;
   /** How the owner is alerted. Defaults to none (tenants are then told only that a person will contact them). */
   ownerNotifier?: OwnerNotifier;
+  /**
+   * Where "the landlord will follow up" items are saved for the owner's Inbox
+   * (review flags in Supabase). Without it, tenants are never told their
+   * message was passed on unless the owner text actually went out.
+   */
+  followUps?: LandlordFollowUpStore;
   /** Where each conversation's working state is kept. Defaults to memory only (tests). */
   conversations?: ConversationStore;
   /** Where maintenance requests and their proposals are recorded. Defaults to none (tests). */
@@ -86,8 +93,23 @@ export interface ResponderResult {
   landlordNote?: string;
   /** The legal case this text was added to. */
   legalCaseId?: string;
+  /** For needsLandlord replies: whether the follow-up was saved for the owner and whether the owner was texted. */
+  handOff?: { saved: boolean; notified: boolean };
   /** The landlord's-OK request this text opened or joined (paperwork). */
   consentRequestId?: string;
+}
+
+/** Saves a landlord follow-up where the owner will see it. Throws when it was not saved. */
+export interface LandlordFollowUpStore {
+  record(contact: string, reason: string): Promise<void>;
+}
+
+/** Records follow-ups in memory (unit tests only; the runtime uses review flags in Supabase). */
+export class RecordingFollowUpStore implements LandlordFollowUpStore {
+  readonly items: { contact: string; reason: string }[] = [];
+  async record(contact: string, reason: string) {
+    this.items.push({ contact, reason });
+  }
 }
 
 export interface Session {
@@ -332,10 +354,20 @@ export class TestLineResponder {
           : agent === "lease"
             ? await leaseAgent(deps, turns, direction.leaseTopic)
             : await generalAgent(deps, turns, this.emergencyNumber);
-    } catch {
-      reply = { text: "Thanks, got your message. I'm having trouble right now; the landlord will follow up shortly." };
+    } catch (err) {
+      // Model down, timed out or over budget (audit H4): the tenant still gets
+      // the emergency number, in their language, and the landlord is flagged.
+      reply = {
+        text: looksSpanish(text)
+          ? `Gracias, he recibido tu mensaje. Ahora mismo tengo problemas para responder. Si alguien está en peligro, llama al ${this.emergencyNumber}. El propietario te contestará.`
+          : `Thanks, got your message. I'm having trouble replying right now. If anyone is in danger, call ${this.emergencyNumber}. The landlord will follow up.`,
+        needsLandlord: true,
+        landlordNote: `Assistant could not reply (${err instanceof Error ? err.name : "error"}); please answer the tenant`,
+      };
     }
     if (reply.maintenance) session.maintenance = reply.maintenance;
+    let handOff: ResponderResult["handOff"];
+    if (reply.needsLandlord) ({ reply, handOff } = await this.handOff(from, text, reply));
     // A lease answer resting on a "needs the landlord's consent" rule offers to ask.
     if (agent === "lease" && this.opts.paperwork) {
       const next = consentOfferFor(this.opts.leaseRules, direction.leaseTopic, reply.ruleIds, text, now);
@@ -344,7 +376,42 @@ export class TestLineResponder {
         if (!/\?\s*$/.test(reply.text)) reply = { ...reply, text: `${reply.text.trim()} ${offerQuestion(next.language)}` };
       }
     }
-    return { ...this.finish(session, content, reply, agent, []), direction };
+    return { ...this.finish(session, content, reply, agent, []), direction, ...(handOff ? { handOff } : {}) };
+  }
+
+  /**
+   * The tenant was told (or is about to be told) that the landlord will get
+   * back to them (audit H3). Save it for the owner's Inbox and text the owner.
+   * If neither worked, the tenant is told plainly to contact the landlord.
+   */
+  private async handOff(from: string, text: string, reply: AgentReply): Promise<{ reply: AgentReply; handOff: { saved: boolean; notified: boolean } }> {
+    const log = this.opts.log ?? (() => undefined);
+    const reason = landlordFollowUpReason(reply.landlordNote ?? "", text);
+    let saved = false;
+    if (this.opts.followUps) {
+      try {
+        await this.opts.followUps.record(from, reason);
+        saved = true;
+      } catch (err) {
+        log("landlord follow-up not saved:", err instanceof Error ? err.name : "error");
+      }
+    }
+    const label = this.opts.property.property.label;
+    const r = await (this.opts.ownerNotifier ?? NO_OWNER_NOTIFIER)
+      .notify({ kind: "landlord_follow_up", caseId: "follow-up", text: `${label}: a tenant is waiting for your reply. ${reason.slice(LANDLORD_FOLLOW_UP_PREFIX.length)}` })
+      .catch(() => ({ sent: false as const, reason: "notify failed" }));
+    const handOff = { saved, notified: r.sent };
+    if (saved || r.sent) return { reply, handOff };
+    const es = looksSpanish(text);
+    return {
+      reply: {
+        ...reply,
+        text: es
+          ? `Gracias, he recibido tu mensaje, pero ahora mismo no puedo pasárselo al propietario. Por favor, contacta con él directamente. Si alguien está en peligro, llama al ${this.emergencyNumber}.`
+          : `Thanks, got your message, but I can't pass it on to the landlord right now. Please contact them directly. If anyone is in danger, call ${this.emergencyNumber}.`,
+      },
+      handOff,
+    };
   }
 
   /** The tenant can't do the booked visit: the owner sorts out a new time (the agent doesn't re-book on its own). */

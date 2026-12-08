@@ -5,6 +5,7 @@ import { loadOrNotFound, requirePageSession, requireUuid } from "@/lib/page-sess
 import { listActions, listInbox } from "@/modules/cases";
 import { decisionMessage, listConsentRequests, REQUEST_LABEL } from "@/modules/paperwork";
 import { getWorkspace } from "@/modules/records";
+import { CommandButton } from "@/ui/command-button";
 import { Badge, Card, EmptyState, PageHeader } from "@/ui/primitives";
 
 import { ActionDecision } from "./action-decision";
@@ -110,6 +111,9 @@ export default async function InboxPage({ params }: { params: Promise<{ workspac
                 <span className="muted">
                   {e.propertyLabel} · {e.at.slice(0, 16).replace("T", " ")} · {e.detail}
                 </span>
+                {e.kind === "review_flag" && canApprove && e.version !== undefined && (
+                  <CommandButton url={`/api/v1/workspaces/${workspaceId}/review-flags/${e.id}/resolve`} body={{ expectedVersion: e.version }} label="Mark done" tone="ghost" />
+                )}
               </li>
             ))}
           </ul>

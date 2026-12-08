@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { LANDLORD_FOLLOW_UP_PREFIX } from "@/integrations/contracts/landlord-follow-up";
 import type { Database } from "@/lib/supabase/database.types";
 import { DomainError, fromDatabaseError } from "@/modules/governance";
 
@@ -64,6 +65,8 @@ export interface RequestRow {
   summary: string;
   category: string;
   urgency: string;
+  /** rule: code backs the urgency; model: only the assistant's reading; owner: a member set it. */
+  urgencySource: string;
   loggedAt: string | null;
   caseId: string | null;
 }
@@ -71,7 +74,7 @@ export interface RequestRow {
 /** Logged maintenance requests (from the channels), with the case they are on, if any. */
 export async function listLoggedRequests(client: Client, workspaceId: string): Promise<RequestRow[]> {
   const [reqs, reports] = await Promise.all([
-    client.from("maintenance_requests").select("id, property_id, summary, category, urgency, logged_at, properties(label)")
+    client.from("maintenance_requests").select("id, property_id, summary, category, urgency, urgency_source, logged_at, properties(label)")
       .eq("workspace_id", workspaceId).eq("status", "logged").order("logged_at", { ascending: false }).limit(200),
     client.from("case_reports").select("maintenance_request_id, case_id").eq("workspace_id", workspaceId).not("maintenance_request_id", "is", null),
   ]);
@@ -80,8 +83,16 @@ export async function listLoggedRequests(client: Client, workspaceId: string): P
   const onCase = new Map((reports.data ?? []).map((r) => [r.maintenance_request_id!, r.case_id]));
   return (reqs.data ?? []).map((r) => ({
     id: r.id, propertyId: r.property_id, propertyLabel: (r as unknown as { properties: { label: string } | null }).properties?.label ?? "",
-    summary: r.summary, category: r.category, urgency: r.urgency, loggedAt: r.logged_at, caseId: onCase.get(r.id) ?? null,
+    summary: r.summary, category: r.category, urgency: r.urgency, urgencySource: r.urgency_source, loggedAt: r.logged_at, caseId: onCase.get(r.id) ?? null,
   }));
+}
+
+/** Sets a request's urgency (up or down). Editors and above; the assistant never overrides it (audit H1). */
+export async function setRequestUrgency(client: Client, requestId: string, urgency: "routine" | "urgent" | "emergency", meta: Meta): Promise<{ id: string; urgency: string; urgencySource: string }> {
+  const r = await client.rpc("set_request_urgency", { p_request_id: requestId, p_urgency: urgency, p_correlation_id: meta.correlationId });
+  if (r.error) fail(r.error);
+  const row = r.data as { id: string; urgency: string; urgencySource: string };
+  return { id: row.id, urgency: row.urgency, urgencySource: row.urgencySource };
 }
 
 export interface CaseDetail {
@@ -357,6 +368,14 @@ export async function setDispatchMandate(client: Client, propertyId: string, urg
 
 // ---------------------------------------------------------------- inbox
 
+/** Marks a review flag (or a landlord follow-up) done. Editors and above. */
+export async function resolveReviewFlag(client: Client, flagId: string, expectedVersion: number, meta: Meta): Promise<{ id: string; status: string; version: number }> {
+  const r = await client.rpc("resolve_review_flag", { p_flag_id: flagId, p_expected_version: expectedVersion, p_correlation_id: meta.correlationId });
+  if (r.error) fail(r.error);
+  const row = r.data as { id: string; status: string; version: number };
+  return { id: row.id, status: row.status, version: row.version };
+}
+
 export interface InboxEntry {
   id: string;
   kind: "conversation" | "safety_incident" | "legal_case" | "review_flag";
@@ -367,6 +386,8 @@ export interface InboxEntry {
   at: string;
   status: string;
   attention: boolean;
+  /** Review flags only: the version to send when marking it done. */
+  version?: number;
 }
 
 /** What tenants and contacts sent, and what the channel agents flagged, newest first. Read-only. */
@@ -377,7 +398,7 @@ export async function listInbox(client: Client, workspaceId: string): Promise<In
     client.from("safety_incidents").select("id, property_id, kinds, status, opened_at, properties(label)").eq("workspace_id", workspaceId).neq("status", "closed"),
     client.from("legal_cases").select("id, property_id, categories, status, opened_at, properties(label)").eq("workspace_id", workspaceId).neq("status", "closed"),
     // review_flags has no foreign key to properties: labels are looked up below.
-    client.from("review_flags").select("id, property_id, reason, status, created_at").eq("workspace_id", workspaceId).eq("status", "open"),
+    client.from("review_flags").select("id, property_id, reason, status, created_at, version").eq("workspace_id", workspaceId).eq("status", "open"),
   ]);
   for (const r of [convs, safety, legal, flags]) if (r.error) fail(r.error);
   const { data: props, error: propsError } = await client.from("properties").select("id, label").eq("workspace_id", workspaceId);
@@ -402,8 +423,11 @@ export async function listInbox(client: Client, workspaceId: string): Promise<In
       detail: "A tenant raised a matter that may need advice. Nothing is decided automatically.", at: l.opened_at, status: l.status, attention: l.status === "open" });
   }
   for (const f of flags.data ?? []) {
-    out.push({ id: f.id, kind: "review_flag", propertyId: f.property_id, propertyLabel: label(f), title: "Message flagged for review", detail: f.reason.replaceAll("_", " "),
-      at: f.created_at, status: f.status, attention: true });
+    const followUp = f.reason.startsWith(LANDLORD_FOLLOW_UP_PREFIX);
+    out.push({ id: f.id, kind: "review_flag", propertyId: f.property_id, propertyLabel: label(f),
+      title: followUp ? "A tenant is waiting for your reply" : "Message flagged for review",
+      detail: followUp ? f.reason.slice(LANDLORD_FOLLOW_UP_PREFIX.length) : f.reason.replaceAll("_", " "),
+      at: f.created_at, status: f.status, attention: true, version: f.version });
   }
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }

@@ -5,12 +5,13 @@ import type { MaintenanceDispatchV1 } from "../../integrations/contracts/mainten
 import type { LeaseRulesV1 } from "../../integrations/contracts/lease-rules.js";
 import type { EmailSender } from "../../integrations/email/provider.js";
 import type { LlmClient } from "../llm.js";
+import { minimize } from "../model-gateway/minimize.js";
 import type { OwnerNotifier } from "../owner-notifier.js";
 import type { OutboundActionV1, OutboundApprovals } from "../outbound-approvals.js";
 import { placesOf, type PropertyContextV1 } from "../property-context.js";
 import type { MaintenanceContactDirectory } from "./contacts.js";
 import type { DispatchStore } from "./dispatch-store.js";
-import type { Category, MaintenanceIntake, Urgency } from "./intake.js";
+import { urgencySourceOf, type Category, type MaintenanceIntake, type Urgency } from "./intake.js";
 import type { PhotoStore } from "./photos.js";
 import {
   checkWindow,
@@ -111,6 +112,8 @@ interface Job {
   summary: string;
   category: Category;
   urgency: Urgency;
+  /** Whether the urgency is backed by code or the owner, or only by the model's reading (audit H1). */
+  urgencySource: "rule" | "model" | "owner";
   language: string;
   tenantAddress: string;
   where: string;
@@ -208,8 +211,9 @@ export class Dispatcher {
       expiresAt: new Date(this.now().getTime() + Math.max(REPLY_WAIT_MS[job.urgency], 3600_000)).toISOString(),
     });
     // Urgent and emergency jobs go straight out when the owner has a standing
-    // mandate for them (checked by the database); routine jobs always wait.
-    if (job.urgency !== "routine") {
+    // mandate for them (checked by the database); routine jobs always wait,
+    // and so does an urgency only the model's reading backs (audit H1).
+    if (job.urgency !== "routine" && job.urgencySource !== "model") {
       const approved = await this.opts.approvals.mandateApprove(action, job.urgency);
       if (approved) {
         this.log("dispatch", job.ref, `attempt ${d.attemptNo} approved under the owner's standing rule`);
@@ -220,7 +224,10 @@ export class Dispatcher {
     this.log("dispatch", job.ref, `attempt ${d.attemptNo} waiting for the owner's approval`);
     const texted = this.opts.onAwaitingOwner ? await this.opts.onAwaitingOwner().catch(() => false) : false;
     if (texted) return;
-    await this.toOwner(job, "maintenance_approval_needed", `Job ${job.ref} (${urgencyWord(job.urgency)}${job.summary}): approve sending it to ${d.contactName} in Property OS. Nothing is sent until you approve.`);
+    const unbacked = job.urgency !== "routine" && job.urgencySource === "model"
+      ? ` The assistant rated it ${job.urgency} from the tenant's words alone, so your standing rule doesn't apply; you can change the urgency in Property OS.`
+      : "";
+    await this.toOwner(job, "maintenance_approval_needed", `Job ${job.ref} (${urgencyWord(job.urgency)}${job.summary}): approve sending it to ${d.contactName} in Property OS. Nothing is sent until you approve.${unbacked}`);
   }
 
   /**
@@ -249,9 +256,16 @@ export class Dispatcher {
     try {
       result = await this.deliver(p);
     } catch (err) {
-      // The provider's answer was lost: never retried automatically.
-      await this.opts.approvals.finish(executing, "unknown", { failureCode: "provider_no_answer" });
+      // The provider's answer was lost: never retried automatically. If even
+      // recording that fails, the database sweeper marks it unknown later.
       this.log("dispatch", job.ref, `outcome unknown: ${String(err).slice(0, 120)}`);
+      try {
+        await this.opts.approvals.finish(executing, "unknown", { failureCode: "provider_no_answer" });
+      } catch (finishErr) {
+        this.log("dispatch", job.ref, "could not record the unknown outcome:", String(finishErr).slice(0, 120));
+        return false;
+      }
+      await this.unknownOutcome(job, d.contactName);
       return false;
     }
     if (!result.sent) {
@@ -550,6 +564,8 @@ export class Dispatcher {
   async tick(): Promise<void> {
     // Expired approvals are recorded and their attempts cancelled (database sweeper).
     await this.opts.approvals.expire().catch((err: unknown) => this.log("expiry sweep failed:", err));
+    // Sends interrupted mid-way and attempts never put to the owner (audit H2).
+    await this.sweepStuck().catch((err: unknown) => this.log("stuck dispatch sweep failed:", err));
     // An offer the owner declined or did not approve in time is never a dead end.
     for (const d of await this.opts.store.lapsed().catch(() => [] as MaintenanceDispatchV1[])) {
       try {
@@ -574,6 +590,43 @@ export class Dispatcher {
         this.log("dispatch tick failed for", job.ref, err);
       }
     }
+  }
+
+  /**
+   * Audit H2: the database sweeper found sends the runtime stopped in the
+   * middle of, and attempts that were never put to the owner. The owner hears
+   * about each once; an attempt never put to the owner moves on to the next
+   * contact (a new approval request, or the standing rule).
+   */
+  private async sweepStuck(): Promise<void> {
+    const stuck = await this.opts.store.sweepStuck();
+    for (const u of stuck.unknownActions) {
+      if (!u.dispatch) continue;
+      try {
+        await this.unknownOutcome(this.jobFromDispatch(u.dispatch), u.dispatch.contactName);
+      } catch (err) {
+        this.log("unknown-outcome alert failed for", u.dispatch.dispatchId, err);
+      }
+    }
+    for (const d of stuck.orphaned) {
+      const job = this.jobFromDispatch(d);
+      try {
+        this.log("dispatch", job.ref, `attempt ${d.attemptNo} was never put to the owner; moving on`);
+        await this.offerNext(job, await this.opts.store.forRequest(d.requestId));
+      } catch (err) {
+        this.log("orphaned attempt follow-up failed for", job.ref, err);
+      }
+    }
+  }
+
+  /** The send's outcome is unknown: only the owner can say whether the contact got the job. */
+  private async unknownOutcome(job: Job, contactName: string): Promise<void> {
+    const emergency = job.urgency === "emergency";
+    await this.toOwner(
+      job,
+      "maintenance_send_unknown",
+      `${emergency ? "EMERGENCY: " : ""}I couldn't confirm that job ${job.ref} (${urgencyWord(job.urgency)}${job.summary}) reached ${contactName}. Please check with them, then mark it received or not received in Property OS so I can carry on.${emergency ? " If it can't wait, arrange help now." : ""}`,
+    );
   }
 
   /**
@@ -607,8 +660,10 @@ export class Dispatcher {
 
   // ---------------------------------------------------------------- helpers
 
-  private notice(job: Pick<Job, "urgency">): EntryNotice {
-    return entryNotice(this.opts.leaseRules, job.urgency);
+  private notice(job: Pick<Job, "urgency" | "urgencySource">): EntryNotice {
+    // Zero notice only for an emergency that code or the owner backs (audit H1).
+    const urgency = job.urgency === "emergency" && job.urgencySource === "model" ? "urgent" : job.urgency;
+    return entryNotice(this.opts.leaseRules, urgency);
   }
 
   private link(token: string): string | null {
@@ -638,9 +693,10 @@ export class Dispatcher {
     return {
       requestId: i.requestId,
       ref: refOf(i.requestId),
-      summary: i.summary,
+      summary: contractorSummary(i.summary),
       category: i.category,
       urgency: i.urgency,
+      urgencySource: urgencySourceOf(i),
       language: i.language,
       tenantAddress,
       where: this.where(i.spaceIds, i.assetIds, i.locationText),
@@ -658,9 +714,10 @@ export class Dispatcher {
     return {
       requestId: d.requestId,
       ref: refOf(d.requestId),
-      summary: r.summary,
+      summary: contractorSummary(r.summary),
       category: r.category as Category,
       urgency: r.urgency,
+      urgencySource: r.urgencySource ?? urgencySourceOf({ urgency: r.urgency, signals: Array.isArray(det.signals) ? (det.signals as unknown[]).filter((x): x is string => typeof x === "string") : [] }),
       language: r.language,
       tenantAddress: r.tenantAddress,
       where: this.where(r.spaceIds, r.assetIds, s("locationText")),
@@ -701,6 +758,20 @@ function replyCode(): string {
 /** Same short ref the tenant was given (shortRef in intake.ts). */
 function refOf(requestId: string): string {
   return requestId.replace(/-/g, "").slice(0, 6).toUpperCase();
+}
+
+/** Longest model-written summary a maintenance person sees (audit M13). */
+export const CONTRACTOR_SUMMARY_MAX = 200;
+
+/**
+ * The model's summary is shaped by the tenant's words and, under the standing
+ * rule, no person reads it before it goes out (audit M13): contact and payment
+ * details and links are removed, and it is cut short.
+ */
+export function contractorSummary(summary: string): string {
+  const noLinks = summary.replace(/\b(?:https?:\/\/|www\.)\S+/gi, "[link removed]").replace(/\s+/g, " ").trim();
+  const m = minimize(noLinks, CONTRACTOR_SUMMARY_MAX);
+  return m.truncated ? `${m.text.replace(/\s+\S*$/, "")}...` : m.text;
 }
 
 function urgencyWord(u: Urgency): string {

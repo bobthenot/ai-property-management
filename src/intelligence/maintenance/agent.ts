@@ -151,7 +151,7 @@ export async function maintenanceAgent(deps: AgentDeps, turns: Turn[], meta: Mai
     .replace("{checks}", describeChecks())
     .replace("{places}", describePlaces(placesOf(deps.property)));
 
-  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, jsonSchema: MAINTENANCE_SCHEMA, maxTokens: 800, effort: "low", ...(meta.images?.length ? { images: meta.images } : {}) });
+  const res = await deps.llm.complete({ model: deps.model, system, messages: turns, jsonSchema: MAINTENANCE_SCHEMA, maxTokens: 1500, effort: "low", ...(meta.images?.length ? { images: meta.images } : {}) });
   if (res.refused) return { text: REFUSED, maintenance: intake, complete: intake.status === "logged" };
   let out: Out;
   try {

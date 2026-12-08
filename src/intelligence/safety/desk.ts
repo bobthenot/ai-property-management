@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { SAFETY_CLOSED, safetyFollowUp, safetyReply, type SafetyNumbers } from "./replies.js";
-import { kindsOfSignals, normalise, primaryKind, type SafetyKind } from "./screen.js";
+import { safetyClosed, safetyFollowUp, safetyReply, type SafetyNumbers } from "./replies.js";
+import { kindsOfSignals, looksSpanish, normalise, primaryKind, type SafetyKind } from "./screen.js";
 
 /**
  * The safety desk (workflow W6): one coordinator for every suspected
@@ -110,7 +110,7 @@ export interface DeskResult {
 }
 
 const CLOSE_WORDS =
-  /\b(false alarm|all (good|ok|okay|fine|clear) now|(it'?s|its) (fixed|sorted|resolved|stopped|ok now|fine now)|never ?mind|we'?re (ok|okay|safe|fine) now|resolved|no longer)\b/;
+  /\b(false alarm|all (good|ok|okay|fine|clear) now|(it'?s|its) (fixed|sorted|resolved|stopped|ok now|fine now)|never ?mind|we'?re (ok|okay|safe|fine) now|resolved|no longer|falsa alarma|ya (esta|estamos) (bien|a salvo)|ya se (ha )?(arreglado|solucionado|apagado)|todo bien( ya)?)\b/;
 
 /**
  * Where incidents are kept. SupabaseSafetyIncidentStore in the test line;
@@ -150,6 +150,8 @@ export interface SafetyDeskOptions {
   /** Defaults to memory only (tests). */
   store?: SafetyIncidentStore;
   now?: () => Date;
+  /** Ids and error names only: never tenant text. */
+  log?: (...parts: unknown[]) => void;
 }
 
 export class SafetyDesk {
@@ -187,6 +189,7 @@ export class SafetyDesk {
     const now = this.now();
     const live = await this.store.current(tenant);
     const kinds = kindsOfSignals(signals);
+    const lang = looksSpanish(text) ? "es" : "en";
 
     if (!live) {
       const kind = primaryKind(kinds);
@@ -205,10 +208,9 @@ export class SafetyDesk {
         dispatched: false,
         log: [],
       };
-      const reply = safetyReply(kind, this.opts.numbers);
-      await this.alert(inc, "owner", "opened", kind);
+      const alerted = await this.alert(inc, "owner", "opened", kind);
       await this.store.save(inc);
-      return { text: reply, incident: inc, kind };
+      return { text: safetyReply(kind, this.opts.numbers, lang, alerted), incident: inc, kind };
     }
 
     live.lastTenantTextAt = now;
@@ -219,26 +221,26 @@ export class SafetyDesk {
       live.status = "closed";
       live.closedAt = now;
       const kind = primaryKind(live.kinds);
-      await this.alert(live, "owner", "closed", kind);
+      const alerted = await this.alert(live, "owner", "closed", kind);
       if (live.backupAlerted) await this.alert(live, "backup", "closed", kind);
       await this.store.save(live);
-      return { text: SAFETY_CLOSED, incident: live, kind };
+      return { text: safetyClosed(lang, alerted), incident: live, kind };
     }
 
     if (newKinds.length > 0) {
       live.kinds = [...new Set([...live.kinds.filter((k) => k !== "other_danger"), ...newKinds])];
       live.signals = [...new Set([...live.signals, ...signals])];
       const kind = primaryKind(newKinds);
-      await this.alert(live, "owner", "update", kind);
+      const alerted = await this.alert(live, "owner", "update", kind);
       if (live.backupAlerted) await this.alert(live, "backup", "update", kind);
       await this.store.save(live);
-      return { text: safetyReply(kind, this.opts.numbers), incident: live, kind };
+      return { text: safetyReply(kind, this.opts.numbers, lang, alerted), incident: live, kind };
     }
 
     const kind = primaryKind(live.kinds);
     await this.alert(live, "owner", "update", kind);
     await this.store.save(live);
-    return { text: safetyFollowUp(this.opts.numbers), incident: live, kind };
+    return { text: safetyFollowUp(this.opts.numbers, lang), incident: live, kind };
   }
 
   /** The owner or backup confirmed they are handling it. Stops escalation and dispatch. */
@@ -254,11 +256,25 @@ export class SafetyDesk {
   /** Run escalation for every unacknowledged incident. Call about once a minute. */
   async tick(): Promise<void> {
     const now = this.now();
-    for (const inc of await this.store.listOpen()) {
+    let open: Incident[];
+    try {
+      open = await this.store.listOpen();
+    } catch (err) {
+      // A timer must never crash the runtime (audit H5): try again next minute.
+      this.opts.log?.("safety escalation skipped:", err instanceof Error ? err.message : String(err));
+      return;
+    }
+    for (const inc of open) {
       if (inc.status !== "open") continue;
-      const before = JSON.stringify(inc);
-      await this.escalate(inc, now);
-      if (JSON.stringify(inc) !== before) await this.store.save(inc);
+      try {
+        const before = JSON.stringify(inc);
+        await this.escalate(inc, now);
+        if (JSON.stringify(inc) !== before) await this.store.save(inc);
+      } catch (err) {
+        // A version conflict (the tenant texted at the same moment) or a
+        // database error: the next tick reloads the incident and retries.
+        this.opts.log?.("safety escalation failed for one incident:", err instanceof Error ? err.message : String(err));
+      }
     }
   }
 
@@ -295,21 +311,24 @@ export class SafetyDesk {
     }
   }
 
-  private async alert(inc: Incident, recipient: AlertRecipient, event: SafetyAlert["event"], kind: SafetyKind) {
+  /** True only when the alert was actually sent. */
+  private async alert(inc: Incident, recipient: AlertRecipient, event: SafetyAlert["event"], kind: SafetyKind): Promise<boolean> {
     const c = this.opts.contacts ?? {};
     const to =
       recipient === "owner" ? c.owner : recipient === "backup" ? c.backup : c.resolveUrgentTradie ? await c.resolveUrgentTradie().catch(() => undefined) : c.urgentTradie;
     const base: Omit<SafetyAlert, "to"> = { incidentId: inc.id, recipient, event, kind, text: alertText(inc, recipient, event, kind, this.opts.propertyLabel) };
     if (!to) {
       inc.log.push({ at: this.now(), alert: { ...base, to: "" }, sent: false, reason: `no ${recipient} contact` });
-      return;
+      return false;
     }
     const alert = { ...base, to };
     try {
       const r = await this.sink.send(alert);
       inc.log.push({ at: this.now(), alert, sent: r.sent, ...(r.reason ? { reason: r.reason } : {}) });
+      return r.sent;
     } catch (err) {
       inc.log.push({ at: this.now(), alert, sent: false, reason: err instanceof Error ? err.message.slice(0, 120) : "send failed" });
+      return false;
     }
   }
 }

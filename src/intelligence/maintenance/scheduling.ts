@@ -56,7 +56,8 @@ export function noticeHoursIn(statement: string): number | null {
 export function entryNotice(rules: LeaseRulesV1 | undefined, urgency: string, defaultHours = DEFAULT_NOTICE_HOURS): EntryNotice {
   if (urgency === "emergency") return { hours: 0, source: "emergency" };
   const candidates = (rules?.rules ?? []).filter(
-    (r) => r.verificationStatus !== "rejected" && (r.topic === "entry_and_access" || r.topic === "repairs_and_maintenance"),
+    // Only rules a person has reviewed set the notice period (audit M7); otherwise the default applies.
+    (r) => r.verificationStatus === "verified" && (r.topic === "entry_and_access" || r.topic === "repairs_and_maintenance"),
   );
   let found: EntryNotice | null = null;
   for (const r of candidates) {
@@ -162,10 +163,10 @@ export async function readProposedTime(llm: LlmClient, model: string, input: Rea
     system,
     messages: [{ role: "user", content: input.text }],
     jsonSchema: SCHEDULE_SCHEMA,
-    maxTokens: 200,
+    maxTokens: 1000,
     effort: "low",
   });
-  if (res.refused) return { kind: "unclear" };
+  if (res.refused || res.truncated) return { kind: "unclear" };
   let out: { kind: string; start: string; end: string; fits_tenant_times: boolean };
   try {
     out = JSON.parse(res.text) as typeof out;
@@ -175,7 +176,78 @@ export async function readProposedTime(llm: LlmClient, model: string, input: Rea
   if (out.kind === "question") return { kind: "question" };
   if (out.kind === "cannot_come") return { kind: "cannot_come" };
   if (out.kind !== "proposed_time") return { kind: "unclear" };
-  return checkWindow(out.start, out.end, out.fits_tenant_times, input.now, input.timeZone, input.notice);
+  const w = checkWindow(out.start, out.end, out.fits_tenant_times, input.now, input.timeZone, input.notice);
+  // The model's yes is not enough (audit M13): code checks the times it can read.
+  if (w.kind === "window" && w.fitsTenant && fitsTenantTimes(input.tenantTimes, w.start, w.end, input.timeZone) === false) return { ...w, fitsTenant: false };
+  return w;
+}
+
+const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
+const DAY_RE: [RegExp, number[]][] = [
+  [/\bweekdays?\b|\bentre semana\b|\bdias laborables\b/, [1, 2, 3, 4, 5]],
+  [/\bweekends?\b|\bfin(es)? de semana\b/, [0, 6]],
+  [/\bsun(day)?s?\b|\bdomingos?\b/, [0]],
+  [/\bmon(day)?s?\b|\blunes\b/, [1]],
+  [/\btue(s(day)?)?s?\b|\bmartes\b/, [2]],
+  [/\bwed(nesday)?s?\b|\bmiercoles\b/, [3]],
+  [/\bthu(r(s(day)?)?)?s?\b|\bjueves\b/, [4]],
+  [/\bfri(day)?s?\b|\bviernes\b/, [5]],
+  [/\bsat(urday)?s?\b|\bsabados?\b/, [6]],
+];
+const PART_RE: [RegExp, number, number][] = [
+  [/\bmornings?\b|\bmananas?\b/, 6, 12],
+  [/\bafternoons?\b|\btardes?\b/, 12, 18],
+  [/\bevenings?\b|\bnights?\b|\bnoches?\b/, 17, 22],
+];
+
+function localParts(at: Date, timeZone: string): { day: number; minutes: number } {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", weekday: "long", hour: "2-digit", minute: "2-digit" }).formatToParts(at).map((x) => [x.type, x.value]),
+  );
+  return { day: DAY_NAMES.indexOf(String(p.weekday).toLowerCase() as (typeof DAY_NAMES)[number]), minutes: Number(p.hour) * 60 + Number(p.minute) };
+}
+
+function clockHour(n: string, ampm: string | undefined): number {
+  let h = Number(n) % 24;
+  if (ampm?.startsWith("p") && h < 12) h += 12;
+  if (ampm?.startsWith("a") && h === 12) h = 0;
+  return h;
+}
+
+/**
+ * Whether a visit window fits the times the tenant gave, read in code:
+ * weekdays, weekends and day names, mornings, afternoons and evenings, and
+ * "after 5pm" or "before 10am". Null when the text names nothing code can
+ * read (then the model's reading stands); false when a window breaks a time
+ * the tenant named.
+ */
+export function fitsTenantTimes(tenantTimes: string, start: Date, end: Date, timeZone: string): boolean | null {
+  const t = tenantTimes.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (!t.trim() || /\bany ?time\b|\bwhenever\b|\bcualquier (hora|momento)\b/.test(t)) return null;
+  const a = localParts(start, timeZone);
+  const b = localParts(new Date(end.getTime() - 60_000), timeZone);
+  let constrained = false;
+  const days = DAY_RE.filter(([re]) => re.test(t)).flatMap(([, d]) => d);
+  if (days.length) {
+    constrained = true;
+    if (!days.includes(a.day) || !days.includes(b.day)) return false;
+  }
+  const parts = PART_RE.filter(([re]) => re.test(t));
+  if (parts.length) {
+    constrained = true;
+    if (!parts.some(([, from, to]) => a.minutes >= from * 60 && b.minutes < to * 60 && a.day === b.day)) return false;
+  }
+  const after = /\b(?:after|from|desde|despues de las?)\s*(\d{1,2})(?::\d{2})?\s*(am|pm|a\.m\.|p\.m\.)?/.exec(t);
+  if (after) {
+    constrained = true;
+    if (a.minutes < clockHour(after[1]!, after[2]) * 60) return false;
+  }
+  const before = /\b(?:before|until|till|antes de las?|hasta las?)\s*(\d{1,2})(?::\d{2})?\s*(am|pm|a\.m\.|p\.m\.)?/.exec(t);
+  if (before) {
+    constrained = true;
+    if (b.minutes >= clockHour(before[1]!, before[2]) * 60) return false;
+  }
+  return constrained ? true : null;
 }
 
 export function earliestVisit(now: Date, notice: EntryNotice): Date {

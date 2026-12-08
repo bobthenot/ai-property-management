@@ -100,18 +100,51 @@ export function parseLedgerDate(s: string): string | null {
   return isoDate.safeParse(iso).success ? iso : null;
 }
 
-/** "$1,234.50", "1234.5", "(20.00)" → integer minor units (negative for debits). */
+/**
+ * Bank amounts in either number style → integer minor units (negative for
+ * debits). Both "$1,234.50" (en) and "1.234,50 €" (es) are read correctly:
+ *   - with both separators, the last one is the decimal mark;
+ *   - with one kind only, it is a decimal mark when 1 or 2 digits follow it
+ *     ("12,50", "12.5") and a thousands separator when every group after it
+ *     has exactly 3 digits ("1,234", "1.234.567").
+ * Anything else (three decimals, mixed grouping) is refused rather than guessed.
+ */
 export function parseAmountMinor(s: string): number | null {
-  const v = s.trim().replace(/[$€£\s]/g, "").replace(/,/g, "");
+  const v = s.trim().replace(/[$€£\s\u00a0\u202f]/g, "");
   // Only a leading minus or surrounding parentheses mean negative; a hyphen
   // anywhere else (a date, "1-2.50") is not an amount.
   const paren = /^\((.*)\)$/.exec(v);
   const negative = Boolean(paren) || v.startsWith("-");
-  const digits = paren ? paren[1]! : v.startsWith("-") ? v.slice(1) : v;
-  if (!/^\d+(\.\d{1,2})?$/.test(digits)) return null;
-  const [whole, frac = ""] = digits.split(".");
+  const raw = paren ? paren[1]! : v.startsWith("-") ? v.slice(1) : v;
+  const normalised = normaliseAmount(raw);
+  if (normalised === null || !/^\d+(\.\d{1,2})?$/.test(normalised)) return null;
+  const [whole, frac = ""] = normalised.split(".");
   const minor = Number(whole) * 100 + Number(frac.padEnd(2, "0"));
   return negative ? -minor : minor;
+}
+
+/** "1.234,50" / "1,234.50" / "12,50" → "1234.50" / "1234.50" / "12.50"; null when ambiguous or malformed. */
+function normaliseAmount(raw: string): string | null {
+  if (!/^[\d.,]+$/.test(raw)) return null;
+  const lastDot = raw.lastIndexOf(".");
+  const lastComma = raw.lastIndexOf(",");
+  const grouped = (intPart: string, sep: string) =>
+    new RegExp(`^\\d{1,3}(\\${sep}\\d{3})+$`).test(intPart) ? intPart.split(sep).join("") : null;
+  if (lastDot >= 0 && lastComma >= 0) {
+    const decimal = lastDot > lastComma ? "." : ",";
+    const group = decimal === "." ? "," : ".";
+    const idx = Math.max(lastDot, lastComma);
+    const intPart = raw.slice(0, idx);
+    const frac = raw.slice(idx + 1);
+    if (intPart.includes(decimal)) return null;
+    const whole = intPart.includes(group) ? grouped(intPart, group) : intPart;
+    return whole === null ? null : `${whole}.${frac}`;
+  }
+  const sep = lastDot >= 0 ? "." : lastComma >= 0 ? "," : null;
+  if (!sep) return raw;
+  const parts = raw.split(sep);
+  if (parts.length === 2 && /^\d{1,2}$/.test(parts[1]!)) return `${parts[0]}.${parts[1]}`;
+  return grouped(raw, sep);
 }
 
 /**
@@ -135,12 +168,12 @@ export function importLedgerCsv(input: {
   const rows: LedgerRow[] = [];
   const cols = (header ?? []).map((h) => h.trim().toLowerCase());
   const find = (...names: string[]) => cols.findIndex((c) => names.some((n) => c === n || c.includes(n)));
-  const dateCol = find("date");
+  const dateCol = find("date", "fecha");
   // Amount: an exact header first, then one containing a money word but never a date column.
   const exact = (...names: string[]) => cols.findIndex((c) => names.includes(c));
-  const amountCol = [exact("credit", "amount", "paid", "paid in", "deposit", "credit amount"),
-    cols.findIndex((c, i) => i !== dateCol && !c.includes("date") && ["credit", "amount", "paid"].some((n) => c.includes(n)))].find((i) => i >= 0) ?? -1;
-  const refCol = find("reference", "description", "details", "memo");
+  const amountCol = [exact("credit", "amount", "paid", "paid in", "deposit", "credit amount", "importe", "abono", "ingreso", "haber"),
+    cols.findIndex((c, i) => i !== dateCol && !c.includes("date") && !c.includes("fecha") && ["credit", "amount", "paid", "importe"].some((n) => c.includes(n)))].find((i) => i >= 0) ?? -1;
+  const refCol = find("reference", "description", "details", "memo", "concepto", "descripci");
   const txnCol = cols.findIndex((c) => /^(transaction|txn|bank)[ _]?(id|ref|reference|number)$|^id$/.test(c));
   if (dateCol < 0 || amountCol < 0) {
     return {

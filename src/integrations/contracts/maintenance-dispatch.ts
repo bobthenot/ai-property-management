@@ -75,6 +75,8 @@ export const maintenanceDispatchV1 = z.object({
     summary: z.string(),
     category: z.string(),
     urgency: z.enum(["routine", "urgent", "emergency"]),
+    /** rule: code backs the urgency; model: only the model's reading; owner: a member set it (audit H1). */
+    urgencySource: z.enum(["rule", "model", "owner"]).optional(),
     language: z.string(),
     tenantAddress: z.string(),
     spaceIds: z.array(z.string()),

@@ -31,8 +31,8 @@ const RULES: LeaseRulesV1 = {
   extractedBy: { agentId: "lease-rules-extractor", agentVersion: "0.1", model: "m" },
   extractedAt: "2026-12-03T00:00:00.000Z",
   rules: [
-    { id: "R1", topic: "pets", clause: "Clause 9", effect: "needs_consent", statement: "Pets need the landlord's written consent.", evidence: [{ locator: "p. 3", excerpt: "No pets without written consent." }], verificationStatus: "proposed" },
-    { id: "R2", topic: "smoking", clause: "Clause 10", effect: "not_allowed", statement: "No smoking inside.", evidence: [{ locator: "p. 3", excerpt: "No smoking." }], verificationStatus: "proposed" },
+    { id: "R1", topic: "pets", clause: "Clause 9", effect: "needs_consent", statement: "Pets need the landlord's written consent.", evidence: [{ locator: "p. 3", excerpt: "No pets without written consent." }], verificationStatus: "verified" },
+    { id: "R2", topic: "smoking", clause: "Clause 10", effect: "not_allowed", statement: "No smoking inside.", evidence: [{ locator: "p. 3", excerpt: "No smoking." }], verificationStatus: "verified" },
   ],
 };
 

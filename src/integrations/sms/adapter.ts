@@ -7,6 +7,20 @@ import type { ProviderEvent, SmsProvider } from "./provider.js";
 import { splitForSms } from "./segments.js";
 import type { SmsStore } from "./store.js";
 
+const SEND_TRIES = 3;
+const SEND_BACKOFF_MS = [500, 2000];
+
+/**
+ * Worth another try with the same idempotency key: no answer (network error
+ * or timeout), rate limited (429) or a server error (5xx). A 4xx refusal is
+ * final.
+ */
+export function isRetryableSendError(err: unknown): boolean {
+  const status = (err as { httpStatus?: unknown }).httpStatus;
+  if (typeof status === "number") return status === 429 || status >= 500;
+  return true;
+}
+
 export interface SmsAdapterConfig {
   /** Name shown in HELP and opt-out replies, for example the landlord's name. */
   senderName: string;
@@ -19,6 +33,8 @@ export interface SmsAdapterConfig {
   liveSendsEnabled: boolean;
   allowedRecipients: readonly string[];
   maxSegmentsPerPart?: number;
+  /** Waits between send retries (tests pass a no-op). */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export type InboundOutcome =
@@ -154,10 +170,21 @@ export class SmsAdapter {
     const results: { text: string; providerMessageId: string | null; error?: string }[] = [];
     for (const [i, text] of parts.entries()) {
       try {
-        // One retry on failure, then flag for a person (plan step S9).
-        const attempt = (n: number) =>
-          this.provider.send({ from: msg.from, to: msg.to, text, idempotencyKey: `${msg.id}:${i}:${n}` });
-        const r = await attempt(1).catch(() => attempt(2));
+        // Audit M12: one key per part for every try, so the provider can drop
+        // a duplicate; retry only errors that may not have been accepted, with
+        // backoff; anything else goes to a person (plan step S9).
+        const key = `${msg.id}:${i}`;
+        const sleep = this.config.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+        let r: Awaited<ReturnType<SmsProvider["send"]>> | undefined;
+        for (let n = 1; ; n++) {
+          try {
+            r = await this.provider.send({ from: msg.from, to: msg.to, text, idempotencyKey: key });
+            break;
+          } catch (err) {
+            if (n >= SEND_TRIES || !isRetryableSendError(err)) throw err;
+            await sleep(SEND_BACKOFF_MS[n - 1] ?? 4000);
+          }
+        }
         results.push({ text, providerMessageId: r.providerMessageId });
       } catch (err) {
         results.push({ text, providerMessageId: null, error: (err as Error).message });

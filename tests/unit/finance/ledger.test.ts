@@ -113,3 +113,31 @@ describe("ledger import column and amount safety (review fixes)", () => {
     expect(parseAmountMinor("(20.00)")).toBe(-2000);
   });
 });
+
+describe("ledger amounts in either number style (audit M5)", () => {
+  it("reads comma decimals as decimals, never as 100x the amount", () => {
+    expect(parseAmountMinor("12,50")).toBe(1250);
+    expect(parseAmountMinor("12,5")).toBe(1250);
+    expect(parseAmountMinor("1.234,50 €")).toBe(123450);
+    expect(parseAmountMinor("1 234,50 €")).toBe(123450);
+    expect(parseAmountMinor("-1.234,50")).toBe(-123450);
+    expect(parseAmountMinor("1.234.567,89")).toBe(123456789);
+  });
+  it("still reads point decimals and thousands groups", () => {
+    expect(parseAmountMinor("12.50")).toBe(1250);
+    expect(parseAmountMinor("$1,234.50")).toBe(123450);
+    expect(parseAmountMinor("1,234")).toBe(123400);
+    expect(parseAmountMinor("1.234")).toBe(123400);
+    expect(parseAmountMinor("1,234,567.89")).toBe(123456789);
+  });
+  it("refuses malformed or three-decimal values instead of guessing", () => {
+    for (const bad of ["12,345,67", "1.234.56", "1,2,3", "12.345,6.7", "1,23,456.00", "12.3456", ",50", "abc"]) {
+      expect(parseAmountMinor(bad), bad).toBeNull();
+    }
+  });
+  it("imports a Spanish bank file at the right amounts", () => {
+    const csv = ["Fecha,Concepto,Importe", '05/12/2026,ALQUILER,"1.250,00"', "06/12/2026,PARTE,\"12,50\""].join("\n");
+    const r = importLedgerCsv({ csv, currency: "EUR", tenancyId: "t", source: "bank_import", newId: () => "x" });
+    expect(r.rows.map((x) => x.amountMinor)).toEqual([125000, 1250]);
+  });
+});

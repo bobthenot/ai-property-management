@@ -893,14 +893,14 @@ isOneToOne: false
                   ]
                 },"maintenance_requests": {
                   Row: {
-                    "asset_ids": (string)[],"category": string,"contact_address": string,"conversation_id": string | null,"created_at": string,"created_by": string | null,"details": NonNullable<Json>,"id": string,"language": string,"logged_at": string | null,"opened_at": string,"property_id": string,"proposal_version": number,"space_ids": (string)[],"status": string,"summary": string,"updated_at": string,"updated_by": string | null,"urgency": string,"version": number,"workspace_id": string
+                    "asset_ids": (string)[],"category": string,"contact_address": string,"conversation_id": string | null,"created_at": string,"created_by": string | null,"details": NonNullable<Json>,"id": string,"language": string,"logged_at": string | null,"opened_at": string,"property_id": string,"proposal_version": number,"space_ids": (string)[],"status": string,"summary": string,"updated_at": string,"updated_by": string | null,"urgency": string,"urgency_source": string,"version": number,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "asset_ids"?: (string)[],"category"?: string,"contact_address": string,"conversation_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"details"?: NonNullable<Json>,"id": string,"language"?: string,"logged_at"?: string | null,"opened_at": string,"property_id": string,"proposal_version"?: number,"space_ids"?: (string)[],"status"?: string,"summary"?: string,"updated_at"?: string,"updated_by"?: string | null,"urgency"?: string,"version"?: number,"workspace_id": string
+                    "asset_ids"?: (string)[],"category"?: string,"contact_address": string,"conversation_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"details"?: NonNullable<Json>,"id": string,"language"?: string,"logged_at"?: string | null,"opened_at": string,"property_id": string,"proposal_version"?: number,"space_ids"?: (string)[],"status"?: string,"summary"?: string,"updated_at"?: string,"updated_by"?: string | null,"urgency"?: string,"urgency_source"?: string,"version"?: number,"workspace_id": string
                   }
                   Update: {
-                    "asset_ids"?: (string)[],"category"?: string,"contact_address"?: string,"conversation_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"details"?: NonNullable<Json>,"id"?: string,"language"?: string,"logged_at"?: string | null,"opened_at"?: string,"property_id"?: string,"proposal_version"?: number,"space_ids"?: (string)[],"status"?: string,"summary"?: string,"updated_at"?: string,"updated_by"?: string | null,"urgency"?: string,"version"?: number,"workspace_id"?: string
+                    "asset_ids"?: (string)[],"category"?: string,"contact_address"?: string,"conversation_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"details"?: NonNullable<Json>,"id"?: string,"language"?: string,"logged_at"?: string | null,"opened_at"?: string,"property_id"?: string,"proposal_version"?: number,"space_ids"?: (string)[],"status"?: string,"summary"?: string,"updated_at"?: string,"updated_by"?: string | null,"urgency"?: string,"urgency_source"?: string,"version"?: number,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -1996,6 +1996,9 @@ isOneToOne: false
 "agent_sign_consent_form":
 { Args: { "p_agreement_sha256": string,"p_answers": Json,"p_ip"?: string,"p_property_id": string,"p_signer_name": string,"p_token_hash": string,"p_user_agent"?: string }; Returns: Json
                            },
+"agent_sweep_stuck_dispatches":
+{ Args: { "p_property_id": string,"p_stale_minutes"?: number }; Returns: Json
+                           },
 "agent_sync_owner_approvals":
 { Args: { "p_property_id": string }; Returns: number
                            },
@@ -2565,6 +2568,9 @@ isOneToOne: false
 "reserve_lease_document":
 { Args: { "p_byte_size": number,"p_correlation_id"?: string,"p_media_type": string,"p_original_name": string,"p_property_id": string,"p_sha256": string,"p_tenancy_label": string }; Returns: Json
                            },
+"resolve_review_flag":
+{ Args: { "p_correlation_id"?: string,"p_expected_version": number,"p_flag_id": string }; Returns: Json
+                           },
 "reverse_payment":
 { Args: { "p_correlation_id"?: string,"p_expected_version": number,"p_payment_id": string,"p_reason": string }; Returns: {
               "amount_minor": number,
@@ -2692,6 +2698,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"set_request_urgency":
+{ Args: { "p_correlation_id"?: string,"p_request_id": string,"p_urgency": string }; Returns: Json
+                           },
 "start_lease_intake":
 { Args: { "p_amends_tenancy_id"?: string,"p_correlation_id"?: string,"p_currency"?: string,"p_idempotency_key"?: string,"p_jurisdiction_code"?: string,"p_label"?: string,"p_property_id"?: string,"p_timezone"?: string,"p_workspace_id": string }; Returns: {
               "amends_tenancy_id": string | null,

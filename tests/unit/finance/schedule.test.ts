@@ -59,3 +59,33 @@ describe("rent schedule from confirmed terms", () => {
     expect(charges.at(-1)).toMatchObject({ periodStart: "2026-12-07", periodEnd: "2026-12-10", prorated: true });
   });
 });
+
+describe("rent stops at the notice in force (audit L10)", () => {
+  const withNotices = (notices: { on: string; endsOn: string; active: boolean; withdrawnOn?: string }[]) => {
+    const base = onboardedTenancy("nsw");
+    const events: t.LifecycleEvent[] = [...base.events];
+    for (const n of notices) {
+      events.push({ kind: "termination_notice", on: n.on, givenBy: "tenant", endsOn: n.endsOn, evidence: [], active: n.active });
+      if (n.withdrawnOn) events.push({ kind: "notice_withdrawn", on: n.withdrawnOn });
+    }
+    events.sort((a, b) => a.on.localeCompare(b.on));
+    return { ...base, events };
+  };
+
+  it("a backdated active notice still stops rent after a later-dated withdrawal of another", () => {
+    // Notice A withdrawn on 20 Mar; notice B recorded afterwards but dated 10 Mar.
+    const rec = withNotices([
+      { on: "2026-03-01", endsOn: "2026-04-30", active: false, withdrawnOn: "2026-03-20" },
+      { on: "2026-03-10", endsOn: "2026-05-31", active: true },
+    ]);
+    const last = scheduleForTenancy(rec, "2027-03-01").at(-1)!;
+    expect(last.periodEnd <= "2026-05-31").toBe(true);
+    expect(t.tenancyStateAt(rec, "2026-04-01")).toMatchObject({ state: "notice_given", endsOn: "2026-05-31" });
+  });
+
+  it("a withdrawn notice never stops rent, whatever its dates", () => {
+    const rec = withNotices([{ on: "2026-03-10", endsOn: "2026-05-31", active: false, withdrawnOn: "2026-03-05" }]);
+    const last = scheduleForTenancy(rec, "2027-03-01").at(-1)!;
+    expect(last.periodEnd > "2026-05-31").toBe(true);
+  });
+});
