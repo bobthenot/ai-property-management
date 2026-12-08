@@ -74,6 +74,7 @@ export default async function PropertyLayout({
           { href: `${base}/occupancy`, label: "Occupancy", unavailable: "M2" },
           { href: `${base}/documents`, label: "Documents" },
           { href: `${base}/requests`, label: "Tenant requests" },
+          { href: `${base}/notices`, label: "Notices" },
           { href: `${base}/screening`, label: "Applicants" },
           { href: `${base}/review`, label: "Facts and review" },
           { href: `${base}/maintenance`, label: "Maintenance", unavailable: "M5" },

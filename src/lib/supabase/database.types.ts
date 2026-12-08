@@ -289,14 +289,14 @@ isOneToOne: false
                   ]
                 },"channel_contacts": {
                   Row: {
-                    "address": string,"channel": string,"created_at": string,"created_by": string | null,"id": string,"label": string | null,"party_id": string | null,"property_id": string,"role": string,"status": string,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
+                    "address": string,"channel": string,"created_at": string,"created_by": string | null,"id": string,"label": string | null,"language": string | null,"party_id": string | null,"property_id": string,"role": string,"status": string,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address": string,"channel": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"label"?: string | null,"party_id"?: string | null,"property_id": string,"role"?: string,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id": string
+                    "address": string,"channel": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"label"?: string | null,"language"?: string | null,"party_id"?: string | null,"property_id": string,"role"?: string,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id": string
                   }
                   Update: {
-                    "address"?: string,"channel"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"label"?: string | null,"party_id"?: string | null,"property_id"?: string,"role"?: string,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id"?: string
+                    "address"?: string,"channel"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"label"?: string | null,"language"?: string | null,"party_id"?: string | null,"property_id"?: string,"role"?: string,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -1089,6 +1089,52 @@ isOneToOne: false
       referencedColumns: ["workspace_id","property_id","id"]
     }
                   ]
+                },"notice_broadcasts": {
+                  Row: {
+                    "approved_at": string | null,"approved_by": string | null,"audience": NonNullable<Json>,"created_at": string,"created_by": string | null,"id": string,"kind": string,"property_id": string,"send_after": string,"status": string,"texts": NonNullable<Json>,"updated_at": string,"updated_by": string | null,"urgent": boolean,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"audience": NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind": string,"property_id": string,"send_after"?: string,"status"?: string,"texts": NonNullable<Json>,"updated_at"?: string,"updated_by"?: string | null,"urgent"?: boolean,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"audience"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind"?: string,"property_id"?: string,"send_after"?: string,"status"?: string,"texts"?: NonNullable<Json>,"updated_at"?: string,"updated_by"?: string | null,"urgent"?: boolean,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notice_broadcasts_property_fkey"
+      columns: ["workspace_id","property_id"]
+isOneToOne: false
+      referencedRelation: "properties"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"notice_recipients": {
+                  Row: {
+                    "action_id": string | null,"broadcast_id": string,"contact_address": string,"created_at": string,"id": string,"language": string,"outcome": string,"property_id": string,"sent_at": string | null,"tenancy_id": string | null,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action_id"?: string | null,"broadcast_id": string,"contact_address": string,"created_at"?: string,"id"?: string,"language"?: string,"outcome"?: string,"property_id": string,"sent_at"?: string | null,"tenancy_id"?: string | null,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "action_id"?: string | null,"broadcast_id"?: string,"contact_address"?: string,"created_at"?: string,"id"?: string,"language"?: string,"outcome"?: string,"property_id"?: string,"sent_at"?: string | null,"tenancy_id"?: string | null,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notice_recipients_broadcast_fkey"
+      columns: ["workspace_id","property_id","broadcast_id"]
+isOneToOne: false
+      referencedRelation: "notice_broadcasts"
+      referencedColumns: ["workspace_id","property_id","id"]
+    },{
+      foreignKeyName: "notice_recipients_tenancy_fkey"
+      columns: ["workspace_id","property_id","tenancy_id"]
+isOneToOne: false
+      referencedRelation: "tenancies"
+      referencedColumns: ["workspace_id","property_id","id"]
+    }
+                  ]
                 },"outbound_actions": {
                   Row: {
                     "created_at": string,"decided_at": string | null,"decided_by": string | null,"decision_note": string | null,"delivery_evidence": Json | null,"execution_key": string,"execution_started_at": string | null,"expires_at": string,"failure_code": string | null,"id": string,"kind": string,"outcome_at": string | null,"payload": NonNullable<Json>,"payload_sha256": string,"property_id": string,"proposed_at": string,"proposed_by": string | null,"proposed_by_kind": string,"provider": string | null,"provider_ref": string | null,"status": string,"subject_id": string,"subject_kind": string,"summary": string,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
@@ -1611,14 +1657,14 @@ isOneToOne: false
                   ]
                 },"tenancy_notices": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"document_id": string | null,"ends_on": string,"given_by": string,"given_on": string,"id": string,"property_id": string,"reason": string | null,"status": string,"tenancy_id": string,"updated_at": string,"updated_by": string | null,"version": number,"withdrawn_on": string | null,"workspace_id": string
+                    "created_at": string,"created_by": string | null,"document_id": string | null,"ends_on": string,"given_by": string,"given_on": string,"id": string,"property_id": string,"reason": string | null,"served_by": string | null,"status": string,"tenancy_id": string,"updated_at": string,"updated_by": string | null,"version": number,"withdrawn_on": string | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"document_id"?: string | null,"ends_on": string,"given_by": string,"given_on": string,"id"?: string,"property_id": string,"reason"?: string | null,"status"?: string,"tenancy_id": string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"withdrawn_on"?: string | null,"workspace_id": string
+                    "created_at"?: string,"created_by"?: string | null,"document_id"?: string | null,"ends_on": string,"given_by": string,"given_on": string,"id"?: string,"property_id": string,"reason"?: string | null,"served_by"?: string | null,"status"?: string,"tenancy_id": string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"withdrawn_on"?: string | null,"workspace_id": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"document_id"?: string | null,"ends_on"?: string,"given_by"?: string,"given_on"?: string,"id"?: string,"property_id"?: string,"reason"?: string | null,"status"?: string,"tenancy_id"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"withdrawn_on"?: string | null,"workspace_id"?: string
+                    "created_at"?: string,"created_by"?: string | null,"document_id"?: string | null,"ends_on"?: string,"given_by"?: string,"given_on"?: string,"id"?: string,"property_id"?: string,"reason"?: string | null,"served_by"?: string | null,"status"?: string,"tenancy_id"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"withdrawn_on"?: string | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -2223,6 +2269,9 @@ isOneToOne: false
 "agent_purge_raw_payloads":
 { Args: { "p_older_than_days"?: number }; Returns: number
                            },
+"agent_recent_notice":
+{ Args: { "p_contact": string,"p_property_id": string }; Returns: Json
+                           },
 "agent_record_delivery":
 { Args: { "p_at": string,"p_endpoint_id": string,"p_error_code": string,"p_provider_message_id": string,"p_status": string }; Returns: boolean
                            },
@@ -2307,6 +2356,7 @@ isOneToOne: false
 "created_by": string | null,
 "id": string,
 "label": string | null,
+"language": string | null,
 "party_id": string | null,
 "property_id": string,
 "role": string,
@@ -2416,6 +2466,12 @@ isOneToOne: false
 "applicant_withdraw":
 { Args: { "p_token": string }; Returns: Json
                            },
+"approve_notice_broadcast":
+{ Args: { "p_broadcast_id": string,"p_correlation_id"?: string,"p_text_sha256": Json }; Returns: Json
+                           },
+"cancel_notice_broadcast":
+{ Args: { "p_broadcast_id": string,"p_correlation_id"?: string }; Returns: Json
+                           },
 "change_membership_role":
 { Args: { "p_correlation_id"?: string,"p_expected_version": number,"p_membership_id": string,"p_role": string }; Returns: {
               "created_at": string,
@@ -2477,6 +2533,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"create_notice_broadcast":
+{ Args: { "p_audience": Json,"p_correlation_id"?: string,"p_kind": string,"p_property_id": string,"p_send_after"?: string,"p_texts": Json,"p_urgent"?: boolean }; Returns: Json
+                           },
 "create_party":
 { Args: { "p_correlation_id"?: string,"p_display_name": string,"p_idempotency_key"?: string,"p_kind": string,"p_workspace_id": string }; Returns: {
               "created_at": string,
@@ -2916,6 +2975,7 @@ isOneToOne: false
 "id": string,
 "property_id": string,
 "reason": string | null,
+"served_by": string | null,
 "status": string,
 "tenancy_id": string,
 "updated_at": string,
@@ -3072,6 +3132,9 @@ isOneToOne: false
       } },
 "set_dispatch_mandate":
 { Args: { "p_correlation_id"?: string,"p_property_id": string,"p_urgencies": (string)[] }; Returns: Json
+                           },
+"set_notice_served_by":
+{ Args: { "p_correlation_id"?: string,"p_notice_id": string,"p_served_by": string }; Returns: Json
                            },
 "set_property_locale":
 { Args: { "p_correlation_id"?: string,"p_expected_version": number,"p_locale": string,"p_property_id": string }; Returns: {
@@ -3326,6 +3389,7 @@ isOneToOne: false
 "id": string,
 "property_id": string,
 "reason": string | null,
+"served_by": string | null,
 "status": string,
 "tenancy_id": string,
 "updated_at": string,

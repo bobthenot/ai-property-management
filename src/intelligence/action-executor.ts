@@ -30,16 +30,23 @@ export async function executeApprovedActions(opts: {
   provider: string;
   kinds?: OutboundActionV1["kind"][];
   log?: (...parts: unknown[]) => void;
+  now?: () => Date;
 }): Promise<ExecutionReport> {
-  const kinds = opts.kinds ?? ["contractor_message", "tenant_message"];
+  const kinds = opts.kinds ?? ["contractor_message", "tenant_message", "tenant_notice"];
+  const now = opts.now ?? (() => new Date());
   const report: ExecutionReport = { confirmed: [], failed: [], unknown: [], skipped: [] };
   for (const action of await opts.approvals.approved()) {
     if (!kinds.includes(action.kind)) {
       report.skipped.push(action.id);
       continue;
     }
-    const p = action.payload as { channel?: unknown; to?: unknown; text?: unknown };
+    const p = action.payload as { channel?: unknown; to?: unknown; text?: unknown; sendAfter?: unknown };
     if ((p.channel !== "sms" && p.channel !== "email") || typeof p.to !== "string" || typeof p.text !== "string") {
+      report.skipped.push(action.id);
+      continue;
+    }
+    // Routine notices wait out quiet hours (plan 9): left approved, sent on a later run.
+    if (typeof p.sendAfter === "string" && Date.parse(p.sendAfter) > now().getTime()) {
       report.skipped.push(action.id);
       continue;
     }

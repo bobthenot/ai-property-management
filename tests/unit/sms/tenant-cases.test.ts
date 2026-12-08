@@ -265,3 +265,26 @@ describe("complaints", () => {
     expect(owner.items[0]!.summary).toContain("loud music from next door again");
   });
 });
+
+describe("replies to a notice (plan 9)", () => {
+  it("gives the agents the notice as context and hands unanswered questions back as a notice reply", async () => {
+    const llm: LlmClient & { seen: string[] } = {
+      seen: [],
+      async complete(req) {
+        this.seen.push(req.messages.at(-1)?.content ?? "");
+        if (req.system === DIRECTOR_PROMPT) return { refused: false, text: JSON.stringify({ agent: "general", hazard: "none", lease_topic: "other", confidence: 0.9, summary: "s" }) };
+        return { refused: false, text: JSON.stringify({ reply: "Good question, I'll check with the landlord.", needs_landlord: true, reason: "Asks if the water will be back by noon" }) };
+      },
+    };
+    const store = new InMemoryTenantCaseStore(() => NOW.getTime());
+    store.notices.set("+15555550501", { broadcastId: "b1", kind: "water_off", text: "The water will be off on Tue 2 March, 9am to 12pm.", sentAt: "2027-02-28T10:00:00Z" });
+    const owner = new RecordingOwnerHandoffs();
+    const r = await new TestLineResponder({ model: "m", directorModel: "d", property, llm, tenantCases: store, ownerHandoffs: owner, now: () => NOW }).respond(
+      "+15555550501",
+      "will it definitely be back by lunch?",
+    );
+    expect(llm.seen[0]).toContain("The water will be off on Tue 2 March");
+    expect(owner.items[0]).toMatchObject({ kind: "notice_reply" });
+    expect(r.handOff).toMatchObject({ kind: "notice_reply", saved: true });
+  });
+});

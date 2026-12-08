@@ -321,8 +321,13 @@ export class TestLineResponder {
       return this.safetyReply(session, from, text, content, signals, flagged);
     }
 
+    // A notice the owner texted in the last 3 days (plan 9) is context for
+    // this message only; questions it doesn't answer go back to the owner.
+    const notice = (await this.opts.tenantCases?.recentNotice?.(from).catch(() => null)) ?? null;
+    const asked = notice ? `${content}\n[Context, not from the tenant: the landlord texted them this notice recently: "${notice.text.slice(0, 640)}"]` : content;
+
     // 2. Director picks the sub-agent.
-    const direction = await direct(this.llm, this.opts.directorModel, content, session.turns);
+    const direction = await direct(this.llm, this.opts.directorModel, asked, session.turns);
     let agent: SubAgent = direction.agent;
 
     // 3. Safety first, even inside an open legal case.
@@ -363,7 +368,7 @@ export class TestLineResponder {
       ...(this.opts.leaseRules ? { leaseRules: this.opts.leaseRules } : {}),
       ...(this.opts.leaseSections ? { leaseSections: this.opts.leaseSections } : {}),
     };
-    const turns: Turn[] = [...session.turns, { role: "user", content }];
+    const turns: Turn[] = [...session.turns, { role: "user", content: asked }];
     const visit = session.maintenance?.visit;
     if (agent === "maintenance" && visit && Date.parse(visit.end) > Date.now() && CANT_DO_VISIT.test(text)) {
       return { ...this.finish(session, content, { text: await this.visitClash(session.maintenance!, text) }, "maintenance", []), direction };
@@ -392,6 +397,9 @@ export class TestLineResponder {
       };
     }
     if (reply.maintenance) session.maintenance = reply.maintenance;
+    if (notice && reply.needsLandlord && !reply.handoff && agent !== "maintenance") {
+      reply = { ...reply, handoff: { kind: "notice_reply", summary: `Reply to your notice: ${reply.landlordNote ?? ""} They wrote: "${text.slice(0, 300)}"`.slice(0, 600) } };
+    }
     let handOff: ResponderResult["handOff"];
     if (reply.needsLandlord) ({ reply, handOff } = await this.handOff(from, text, reply, agent, ref));
     return { ...this.finish(session, content, reply, agent, []), direction, ...(handOff ? { handOff } : {}) };

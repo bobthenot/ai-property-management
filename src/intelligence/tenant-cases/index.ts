@@ -14,4 +14,5 @@ export {
   type MoveOutRecord,
   type RenewalInput,
   type RenewalRecord,
+  type RecentNotice,
 } from "./store.js";

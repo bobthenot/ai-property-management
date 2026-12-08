@@ -64,6 +64,15 @@ export interface TenantCaseStore {
   moveOutStatus(id: string, contact: string): Promise<MoveOutRecord>;
   openRenewal(input: RenewalInput): Promise<{ created: boolean; request: RenewalRecord }>;
   renewalStatus(id: string, contact: string): Promise<RenewalRecord>;
+  /** The notice the owner texted this number in the last 72 hours (plan 9), if any. */
+  recentNotice?(contact: string): Promise<RecentNotice | null>;
+}
+
+export interface RecentNotice {
+  broadcastId: string;
+  kind: string;
+  text: string;
+  sentAt: string;
 }
 
 export class SupabaseTenantCaseStore implements TenantCaseStore {
@@ -107,6 +116,10 @@ export class SupabaseTenantCaseStore implements TenantCaseStore {
     };
   }
 
+  async recentNotice(contact: string): Promise<RecentNotice | null> {
+    return ((await call(this.db, "agent_recent_notice", { p_property_id: this.propertyId, p_contact: contact })) as unknown as RecentNotice | null) ?? null;
+  }
+
   async renewalStatus(id: string, contact: string) {
     return (await call(this.db, "agent_renewal_status", { p_property_id: this.propertyId, p_request_id: id, p_contact: contact })) as unknown as RenewalRecord;
   }
@@ -123,8 +136,14 @@ export class InMemoryTenantCaseStore implements TenantCaseStore {
   readonly complaints: (ComplaintRecord & ComplaintInput & { lastAt: number })[] = [];
   readonly moveOuts: (MoveOutRecord & Omit<MoveOutInput, "requestedDate">)[] = [];
   readonly renewals: (RenewalRecord & Omit<RenewalInput, "termWanted"> & { questions: string[] })[] = [];
+  readonly notices = new Map<string, RecentNotice>();
   private n = 0;
   constructor(private readonly now: () => number = Date.now) {}
+
+  async recentNotice(contact: string) {
+    const n = this.notices.get(contact);
+    return n && this.now() - Date.parse(n.sentAt) < 72 * 3600 * 1000 ? n : null;
+  }
 
   async openComplaint(input: ComplaintInput) {
     const open = this.complaints.find(
