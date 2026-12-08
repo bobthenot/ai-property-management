@@ -4,6 +4,8 @@
 
 **Connected platform (proposed, 3 December):** [infrastructure-contract.md](infrastructure-contract.md) is the implementation baseline. [platform/](platform/README.md) documents what has been built (M0/M1, local and synthetic only). [ADR-0011](decisions/ADR-0011-shared-remote-platform.md), [ADR-0012](decisions/ADR-0012-co-living-spaces.md) and [ADR-0013](decisions/ADR-0013-connected-platform-baseline.md) need both founders' acceptance.
 
+**Build plans (8 December):** [plans/](plans/README.md) holds one plan per Triana pilot build item: Spanish owner screens, repair tasks, supply lists, agent database access, lease extraction fixes and texting fixes.
+
 Read in this order:
 
 1. [plan.md](plan.md): what happens next: MVP scope, steps forward, checkpoints and backlog
