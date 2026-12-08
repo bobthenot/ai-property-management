@@ -126,10 +126,14 @@ Agreed with the sibling thread (plans 08 to 13), which builds on this table rath
 ### 6. Owner to tenant, through the SMS agent
 
 - **One voice to the tenant.** Owner messages go out from the property's tenant line, as an `outbound_actions` row of kind `tenant_message`, through the existing executor. The tenant keeps texting the one number they know.
-- **Drafting.** The agent rewrites the owner's words in the house style and shows the exact text with a reply code; the owner's code approves that payload hash. An owner setting "send my words as-is" skips the rewrite but still shows the text.
+- **Exact words or agent's words** (Liam, 8 December 2026: it depends on the message).
+  - **The owner wrote the whole message** (for example "send Maria: Hi Maria, the gutters get cleaned Saturday, no need to be home", or a message that already greets the tenant and reads as finished): it goes **exactly as written**, with no rewrite, no added greeting and no fixed typos.
+  - **The owner gave an instruction or took an action** (for example "tell Maria the gutters are getting cleaned Saturday", or approving a repair): the agent writes the tenant text itself in the house style, telling the tenant what the owner did or decided.
+  - Code decides which case it is when the owner uses a clear marker ("send her:", quotes, a greeting to the tenant by name); otherwise the model decides, and the confirmation says which: "Sending your words exactly: ..." or "I'll send her: ...".
+  - Either way the owner sees the exact text and approves it with the reply code (tier A), because a message from the property's number to a tenant must not go out on a spoofed text.
 - **Outbound checks** before any draft is shown: the legal screen (threats, retaliation, discrimination or fair-housing words, entry without notice) and the entry-notice rule from the lease. A flagged draft is shown with a plain warning ("this could read as retaliation; want me to soften it?"), not silently sent.
 - **Replies.** A tenant reply within 72 hours of an owner message, to the same conversation, is routed by the director as usual (safety first) and, unless a sub-agent fully handles it, forwarded to the owner as a `tenant_reply` item, quoted.
-- **Talk mode.** "Put me through to Maria" opens a 30-minute relay where each side's messages pass through with only the style rewrite turned off. The hazard screen still runs on every tenant text, and an emergency drops out of talk mode into the safety desk.
+- **Talk mode.** "Put me through to Maria" opens a 30-minute relay where each side's messages pass through with no rewriting (each side's exact words). The hazard screen still runs on every tenant text, and an emergency drops out of talk mode into the safety desk.
 
 ### 7. Prompt injection from tenant text
 
@@ -185,6 +189,6 @@ Slots agreed with the sibling thread: `20261210010000` is this plan's base, whic
 1. ~~Separate owner number, or the same number as tenants?~~ **Decided (Liam, 8 December):** the same number, with the agent picked from the sender's phone number (section 1).
 2. **Tier B list.** Is a quote over $500 the right line, and should recording a payment need a code?
 3. ~~Digest times~~ **Decided (Liam, 8 December):** a weekly digest, plus one whenever the owner asks. Decisions still arrive as they come, so a routine repair doesn't wait a week.
-4. **Rewrite or send as-is** for owner messages to tenants, by default? Recommendation: rewrite and show.
+4. ~~Rewrite or send as-is~~ **Decided (Liam, 8 December):** a whole message the owner wrote goes exactly as written; for an instruction or an owner action, the agent writes the tenant text (section 6).
 5. **Tier C by magic link** (adding a co-owner, changing who can approve): OK to keep those out of texting?
 6. **Sol:** the delegation wrapper changes `require_user()`, which every command uses. It needs both founders' review.
