@@ -298,7 +298,7 @@ export class Dispatcher {
     ].filter(Boolean).join(" ");
     if (d.method === "sms") {
       const body = [
-        `Repair job (ref ${job.ref}): ${urgencyWord(job.urgency)}${job.summary}.`,
+        `Repair job (ref ${job.ref}): ${urgencyWord(job.urgency)}${job.summary.replace(/[.\s]+$/, "")}.`,
         `At ${address}${job.where ? `, ${job.where}` : ""}.`,
         access,
         link ? `Details${job.photoCount ? " and photos" : ""}: ${link}` : "",
@@ -610,8 +610,9 @@ export class Dispatcher {
 
   private propertyAddress(): string {
     const p = this.opts.property.property;
-    const parts = [p.addressLine1, p.addressLine2, p.locality, p.region, p.postalCode].filter(Boolean);
-    return parts.length ? parts.join(", ") : p.label;
+    // Without a street line, the region alone ("CA") is no address: use the property's name.
+    if (!p.addressLine1) return p.label;
+    return [p.addressLine1, p.addressLine2, p.locality, p.region, p.postalCode].filter(Boolean).join(", ");
   }
 
   private async toOwner(job: Job, kind: string, text: string): Promise<void> {
