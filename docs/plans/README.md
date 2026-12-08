@@ -19,6 +19,14 @@ Plans 1 to 6 are the Triana pilot items Liam asked for on 8 December 2026. Plans
 | 13 | [Applicant Screener](13-applicant-screener.md) | design input `applicant-screener.md` | high (legal, sensitive data) | plans 4, 8, 14; real-data gate; counsel |
 | 14 | Owner agent (PR #27) | new (Liam, 8 December) | see PR | none |
 
+## Later plans
+
+| # | Plan | Risk | Depends on |
+|---|---|---|---|
+| 14 | [The owner agent (run everything by text)](14-owner-agent.md) | high (acts as the owner) | plan 4; plan 7 for forms; plans 08 to 13 for hand-off kinds |
+
+Plans 07 (tenant paperwork) and 08 to 13 (tenant hand-offs, notices, complaints, move-out, renewals, screener) are on their own branches.
+
 ## Suggested order
 
 1. **Plan 5** (lease extraction) and **plan 6** (texting fixes) first: both are code-only or close to it, already have a known test bed (the 2434 Fulton lease and the maintenance eval), and unblock what the agents say and know.
