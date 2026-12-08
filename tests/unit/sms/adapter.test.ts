@@ -27,6 +27,7 @@ function setup(cfg: Partial<ConstructorParameters<typeof SmsAdapter>[2]> = {}, p
     helpContact: "call 555-0100",
     liveSendsEnabled: false,
     allowedRecipients: [],
+    sleep: async () => undefined,
     ...cfg,
   });
   return { adapter, store, provider: provider as FakeSmsProvider };
@@ -115,20 +116,30 @@ describe("SmsAdapter send", () => {
     expect((await on.adapter.send({ to: TENANT, from: LINE, body: "hi", purpose: "landlord" })).sent).toBe(true);
   });
 
-  it("retries a failed send once, then flags it", async () => {
+  it("retries a send with no answer, with the same key each time, then flags it (audit M12)", async () => {
     const { adapter, provider, store } = setup();
     await adapter.handleInbound(msg("hi"), {});
     provider.failNext = new Error("timeout");
     expect((await adapter.send({ to: TENANT, from: LINE, body: "ok", purpose: "reply" })).sent).toBe(true);
 
-    let calls = 0;
-    const broken: SmsProvider = { name: "broken", live: false, send: async () => { calls++; throw new Error("down"); } };
+    const keys: string[] = [];
+    const broken: SmsProvider = { name: "broken", live: false, send: async (r) => { keys.push(r.idempotencyKey); throw new Error("down"); } };
     const b = setup({}, broken);
     await b.adapter.handleInbound(msg("hi"), {});
     expect((await b.adapter.send({ to: TENANT, from: LINE, body: "ok", purpose: "reply" })).sent).toBe(false);
-    expect(calls).toBe(2);
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(1);
     expect(b.store.reviews.some((r) => r.reason.startsWith("send failed"))).toBe(true);
     expect(store.outbound.length).toBeGreaterThan(0);
+  });
+
+  it("never retries a refusal (a 4xx other than 429)", async () => {
+    let calls = 0;
+    const refusing: SmsProvider = { name: "refusing", live: false, send: async () => { calls++; throw Object.assign(new Error("invalid number"), { httpStatus: 422 }); } };
+    const b = setup({}, refusing);
+    await b.adapter.handleInbound(msg("hi"), {});
+    expect((await b.adapter.send({ to: TENANT, from: LINE, body: "ok", purpose: "reply" })).sent).toBe(false);
+    expect(calls).toBe(1);
   });
 
   it("records failed deliveries from status webhooks", async () => {

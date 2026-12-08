@@ -1796,6 +1796,9 @@ isOneToOne: false
 "agent_settle_model_budget":
 { Args: { "p_actual_micros"?: number,"p_reservation_id": string }; Returns: undefined
                            },
+"agent_sweep_stuck_dispatches":
+{ Args: { "p_property_id": string,"p_stale_minutes"?: number }; Returns: Json
+                           },
 "agent_update_dispatch":
 { Args: { "p_deadline_at"?: string,"p_detail"?: Json,"p_dispatch_id": string,"p_event": string,"p_expected_version": number,"p_status": string,"p_visit"?: Json }; Returns: Json
                            },

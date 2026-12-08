@@ -248,9 +248,16 @@ export class Dispatcher {
     try {
       result = await this.deliver(p);
     } catch (err) {
-      // The provider's answer was lost: never retried automatically.
-      await this.opts.approvals.finish(executing, "unknown", { failureCode: "provider_no_answer" });
+      // The provider's answer was lost: never retried automatically. If even
+      // recording that fails, the database sweeper marks it unknown later.
       this.log("dispatch", job.ref, `outcome unknown: ${String(err).slice(0, 120)}`);
+      try {
+        await this.opts.approvals.finish(executing, "unknown", { failureCode: "provider_no_answer" });
+      } catch (finishErr) {
+        this.log("dispatch", job.ref, "could not record the unknown outcome:", String(finishErr).slice(0, 120));
+        return false;
+      }
+      await this.unknownOutcome(job, d.contactName);
       return false;
     }
     if (!result.sent) {
@@ -549,6 +556,8 @@ export class Dispatcher {
   async tick(): Promise<void> {
     // Expired approvals are recorded and their attempts cancelled (database sweeper).
     await this.opts.approvals.expire().catch((err: unknown) => this.log("expiry sweep failed:", err));
+    // Sends interrupted mid-way and attempts never put to the owner (audit H2).
+    await this.sweepStuck().catch((err: unknown) => this.log("stuck dispatch sweep failed:", err));
     // An offer the owner declined or did not approve in time is never a dead end.
     for (const d of await this.opts.store.lapsed().catch(() => [] as MaintenanceDispatchV1[])) {
       try {
@@ -573,6 +582,43 @@ export class Dispatcher {
         this.log("dispatch tick failed for", job.ref, err);
       }
     }
+  }
+
+  /**
+   * Audit H2: the database sweeper found sends the runtime stopped in the
+   * middle of, and attempts that were never put to the owner. The owner hears
+   * about each once; an attempt never put to the owner moves on to the next
+   * contact (a new approval request, or the standing rule).
+   */
+  private async sweepStuck(): Promise<void> {
+    const stuck = await this.opts.store.sweepStuck();
+    for (const u of stuck.unknownActions) {
+      if (!u.dispatch) continue;
+      try {
+        await this.unknownOutcome(this.jobFromDispatch(u.dispatch), u.dispatch.contactName);
+      } catch (err) {
+        this.log("unknown-outcome alert failed for", u.dispatch.dispatchId, err);
+      }
+    }
+    for (const d of stuck.orphaned) {
+      const job = this.jobFromDispatch(d);
+      try {
+        this.log("dispatch", job.ref, `attempt ${d.attemptNo} was never put to the owner; moving on`);
+        await this.offerNext(job, await this.opts.store.forRequest(d.requestId));
+      } catch (err) {
+        this.log("orphaned attempt follow-up failed for", job.ref, err);
+      }
+    }
+  }
+
+  /** The send's outcome is unknown: only the owner can say whether the contact got the job. */
+  private async unknownOutcome(job: Job, contactName: string): Promise<void> {
+    const emergency = job.urgency === "emergency";
+    await this.toOwner(
+      job,
+      "maintenance_send_unknown",
+      `${emergency ? "EMERGENCY: " : ""}I couldn't confirm that job ${job.ref} (${urgencyWord(job.urgency)}${job.summary}) reached ${contactName}. Please check with them, then mark it received or not received in Property OS so I can carry on.${emergency ? " If it can't wait, arrange help now." : ""}`,
+    );
   }
 
   /**

@@ -135,7 +135,7 @@ class Owner implements OwnerNotifier {
   }
 }
 
-function setup(opts: { contacts?: ContactMatchV1[]; llm?: object[]; rules?: LeaseRulesV1; failTo?: string[]; email?: boolean; intake?: Partial<MaintenanceIntake> } = {}) {
+function setup(opts: { contacts?: ContactMatchV1[]; llm?: object[]; rules?: LeaseRulesV1; failTo?: string[]; throwTo?: string[]; email?: boolean; intake?: Partial<MaintenanceIntake> } = {}) {
   let now = NOW;
   const clock = () => now;
   const store = new InMemoryDispatchStore(property.property.id, clock);
@@ -153,6 +153,7 @@ function setup(opts: { contacts?: ContactMatchV1[]; llm?: object[]; rules?: Leas
     contacts: new InMemoryMaintenanceContacts(() => contacts),
     sms: async (to, body, purpose) => {
       if (opts.failTo?.includes(to)) return { sent: false, reason: "carrier rejected" };
+      if (opts.throwTo?.includes(to)) throw new Error("socket hang up");
       sms.push({ to, body, purpose });
       return { sent: true };
     },
@@ -397,6 +398,30 @@ describe("dispatch: the job goes to the maintenance person once the owner approv
     expect(t.owner.alerts.at(-1)!.text).toMatch(/^EMERGENCY: .*Arrange help now/);
     expect(t.sms.at(-1)).toMatchObject({ to: TENANT, purpose: "transactional" });
     expect(t.sms.at(-1)!.body).toContain("Your landlord has been asked to arrange it");
+  });
+
+  it("tells the owner when nobody knows whether the offer went out (audit H2)", async () => {
+    const t = setup({ throwTo: [PLUMBER] });
+    await offered(t);
+    expect(t.approvals.actions.some((a) => a.status === "unknown")).toBe(true);
+    expect(t.owner.alerts.at(-1)).toMatchObject({ kind: "maintenance_send_unknown" });
+    expect(t.owner.alerts.at(-1)!.text).toMatch(/couldn't confirm .* reached/);
+  });
+
+  it("moves on from an attempt that was never put to the owner, and alerts on interrupted sends (audit H2)", async () => {
+    const t = setup({ intake: { urgency: "urgent", signals: ["water_leak"] } });
+    await t.d.onLogged(t.intake, TENANT);
+    // The database sweeper closed the first attempt (no approval request) and found an interrupted send.
+    const [first] = await t.store.forRequest(t.intake.requestId);
+    t.approvals.actions.length = 0;
+    const failed = await t.store.update(first!, { status: "failed", event: "send_failed", detail: { reason: "no_approval_request" } });
+    t.store.nextSweep = { unknownActions: [{ actionId: "a-1", dispatch: failed }], orphaned: [failed] };
+    await t.d.tick();
+    expect(t.store.rows.map((r) => r.status)).toEqual(["failed", "awaiting_owner"]);
+    expect(t.owner.alerts.map((a) => a.kind)).toContain("maintenance_send_unknown");
+    expect(t.owner.alerts.at(-1)).toMatchObject({ kind: "maintenance_approval_needed" });
+    await t.d.tick();
+    expect(t.store.rows).toHaveLength(2);
   });
 
   it("moves on when a text can't be sent", async () => {

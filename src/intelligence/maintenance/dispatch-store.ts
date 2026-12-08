@@ -58,7 +58,25 @@ export interface DispatchStore {
    * follow-up records its time in deadlineAt).
    */
   lapsed(): Promise<MaintenanceDispatchV1[]>;
+  /**
+   * Audit H2: sends the runtime stopped in the middle of ("executing" too
+   * long) become "unknown", and attempts left waiting with no approval
+   * request are closed as failed. Returns both, once, so the owner is told.
+   */
+  sweepStuck(): Promise<StuckDispatches>;
 }
+
+export interface StuckDispatches {
+  /** Actions now "unknown": the owner must say whether the contact got it. */
+  unknownActions: { actionId: string; dispatch: MaintenanceDispatchV1 | null }[];
+  /** Attempts closed as failed because no approval was ever requested. */
+  orphaned: MaintenanceDispatchV1[];
+}
+
+const stuckDispatches = z.object({
+  unknownActions: z.array(z.object({ actionId: z.string(), dispatch: maintenanceDispatchV1.nullable().optional() })),
+  orphanedDispatches: z.array(maintenanceDispatchV1),
+});
 
 /** Shared filter for lapsed(): owner declined or approval expired, never sent, not yet followed up, latest attempt. */
 export function lapsedAttempts(all: MaintenanceDispatchV1[]): MaintenanceDispatchV1[] {
@@ -116,6 +134,11 @@ export class SupabaseDispatchStore implements DispatchStore {
   async lapsed(): Promise<MaintenanceDispatchV1[]> {
     const rows = await call(this.db, "agent_maintenance_dispatches", { p_property_id: this.propertyId });
     return lapsedAttempts(z.array(maintenanceDispatchV1).parse(rows));
+  }
+
+  async sweepStuck(): Promise<StuckDispatches> {
+    const r = stuckDispatches.parse(await call(this.db, "agent_sweep_stuck_dispatches", { p_property_id: this.propertyId }));
+    return { unknownActions: r.unknownActions.map((u) => ({ actionId: u.actionId, dispatch: u.dispatch ?? null })), orphaned: r.orphanedDispatches };
   }
 }
 
@@ -222,6 +245,15 @@ export class InMemoryDispatchStore implements DispatchStore {
 
   async lapsed(): Promise<MaintenanceDispatchV1[]> {
     return lapsedAttempts(this.rows.map((r) => this.view(r)));
+  }
+
+  /** What the next sweep reports; tests set it to stand in for the database sweeper. */
+  nextSweep: StuckDispatches = { unknownActions: [], orphaned: [] };
+
+  async sweepStuck(): Promise<StuckDispatches> {
+    const r = this.nextSweep;
+    this.nextSweep = { unknownActions: [], orphaned: [] };
+    return r;
   }
 
   async inPlay(): Promise<MaintenanceDispatchV1[]> {
