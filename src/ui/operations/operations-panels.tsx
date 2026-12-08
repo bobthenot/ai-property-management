@@ -11,7 +11,7 @@ export function RequiredActionsList({ actions, hrefFor }: { actions: RequiredAct
   if (actions.length === 0) return <EmptyState title="Nothing needs you right now" />;
   return (
     <Card title={`Needs your attention (${actions.length})`} id="required-actions">
-      <ul>
+      <ul className="action-list">
         {actions.map((a) => {
           const href = hrefFor?.(a) ?? null;
           return (
