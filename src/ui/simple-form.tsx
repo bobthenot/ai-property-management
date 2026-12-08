@@ -14,6 +14,8 @@ export interface SimpleField {
   hint?: string;
   required?: boolean;
   defaultValue?: string;
+  /** Textarea height in lines. */
+  rows?: number;
 }
 
 /**
@@ -93,7 +95,7 @@ export function SimpleForm({
                 ))}
               </select>
             ) : f.type === "textarea" ? (
-              <textarea id={`f-${f.name}`} name={f.name} className="input" rows={3} defaultValue={f.defaultValue} required={f.required} />
+              <textarea id={`f-${f.name}`} name={f.name} className="input" rows={f.rows ?? 3} defaultValue={f.defaultValue} required={f.required} />
             ) : f.type === "checkbox" ? (
               <input id={`f-${f.name}`} name={f.name} type="checkbox" />
             ) : (

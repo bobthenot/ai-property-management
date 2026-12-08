@@ -28,10 +28,10 @@ grant create on schema private to property_os_command_owner;
 
 alter table public.outbound_actions drop constraint outbound_actions_kind_check;
 alter table public.outbound_actions add constraint outbound_actions_kind_check
-  check (kind in ('contractor_dispatch', 'contractor_message', 'tenant_message', 'tenant_notice'));
+  check (kind in ('contractor_dispatch', 'contractor_message', 'tenant_message', 'tenant_form', 'tenant_notice'));
 alter table public.outbound_actions drop constraint outbound_actions_subject_check;
 alter table public.outbound_actions add constraint outbound_actions_subject_check
-  check (subject_kind in ('maintenance_dispatch', 'maintenance_case', 'conversation', 'notice_recipient'));
+  check (subject_kind in ('maintenance_dispatch', 'maintenance_case', 'conversation', 'consent_request', 'notice_recipient'));
 
 alter table public.tenancy_notices
   add column served_by text,
@@ -383,6 +383,11 @@ as $$
         and c.repair_status in ('reported', 'triaged', 'awaiting_quote', 'awaiting_approval', 'approved', 'scheduled'))
     when 'conversation' then exists (select 1 from public.conversations c
       where c.id = p_action.subject_id and c.property_id = p_action.property_id)
+    -- Unchanged from 20261209200000 (tenant paperwork).
+    when 'consent_request' then exists (select 1 from public.consent_requests r
+      where r.id = p_action.subject_id and r.property_id = p_action.property_id
+        and case p_action.kind when 'tenant_form' then r.status = 'requested' and r.token_hash is not null
+                               else r.status in ('approved', 'declined') end)
     -- A notice goes only to a number still queued and not opted out since approval.
     when 'notice_recipient' then exists (select 1 from public.notice_recipients r
       where r.id = p_action.subject_id and r.property_id = p_action.property_id and r.outcome = 'queued'

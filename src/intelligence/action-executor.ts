@@ -32,7 +32,7 @@ export async function executeApprovedActions(opts: {
   log?: (...parts: unknown[]) => void;
   now?: () => Date;
 }): Promise<ExecutionReport> {
-  const kinds = opts.kinds ?? ["contractor_message", "tenant_message", "tenant_notice"];
+  const kinds = opts.kinds ?? ["contractor_message", "tenant_message", "tenant_form", "tenant_notice"];
   const now = opts.now ?? (() => new Date());
   const report: ExecutionReport = { confirmed: [], failed: [], unknown: [], skipped: [] };
   for (const action of await opts.approvals.approved()) {

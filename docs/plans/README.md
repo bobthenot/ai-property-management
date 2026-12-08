@@ -10,7 +10,7 @@ Plans 1 to 6 are the Triana pilot items Liam asked for on 8 December 2026. Plans
 | 4 | [Separate, limited database access for agents](04-agent-runtime-identity.md) | release blocker 1 in `docs/platform/consolidation.md` §6 | high (security) | none; blocks any hosted agent runtime |
 | 5 | [Lease extraction fixes](05-lease-extraction-fixes.md) | phase-2 §10 item 1 (real reader) | medium | none |
 | 6 | [Remaining texting fixes](06-texting-fixes.md) | TRI-018 groundwork | medium | none (dispatch stays gated) |
-| 7 | Agent-sent paperwork for tenant requests (branch `claude/tenant-paperwork-plan`) | new (Liam, 7 December) | medium | none |
+| 7 | [Agent-sent paperwork for tenant requests](07-tenant-paperwork.md) | new (Liam, 7 December) | medium (tenant signs) | none; closes plan 6's landlord-alert gap |
 | 8 | [Owner hand-offs that really reach the owner](08-owner-handoffs.md) | audit H3 | medium | plan 14's `owner_inbox_items` |
 | 9 | [Outbound and building-wide notices](09-tenant-notices.md) | new (Liam, 8 December) | medium | plan 8 |
 | 10 | [Complaint case type](10-complaints.md) | new (Liam, 8 December) | medium | plans 8, 9 |
@@ -25,7 +25,7 @@ Plans 1 to 6 are the Triana pilot items Liam asked for on 8 December 2026. Plans
 |---|---|---|---|
 | 14 | [The owner agent (run everything by text)](14-owner-agent.md) | high (acts as the owner) | plan 4; plan 7 for forms; plans 08 to 13 for hand-off kinds |
 
-Plans 07 (tenant paperwork) and 08 to 13 (tenant hand-offs, notices, complaints, move-out, renewals, screener) are on their own branches.
+Plans 08 to 13 (tenant hand-offs, notices, complaints, move-out, renewals, screener) are built on branch `claude/project-thread-6rrzuc`.
 
 ## Suggested order
 

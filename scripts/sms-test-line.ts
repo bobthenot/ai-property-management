@@ -25,6 +25,7 @@ import { Dispatcher } from "../src/intelligence/maintenance/dispatch.js";
 import { SupabaseDispatchStore } from "../src/intelligence/maintenance/dispatch-store.js";
 import { SupabaseOutboundApprovals } from "../src/intelligence/outbound-approvals";
 import { renderJobPage } from "../src/intelligence/maintenance/job-page.js";
+import { handleFormRoute, PaperworkDesk, SupabasePaperworkStore } from "../src/intelligence/paperwork/index.js";
 import { HttpMediaFetcher, SupabasePhotoStore } from "../src/intelligence/maintenance/photos.js";
 import { AnthropicLlm } from "../src/intelligence/llm.js";
 import { governedLlm } from "../src/intelligence/governed-llm.js";
@@ -156,6 +157,15 @@ const dispatcher: Dispatcher = new Dispatcher({
   log,
 });
 
+// Tenant paperwork: requests wait for the owner; form links are proposed for
+// approval (sent by the action executor, npm run actions:execute) and served at /f/<token>.
+const paperwork = new PaperworkDesk({
+  store: new SupabasePaperworkStore(db, propertyId),
+  owner: ownerNotifier,
+  ...(publicBaseUrl ? { baseUrl: publicBaseUrl } : {}),
+  log,
+});
+
 const responder: TestLineResponder = new TestLineResponder({
   model: env("CLAUDE_MODEL", "claude-opus-5-5"),
   directorModel: env("DIRECTOR_MODEL", "claude-haiku-5-5"),
@@ -179,6 +189,7 @@ const responder: TestLineResponder = new TestLineResponder({
   mediaFetcher: new HttpMediaFetcher(process.env.TELNYX_API_KEY ? { bearerToken: process.env.TELNYX_API_KEY } : {}),
   photoStore,
   dispatcher,
+  paperwork,
   log,
 });
 // Safety escalation timer (owner re-alert, backup contact).
@@ -292,6 +303,7 @@ const server = createServer(async (req, res) => {
         return;
       }
     }
+    if (await handleFormRoute(req, res, paperwork, log)) return;
     if (req.method === "POST" && req.url === "/webhooks/telnyx/sms" && publicKey) {
       const rawBody = await readBody(req);
       const check = verifyTelnyxSignature({
@@ -328,6 +340,8 @@ setInterval(() => {
   dispatcher.tick().catch((err) => log("dispatch timer failed:", err));
   // Offers the owner approved in Property OS are sent exactly as approved, once.
   dispatcher.executeApproved().catch((err) => log("approved dispatch failed:", err));
+  // Form links for requests whose form the owner published after the tenant asked.
+  paperwork.tick().catch((err) => log("paperwork timer failed:", err));
 }, 60_000).unref();
 
 // Owner texts: new approvals and hand-offs, reminders, and what the owner approved by text.

@@ -141,7 +141,7 @@ The **weekly brief** (email and home screen) covers deadlines in the next 14 day
 | --- | --- | --- |
 | 0: read | Extract, classify, compute, explain; internal only | All agents in R1 |
 | 1: propose | Drafts, next steps, insights shown to the owner | All agents in R1 |
-| 2: approved action | The owner approves an exact action; the executor sends it | Correspondence and Repairs from R3 |
+| 2: approved action | The owner approves an exact action; the executor sends it | Correspondence and Repairs from R3. Tenant paperwork (plan 7, founder decision 8 December 2026): every form link and every decision text to the tenant is owner-approved; there is no paperwork mandate |
 | 3: standing mandate | Narrow, owner-granted, revocable permission for one intent (for example, a receipt acknowledgement) | Repairs: urgent and emergency contractor dispatch, per property, granted by the owner in the app (`dispatch_mandates`, founder decision 8 December 2026). Other intents only after Checkpoint D, with evidence |
 | Never | Legal notices, money movement, housing decisions, silence-as-consent, routine tradie dispatch without an exact approval | None |
 

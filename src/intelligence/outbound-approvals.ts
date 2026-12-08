@@ -21,14 +21,14 @@ import { AgentDbError, call, type AgentClient } from "../integrations/supabase/a
  * "unknown" and is never re-sent automatically.
  */
 
-export const OUTBOUND_KINDS = ["contractor_dispatch", "contractor_message", "tenant_message", "tenant_notice"] as const;
+export const OUTBOUND_KINDS = ["contractor_dispatch", "contractor_message", "tenant_message", "tenant_form", "tenant_notice"] as const;
 export type OutboundKind = (typeof OUTBOUND_KINDS)[number];
 
 export const outboundActionV1 = z.object({
   id: z.uuid(),
   property_id: z.uuid(),
   kind: z.enum(OUTBOUND_KINDS),
-  subject_kind: z.enum(["maintenance_dispatch", "maintenance_case", "conversation", "notice_recipient"]),
+  subject_kind: z.enum(["maintenance_dispatch", "maintenance_case", "conversation", "consent_request", "notice_recipient"]),
   subject_id: z.uuid(),
   payload: z.record(z.string(), z.unknown()),
   payload_sha256: z.string().regex(/^[0-9a-f]{64}$/),
