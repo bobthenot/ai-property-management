@@ -50,26 +50,36 @@ export async function executeApprovedActions(opts: {
       report.skipped.push(action.id);
       continue;
     }
-    const executing = await opts.approvals.begin(action, opts.provider);
-    if (executing.status !== "executing") {
-      report.skipped.push(action.id);   // expired or its subject closed: never sent
-      continue;
-    }
-    let result: { sent: boolean; providerRef?: string; reason?: string };
+    let started = false;
     try {
-      result = await opts.send(p.channel, p.to, p.text, { executionKey: action.execution_key });
+      const executing = await opts.approvals.begin(action, opts.provider);
+      if (executing.status !== "executing") {
+        report.skipped.push(action.id);   // expired or its subject closed: never sent
+        continue;
+      }
+      started = true;
+      let result: { sent: boolean; providerRef?: string; reason?: string };
+      try {
+        result = await opts.send(p.channel, p.to, p.text, { executionKey: action.execution_key });
+      } catch (err) {
+        opts.log?.("action", action.id, "outcome unknown:", String(err).slice(0, 120));
+        report.unknown.push(action.id);
+        await opts.approvals.finish(executing, "unknown", { failureCode: "provider_no_answer" });
+        continue;
+      }
+      if (result.sent) {
+        report.confirmed.push(action.id);
+        await opts.approvals.finish(executing, "confirmed", { ...(result.providerRef ? { providerRef: result.providerRef } : {}), evidence: { channel: p.channel, provider: opts.provider } });
+      } else {
+        report.failed.push(action.id);
+        await opts.approvals.finish(executing, "failed", { failureCode: "send_failed" });
+      }
     } catch (err) {
-      await opts.approvals.finish(executing, "unknown", { failureCode: "provider_no_answer" });
-      opts.log?.("action", action.id, "outcome unknown:", String(err).slice(0, 120));
-      report.unknown.push(action.id);
-      continue;
-    }
-    if (result.sent) {
-      await opts.approvals.finish(executing, "confirmed", { ...(result.providerRef ? { providerRef: result.providerRef } : {}), evidence: { channel: p.channel, provider: opts.provider } });
-      report.confirmed.push(action.id);
-    } else {
-      await opts.approvals.finish(executing, "failed", { failureCode: "send_failed" });
-      report.failed.push(action.id);
+      // A database error mid-way never stops the other actions (audit H2). An
+      // action left "executing" is marked unknown by the database sweeper.
+      opts.log?.("action", action.id, "could not be completed:", String(err).slice(0, 120));
+      if (!started) report.skipped.push(action.id);
+      else if (![...report.confirmed, ...report.failed, ...report.unknown].includes(action.id)) report.unknown.push(action.id);
     }
   }
   return report;

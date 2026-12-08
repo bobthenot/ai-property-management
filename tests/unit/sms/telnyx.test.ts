@@ -79,6 +79,9 @@ describe("TelnyxSmsProvider", () => {
     expect(await p.send({ from: "+1", to: "+2", text: "hi", idempotencyKey: "k" })).toEqual({ providerMessageId: "tx-1", segments: 1 });
     expect(captured?.url).toBe("https://api.telnyx.com/v2/messages");
     expect((captured?.init.headers as Record<string, string>).Authorization).toBe("Bearer KEY");
+    // Audit M12: a stable key and a timeout on every send.
+    expect((captured?.init.headers as Record<string, string>)["Idempotency-Key"]).toBe("k");
+    expect(captured?.init.signal).toBeInstanceOf(AbortSignal);
     expect(JSON.parse(captured?.init.body as string)).toEqual({ from: "+1", to: "+2", text: "hi", messaging_profile_id: "prof" });
   });
   it("throws a typed error on failure", async () => {

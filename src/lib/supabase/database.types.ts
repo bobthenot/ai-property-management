@@ -2476,6 +2476,9 @@ isOneToOne: false
 "agent_sign_consent_form":
 { Args: { "p_agreement_sha256": string,"p_answers": Json,"p_ip"?: string,"p_property_id": string,"p_signer_name": string,"p_token_hash": string,"p_user_agent"?: string }; Returns: Json
                            },
+"agent_sweep_stuck_dispatches":
+{ Args: { "p_property_id": string,"p_stale_minutes"?: number }; Returns: Json
+                           },
 "agent_sync_owner_approvals":
 { Args: { "p_property_id": string }; Returns: number
                            },

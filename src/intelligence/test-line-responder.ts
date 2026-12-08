@@ -429,6 +429,8 @@ export class TestLineResponder {
     if (notice && reply.needsLandlord && !reply.handoff && agent !== "maintenance") {
       reply = { ...reply, handoff: { kind: "notice_reply", summary: `Reply to your notice: ${reply.landlordNote ?? ""} They wrote: "${text.slice(0, 300)}"`.slice(0, 600) } };
     }
+    let handOff: ResponderResult["handOff"];
+    if (reply.needsLandlord) ({ reply, handOff } = await this.handOff(from, text, reply, agent, ref));
     // A lease answer resting on a "needs the landlord's consent" rule offers to ask.
     if (agent === "lease" && this.opts.paperwork) {
       const next = consentOfferFor(this.opts.leaseRules, direction.leaseTopic, reply.ruleIds, text, now);
@@ -437,8 +439,6 @@ export class TestLineResponder {
         if (!/\?\s*$/.test(reply.text)) reply = { ...reply, text: `${reply.text.trim()} ${offerQuestion(next.language)}` };
       }
     }
-    let handOff: ResponderResult["handOff"];
-    if (reply.needsLandlord) ({ reply, handOff } = await this.handOff(from, text, reply, agent, ref));
     return { ...this.finish(session, content, reply, agent, []), direction, ...(handOff ? { handOff } : {}) };
   }
 

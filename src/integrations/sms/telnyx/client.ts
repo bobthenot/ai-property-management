@@ -11,6 +11,8 @@ export class TelnyxSmsProvider implements SmsProvider {
       messagingProfileId?: string;
       baseUrl?: string;
       fetchImpl?: typeof fetch;
+      /** Gives up waiting after this long (audit M12); the adapter retries with the same key. */
+      timeoutMs?: number;
     },
   ) {}
 
@@ -25,8 +27,11 @@ export class TelnyxSmsProvider implements SmsProvider {
       headers: {
         Authorization: `Bearer ${this.opts.apiKey}`,
         "Content-Type": "application/json",
+        // The same key on every try, so a retry after a lost answer is not a second text.
+        "Idempotency-Key": req.idempotencyKey,
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(this.opts.timeoutMs ?? 15_000),
     });
     const json = (await res.json().catch(() => ({}))) as {
       data?: { id?: string; parts?: number };
