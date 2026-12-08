@@ -334,7 +334,7 @@ declare
   v_old public.consent_form_templates;
   v_row public.consent_form_templates;
   v_agreement text := btrim(replace(coalesce(p_agreement, ''), E'\r\n', E'\n'));
-  v_state text; v_constraint text; v_column text;
+  v_constraint text; v_column text;
 begin
   v_property := private.authorize_property(p_property_id, 'editor', true);
   if p_request_type is null or p_request_type not in ('pet', 'sublet', 'guest', 'alteration') then
@@ -359,7 +359,7 @@ begin
       encode(sha256(convert_to(v_agreement, 'UTF8')), 'hex'), v_actor)
     returning * into v_row;
   exception when check_violation or not_null_violation then
-    get stacked diagnostics v_state = returned_sqlstate, v_constraint = constraint_name, v_column = column_name;
+    get stacked diagnostics v_constraint = constraint_name, v_column = column_name;
     perform private.raise_error(422, 'invalid_field', jsonb_build_object('field', coalesce(nullif(v_column, ''),
       regexp_replace(coalesce(v_constraint, ''), '^consent_form_templates_(.*)_check$', '\1'))));
   end;
