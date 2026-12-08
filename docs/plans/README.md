@@ -1,6 +1,6 @@
-# Build plans: Triana pilot items (8 December 2026)
+# Build plans
 
-Six plans, one per build item Liam asked for on 8 December 2026. Each covers the goal, what is on `main` today (`3f52bca`, after PR #23), the design, schema and migration changes, tests, and open questions. They are plans only: nothing here changes code or the database.
+Plans 1 to 6 are the Triana pilot items Liam asked for on 8 December 2026. Plans 8 to 13 cover the texting agent's gaps and the Applicant Screener (also 8 December, see below). Plan 7 (tenant paperwork) is on branch `claude/tenant-paperwork-plan` and plan 14 (owner agent) is in PR #27. Each covers the goal, what is on `main` today (`3f52bca`, after PR #23), the design, schema and migration changes, tests, and open questions. They are plans only: nothing here changes code or the database.
 
 | # | Plan | Triana task (Sol's ledger, PR #21) | Risk | Depends on |
 |---|---|---|---|---|
@@ -10,6 +10,14 @@ Six plans, one per build item Liam asked for on 8 December 2026. Each covers the
 | 4 | [Separate, limited database access for agents](04-agent-runtime-identity.md) | release blocker 1 in `docs/platform/consolidation.md` §6 | high (security) | none; blocks any hosted agent runtime |
 | 5 | [Lease extraction fixes](05-lease-extraction-fixes.md) | phase-2 §10 item 1 (real reader) | medium | none |
 | 6 | [Remaining texting fixes](06-texting-fixes.md) | TRI-018 groundwork | medium | none (dispatch stays gated) |
+| 7 | Agent-sent paperwork for tenant requests (branch `claude/tenant-paperwork-plan`) | new (Liam, 7 December) | medium | none |
+| 8 | [Owner hand-offs that really reach the owner](08-owner-handoffs.md) | audit H3 | medium | plan 14's `owner_inbox_items` |
+| 9 | [Outbound and building-wide notices](09-tenant-notices.md) | new (Liam, 8 December) | medium | plan 8 |
+| 10 | [Complaint case type](10-complaints.md) | new (Liam, 8 December) | medium | plans 8, 9 |
+| 11 | [Move-out conversation](11-move-out.md) | new (Liam, 8 December) | medium to high | plans 8, 9; plan 7 for the signed notice |
+| 12 | [Lease renewal requests](12-renewal-requests.md) | new (Liam, 8 December) | low to medium | plan 8 |
+| 13 | [Applicant Screener](13-applicant-screener.md) | design input `applicant-screener.md` | high (legal, sensitive data) | plans 4, 8, 14; real-data gate; counsel |
+| 14 | Owner agent (PR #27) | new (Liam, 8 December) | see PR | none |
 
 ## Suggested order
 
@@ -18,12 +26,23 @@ Six plans, one per build item Liam asked for on 8 December 2026. Each covers the
 3. **Plan 4** (agent identity) before any agent runs anywhere but a founder's machine.
 4. **Plan 2** (tasks, notes, photos), then **plan 3** (supply lists), which reuses plan 2's task table.
 
+For plans 8 to 13:
+
+1. **Plan 14's owner inbox, then plan 8**: every other plan here hands work to the owner, and today those hand-offs go nowhere (audit H3).
+2. **Plan 12** (renewals) and **plan 10** (complaints): small, mostly a sub-agent plus one table.
+3. **Plan 9** (notices), then **plan 11** (move-out), which uses plan 9's notice copy and plan 7's signed form.
+4. **Plan 13** (screener) last, slice by slice: slice 1 (criteria and rules engine) needs no applicant data and can start any time; slices 2 to 5 wait for plan 4, the real-data gate and counsel review of the first jurisdiction.
+
+Migration slots for plans 8 to 14 (after plan 7's `20261209200000`): `20261210010000` owner inbox (plan 14, also used by plan 8), `20261210020000` notices, `20261210030000` complaints, `20261210040000` move-outs, `20261210050000` renewal requests, `20261210060000` applicant screening. Plan 14's other migrations start at `20261210070000`.
+
 ## Decisions these plans follow
 
 - **Claude may read real tenant data** (Liam, 7 December 2026). This lets Claude read real leases and messages while building and testing. It does not by itself open the platform's real-data gate (TRI-001: EU hosting, GDPR basics, workspace classification), which still blocks real data on shared staging. Real lease content never goes in git.
 - **All data lives in Supabase.** No local-file or in-memory stores outside unit tests.
 - **Released migrations are immutable.** Every change is a new forward-only migration after `20261208010000_dispatch_mandate.sql`, and the readiness version moves to the newest one.
-- **Dispatch rule** (Liam, 7 December 2026, merged in PR #23): urgent and emergency jobs go to the contractor at once under the owner's standing mandate, with a copy to the owner; routine jobs wait for the owner's approval. **This conflicts with Sol's Phase 2 policy** (`docs/platform/phase-2.md` §2: "A contractor is contacted only after the owner approves the exact message"). The mandate keeps Sol's approval lifecycle (the runtime approves under a recorded owner rule, checked by the database), but Sol should confirm.
+- **Dispatch rule** (Liam, 7 December 2026, merged in PR #23): urgent and emergency jobs go to the contractor at once under the owner's standing mandate, with a copy to the owner; routine jobs wait for the owner's approval. This was an exception to Sol's Phase 2 policy (`docs/platform/phase-2.md` §2); **Sol approved auto-sending urgent repairs** (Liam, 8 December 2026). Everything else still follows Sol's rule that a message goes out only after the owner approves its exact text.
+- **Email and voicemail channels are off the plan for now** (Liam, 8 December 2026). Their plan PRs (#5, #6) stay open but are not being built; plans 8 to 13 use SMS and the owner app only.
+- **No hand-off without a real alert** (plan 8): the tenant is told something was passed on only when the owner was actually alerted.
 - **Tenant texts read like a person** texting: short, a follow-up question, no lease citations unless asked (`src/intelligence/sms-style.ts`).
 
 ## Where Sol's PR #21 overlaps
