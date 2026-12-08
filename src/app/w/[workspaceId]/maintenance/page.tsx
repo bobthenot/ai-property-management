@@ -4,6 +4,7 @@ import Link from "next/link";
 import { canEdit, loadOrNotFound, requirePageSession, requireUuid } from "@/lib/page-session";
 import { listCases, listLoggedRequests } from "@/modules/cases";
 import { getWorkspace, listProperties } from "@/modules/records";
+import { listVendors, TRADES } from "@/modules/vendors";
 import { CommandButton } from "@/ui/command-button";
 import { Badge, Card, EmptyState, PageHeader } from "@/ui/primitives";
 
@@ -21,7 +22,9 @@ export default async function MaintenancePage({ params }: { params: Promise<{ wo
   requireUuid(workspaceId);
   const { supabase, user } = await requirePageSession();
   const { role } = await loadOrNotFound(() => getWorkspace(supabase, workspaceId, user.id));
-  const [cases, requests, properties] = await Promise.all([listCases(supabase, workspaceId), listLoggedRequests(supabase, workspaceId), listProperties(supabase, workspaceId)]);
+  const [cases, requests, properties, vendors] = await Promise.all([listCases(supabase, workspaceId), listLoggedRequests(supabase, workspaceId), listProperties(supabase, workspaceId), listVendors(supabase, workspaceId)]);
+  const activeVendors = vendors.filter((v) => v.status === "active");
+  const uncovered = TRADES.filter((t) => t.category !== "other" && !activeVendors.some((v) => v.services.some((s) => s.category === t.category)));
   const newRequests = requests.filter((r) => !r.caseId);
   const editable = canEdit(role);
   const base = `/w/${workspaceId}`;
@@ -47,6 +50,23 @@ export default async function MaintenancePage({ params }: { params: Promise<{ wo
           </ul>
         </Card>
       )}
+      <Card
+        title="Your vendors"
+        actions={
+          <Link className={activeVendors.length === 0 ? "btn btn-primary btn-small" : "btn btn-secondary btn-small"} href={`${base}/maintenance/vendors`}>
+            {activeVendors.length === 0 ? "Add your vendors" : "Manage vendors"}
+          </Link>
+        }
+      >
+        {activeVendors.length === 0 ? (
+          <p className="muted">Add the plumber, electrician or handyman you already use, by typing them in or uploading your contacts. Until then, every repair comes to you.</p>
+        ) : (
+          <p className="muted">
+            {activeVendors.length} vendor{activeVendors.length === 1 ? "" : "s"} on file.{" "}
+            {uncovered.length > 0 ? `Nobody yet for ${uncovered.map((t) => t.label.toLowerCase()).join(", ")}: those jobs come to you.` : "Every kind of job has someone."}
+          </p>
+        )}
+      </Card>
       <Card title="Repairs">
         {cases.length === 0 ? (
           <EmptyState title="No repairs recorded">

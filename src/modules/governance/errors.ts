@@ -19,7 +19,7 @@ export class DomainError extends Error {
 }
 
 /** Keys of the database error detail that may be shown to clients. */
-const SAFE_DETAIL_KEYS = new Set(["field", "entity", "current_version", "required_role", "max_depth", "state"]);
+const SAFE_DETAIL_KEYS = new Set(["field", "entity", "current_version", "required_role", "max_depth", "state", "row"]);
 
 function safeDetails(raw: unknown): Record<string, unknown> {
   if (typeof raw !== "string" || raw.length === 0 || raw.length > 2000) return {};
