@@ -30,6 +30,7 @@ import { AnthropicLlm } from "../src/intelligence/llm.js";
 import { governedLlm } from "../src/intelligence/governed-llm.js";
 import { assertLiveChannelsAllowed } from "../src/integrations/policy.js";
 import { call } from "../src/integrations/supabase/agent-db.js";
+import { SupabaseTenantCaseStore } from "../src/intelligence/tenant-cases/index.js";
 import { OwnerDesk, SupabaseOwnerStore } from "../src/intelligence/owner/index.js";
 import { executeApprovedActions } from "../src/intelligence/action-executor.js";
 import { startAgentRuntime } from "./lib/agent-runtime.js";
@@ -170,6 +171,8 @@ const responder: TestLineResponder = new TestLineResponder({
   // Fallback if the inbox item could not be saved: a review flag in the app (audit H3).
   followUps: { record: (contact, reason) => store.flagForReview(contact, reason) },
   maintenanceRecords: new SupabaseMaintenanceRecords(db, propertyId),
+  // Complaints, move-outs and renewal requests (plans 10-12).
+  tenantCases: new SupabaseTenantCaseStore(db, propertyId),
   ownerNotifier,
   llm,
   // Telnyx inbound media links are pre-signed; the key is only tried if they answer 401/403.

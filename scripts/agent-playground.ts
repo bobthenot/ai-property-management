@@ -42,6 +42,7 @@ import { startAgentRuntime } from "./lib/agent-runtime.js";
 import { TestLineResponder, type ResponderResult } from "../src/intelligence/test-line-responder.js";
 import { governedLlm } from "../src/intelligence/governed-llm.js";
 import { AnthropicLlm } from "../src/intelligence/llm.js";
+import { SupabaseTenantCaseStore } from "../src/intelligence/tenant-cases/index.js";
 import { OwnerDesk, SupabaseOwnerStore, type HandoffInput } from "../src/intelligence/owner/index.js";
 import { executeApprovedActions } from "../src/intelligence/action-executor.js";
 import { SupabaseConversationStore } from "../src/intelligence/supabase-stores.js";
@@ -121,6 +122,7 @@ const responder: TestLineResponder = new TestLineResponder({
   ...(leaseSections ? { leaseSections } : {}),
   ownerNotifier,
   // Answers that need the owner open a typed item in the owner's inbox (plan 08).
+  ...(ownerOn ? { tenantCases: new SupabaseTenantCaseStore(runtime.db, runtime.propertyId) } : {}),
   ...(ownerDesk ? { ownerHandoffs: { handoff: (input: HandoffInput) => ownerDesk.handoff(input) } } : {}),
   // Paid calls only through the governed client (durable budget, timeout, usage).
   llm,

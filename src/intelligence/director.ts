@@ -8,7 +8,7 @@ import type { LlmClient } from "./llm.js";
  * as a second safety net, never instead of it.
  */
 
-export const AGENTS = ["safety", "legal", "maintenance", "lease", "general"] as const;
+export const AGENTS = ["safety", "legal", "maintenance", "complaint", "lease", "general"] as const;
 export type SubAgent = (typeof AGENTS)[number];
 
 export const HAZARD_KINDS = [
@@ -41,9 +41,11 @@ export const DIRECTOR_PROMPT = `You read text messages that tenants send to thei
 
 3. maintenance: something in the home is broken, leaking, not working or damaged; pests; appliances; locks; follow-ups about a repair.
 
-4. lease: whether something is allowed, what the lease or house rules say, or their account (pets, guests, subletting, painting, parking, quiet hours, notice periods, moving out, deposits, rent amount, rent due dates, payments, balances).
+4. complaint: the tenant is unhappy about another person or a shared space: noise, smoke or smells from another home, a neighbour's behaviour, guests, other people's pets, mess or misuse of a shared kitchen, bathroom, laundry, yard or parking, rubbish. Something broken is maintenance, even if a neighbour caused it ("water from upstairs is coming through my ceiling"). A threat or violence is safety; harassment or discrimination is legal. Asking what the quiet hours or house rules are, without complaining, is lease.
 
-5. general: greetings, thanks, and everything else.
+5. lease: whether something is allowed, what the lease or house rules say, or their account (pets, guests, subletting, painting, parking, quiet hours, notice periods, moving out, deposits, rent amount, rent due dates, payments, balances).
+
+6. general: greetings, thanks, and everything else.
 
 hazard is "none" unless agent is safety.
 lease_topic: when agent is lease, the topic the question is about, from the list in the schema; otherwise "other".

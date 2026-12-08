@@ -14,6 +14,7 @@ import { buildProposal, raise, type MaintenanceIntake } from "./maintenance/inta
 import { downloadPhotos, visionImages, type DownloadedPhoto, type MediaFetcher, type PhotoStore } from "./maintenance/photos.js";
 import type { VisitBooked } from "./maintenance/dispatch.js";
 import type { PropertyContextV1 } from "./property-context.js";
+import { TenantCaseDesk, type CaseRefs, type CaseState, type TenantCaseStore } from "./tenant-cases/index.js";
 import { SafetyDesk, crisisLineFor, ownerNotifierSink, emergencyNumberFor, hazardSignals, looksSpanish, type Incident, type SafetyAlertSink, type SafetyContacts, type SafetyIncidentStore, type SafetyPolicy } from "./safety/index.js";
 
 /**
@@ -29,7 +30,7 @@ import { SafetyDesk, crisisLineFor, ownerNotifierSink, emergencyNumberFor, hazar
  * shared inbound pipeline and the Intake agent until they are built.
  */
 
-export type Responder = SubAgent;
+export type Responder = SubAgent | "move_out" | "renewal";
 
 export interface TestLineResponderOptions {
   /** Model for the sub-agents. */
@@ -60,6 +61,8 @@ export interface TestLineResponderOptions {
    * store and notifier are the fallback if the item could not be saved.
    */
   ownerHandoffs?: OwnerHandoffs;
+  /** Where complaints, move-outs and renewal requests are recorded (plans 10-12). Without it they are still handed to the owner. */
+  tenantCases?: TenantCaseStore;
   /** Where each conversation's working state is kept. Defaults to memory only (tests). */
   conversations?: ConversationStore;
   /** Where maintenance requests and their proposals are recorded. Defaults to none (tests). */
@@ -134,6 +137,10 @@ export interface Session {
   maintenance?: MaintenanceIntake;
   /** An open legal or accommodation case: later texts go to it until the owner closes it. */
   legalCaseId?: string;
+  /** A complaint, move-out or renewal request still collecting details. */
+  tenantCase?: CaseState;
+  /** The complaint, move-out and renewal records this number opened. */
+  cases?: CaseRefs;
 }
 
 /**
@@ -190,6 +197,8 @@ export class TestLineResponder {
   private readonly emergencyNumber: string;
   /** The legal sub-agent; call legal.tick() on a timer for owner reminders. */
   readonly legal: LegalAgent;
+  /** Complaints, move-outs and renewal requests (plans 10-12). */
+  private readonly cases: TenantCaseDesk;
 
   constructor(private readonly opts: TestLineResponderOptions) {
     // Phase 2: no implicit paid client. Callers pass a governed LlmClient
@@ -224,6 +233,16 @@ export class TestLineResponder {
     if (opts.leaseRules && opts.leaseRules.propertyId !== opts.property.property.id) {
       throw new Error("Lease rules belong to a different property; refusing to start");
     }
+    this.cases = new TenantCaseDesk({
+      llm: this.llm,
+      model: opts.directorModel,
+      timezone: p.timezone,
+      monthFirst: p.countryCode === "US",
+      ...(opts.leaseRules ? { leaseRules: opts.leaseRules } : {}),
+      ...(opts.tenantCases ? { store: opts.tenantCases } : {}),
+      ...(opts.log ? { log: opts.log } : {}),
+      ...(opts.now ? { now: opts.now } : {}),
+    });
   }
 
   async respond(from: string, text: string, media: MediaRef[] = []): Promise<ResponderResult> {
@@ -324,6 +343,19 @@ export class TestLineResponder {
     if (session.lastResponder === "maintenance" && session.repairOpen && agent === "general") agent = "maintenance";
     if (photos && session.maintenance && agent === "general") agent = "maintenance";
 
+    // 5. Complaints, move-outs and renewal requests (plans 10-12): code flows,
+    //    and a complaint that turns out to be about danger goes to the safety desk.
+    const caseTurn = await this.cases.handle(session, from, text, [...session.turns, { role: "user", content }], agent, ref.conversationId);
+    if (caseTurn?.unsafe) return { ...(await this.safetyReply(session, from, text, content, ["director_other_danger"])), direction };
+    if (caseTurn) {
+      let caseReply = caseTurn.reply;
+      let caseHandOff: ResponderResult["handOff"];
+      if (caseReply.needsLandlord) ({ reply: caseReply, handOff: caseHandOff } = await this.handOff(from, text, caseReply, caseTurn.responder, ref));
+      return { ...this.finish(session, content, caseReply, caseTurn.responder, []), direction, ...(caseHandOff ? { handOff: caseHandOff } : {}) };
+    }
+    // A complaint the case desk could not take (it always takes them) falls back to general.
+    if (agent === "complaint") agent = "general";
+
     const deps: AgentDeps = {
       llm: this.llm,
       model: this.opts.model,
@@ -376,7 +408,7 @@ export class TestLineResponder {
     from: string,
     text: string,
     reply: AgentReply,
-    agent: SubAgent | "complaint" | "move_out" | "renewal" = "general",
+    agent: Responder = "general",
     ref: ConversationRef = {},
   ): Promise<{ reply: AgentReply; handOff: NonNullable<ResponderResult["handOff"]> }> {
     const log = this.opts.log ?? (() => undefined);

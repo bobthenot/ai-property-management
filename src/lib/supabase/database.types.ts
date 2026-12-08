@@ -1031,6 +1031,64 @@ isOneToOne: false
       referencedColumns: ["workspace_id","property_id","id"]
     }
                   ]
+                },"move_out_events": {
+                  Row: {
+                    "actor_kind": string,"actor_user_id": string | null,"created_at": string,"detail": NonNullable<Json>,"event_type": string,"id": string,"move_out_id": string,"property_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_kind": string,"actor_user_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"event_type": string,"id"?: string,"move_out_id": string,"property_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "actor_kind"?: string,"actor_user_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"event_type"?: string,"id"?: string,"move_out_id"?: string,"property_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "move_out_events_move_out_fkey"
+      columns: ["workspace_id","property_id","move_out_id"]
+isOneToOne: false
+      referencedRelation: "move_outs"
+      referencedColumns: ["workspace_id","property_id","id"]
+    }
+                  ]
+                },"move_outs": {
+                  Row: {
+                    "cancelled_at": string | null,"confirmed_at": string | null,"contact_address": string,"conversation_id": string | null,"created_at": string,"created_by": string | null,"earliest_valid_date": string | null,"early": boolean,"id": string,"initiated_by": string,"note": string | null,"notice_id": string | null,"property_id": string,"requested_date": string | null,"status": string,"tenancy_id": string | null,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cancelled_at"?: string | null,"confirmed_at"?: string | null,"contact_address": string,"conversation_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"earliest_valid_date"?: string | null,"early"?: boolean,"id"?: string,"initiated_by"?: string,"note"?: string | null,"notice_id"?: string | null,"property_id": string,"requested_date"?: string | null,"status"?: string,"tenancy_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "cancelled_at"?: string | null,"confirmed_at"?: string | null,"contact_address"?: string,"conversation_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"earliest_valid_date"?: string | null,"early"?: boolean,"id"?: string,"initiated_by"?: string,"note"?: string | null,"notice_id"?: string | null,"property_id"?: string,"requested_date"?: string | null,"status"?: string,"tenancy_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "move_outs_conversation_fkey"
+      columns: ["workspace_id","property_id","conversation_id"]
+isOneToOne: false
+      referencedRelation: "conversations"
+      referencedColumns: ["workspace_id","property_id","id"]
+    },{
+      foreignKeyName: "move_outs_notice_fkey"
+      columns: ["workspace_id","property_id","notice_id"]
+isOneToOne: false
+      referencedRelation: "tenancy_notices"
+      referencedColumns: ["workspace_id","property_id","id"]
+    },{
+      foreignKeyName: "move_outs_property_fkey"
+      columns: ["workspace_id","property_id"]
+isOneToOne: false
+      referencedRelation: "properties"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "move_outs_tenancy_fkey"
+      columns: ["workspace_id","property_id","tenancy_id"]
+isOneToOne: false
+      referencedRelation: "tenancies"
+      referencedColumns: ["workspace_id","property_id","id"]
+    }
+                  ]
                 },"outbound_actions": {
                   Row: {
                     "created_at": string,"decided_at": string | null,"decided_by": string | null,"decision_note": string | null,"delivery_evidence": Json | null,"execution_key": string,"execution_started_at": string | null,"expires_at": string,"failure_code": string | null,"id": string,"kind": string,"outcome_at": string | null,"payload": NonNullable<Json>,"payload_sha256": string,"property_id": string,"proposed_at": string,"proposed_by": string | null,"proposed_by_kind": string,"provider": string | null,"provider_ref": string | null,"status": string,"subject_id": string,"subject_kind": string,"summary": string,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
@@ -1267,6 +1325,58 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "properties"
       referencedColumns: ["workspace_id","id"]
+    }
+                  ]
+                },"renewal_request_events": {
+                  Row: {
+                    "actor_kind": string,"actor_user_id": string | null,"created_at": string,"detail": NonNullable<Json>,"event_type": string,"id": string,"property_id": string,"request_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_kind": string,"actor_user_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"event_type": string,"id"?: string,"property_id": string,"request_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "actor_kind"?: string,"actor_user_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"event_type"?: string,"id"?: string,"property_id"?: string,"request_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "renewal_request_events_request_fkey"
+      columns: ["workspace_id","property_id","request_id"]
+isOneToOne: false
+      referencedRelation: "renewal_requests"
+      referencedColumns: ["workspace_id","property_id","id"]
+    }
+                  ]
+                },"renewal_requests": {
+                  Row: {
+                    "contact_address": string,"conversation_id": string | null,"created_at": string,"created_by": string | null,"decided_at": string | null,"id": string,"initiated_by": string,"lease_ends_on": string | null,"owner_note": string | null,"property_id": string,"status": string,"tenancy_id": string | null,"tenant_questions": string | null,"term_wanted": string | null,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "contact_address": string,"conversation_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"id"?: string,"initiated_by"?: string,"lease_ends_on"?: string | null,"owner_note"?: string | null,"property_id": string,"status"?: string,"tenancy_id"?: string | null,"tenant_questions"?: string | null,"term_wanted"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "contact_address"?: string,"conversation_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"id"?: string,"initiated_by"?: string,"lease_ends_on"?: string | null,"owner_note"?: string | null,"property_id"?: string,"status"?: string,"tenancy_id"?: string | null,"tenant_questions"?: string | null,"term_wanted"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "renewal_requests_conversation_fkey"
+      columns: ["workspace_id","property_id","conversation_id"]
+isOneToOne: false
+      referencedRelation: "conversations"
+      referencedColumns: ["workspace_id","property_id","id"]
+    },{
+      foreignKeyName: "renewal_requests_property_fkey"
+      columns: ["workspace_id","property_id"]
+isOneToOne: false
+      referencedRelation: "properties"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "renewal_requests_tenancy_fkey"
+      columns: ["workspace_id","property_id","tenancy_id"]
+isOneToOne: false
+      referencedRelation: "tenancies"
+      referencedColumns: ["workspace_id","property_id","id"]
     }
                   ]
                 },"review_flags": {
@@ -1583,6 +1693,58 @@ isOneToOne: false
       referencedColumns: ["workspace_id","property_id","id"]
     }
                   ]
+                },"tenant_complaint_events": {
+                  Row: {
+                    "actor_kind": string,"actor_user_id": string | null,"complaint_id": string,"created_at": string,"detail": NonNullable<Json>,"event_type": string,"id": string,"property_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_kind": string,"actor_user_id"?: string | null,"complaint_id": string,"created_at"?: string,"detail"?: NonNullable<Json>,"event_type": string,"id"?: string,"property_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "actor_kind"?: string,"actor_user_id"?: string | null,"complaint_id"?: string,"created_at"?: string,"detail"?: NonNullable<Json>,"event_type"?: string,"id"?: string,"property_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tenant_complaint_events_complaint_fkey"
+      columns: ["workspace_id","property_id","complaint_id"]
+isOneToOne: false
+      referencedRelation: "tenant_complaints"
+      referencedColumns: ["workspace_id","property_id","id"]
+    }
+                  ]
+                },"tenant_complaints": {
+                  Row: {
+                    "category": string,"contact_address": string,"conversation_id": string | null,"created_at": string,"created_by": string | null,"happening_now": boolean,"id": string,"last_reported_at": string,"location": string | null,"opened_at": string,"property_id": string,"protected_until": string,"report_count": number,"resolution_note": string | null,"resolved_at": string | null,"status": string,"summary": string,"tenancy_id": string | null,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category": string,"contact_address": string,"conversation_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"happening_now"?: boolean,"id"?: string,"last_reported_at"?: string,"location"?: string | null,"opened_at"?: string,"property_id": string,"protected_until": string,"report_count"?: number,"resolution_note"?: string | null,"resolved_at"?: string | null,"status"?: string,"summary": string,"tenancy_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "category"?: string,"contact_address"?: string,"conversation_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"happening_now"?: boolean,"id"?: string,"last_reported_at"?: string,"location"?: string | null,"opened_at"?: string,"property_id"?: string,"protected_until"?: string,"report_count"?: number,"resolution_note"?: string | null,"resolved_at"?: string | null,"status"?: string,"summary"?: string,"tenancy_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tenant_complaints_conversation_fkey"
+      columns: ["workspace_id","property_id","conversation_id"]
+isOneToOne: false
+      referencedRelation: "conversations"
+      referencedColumns: ["workspace_id","property_id","id"]
+    },{
+      foreignKeyName: "tenant_complaints_property_fkey"
+      columns: ["workspace_id","property_id"]
+isOneToOne: false
+      referencedRelation: "properties"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "tenant_complaints_tenancy_fkey"
+      columns: ["workspace_id","property_id","tenancy_id"]
+isOneToOne: false
+      referencedRelation: "tenancies"
+      referencedColumns: ["workspace_id","property_id","id"]
+    }
+                  ]
                 },"vacancies": {
                   Row: {
                     "available_from": string,"created_at": string,"created_by": string,"criteria_set_id": string,"id": string,"label": string,"max_applications": number,"monthly_rent_minor": number,"property_id": string,"space_id": string | null,"status": string,"token_hash": string,"updated_at": string,"updated_by": string | null,"version": number,"workspace_id": string
@@ -1822,11 +1984,17 @@ isOneToOne: false
 "agent_begin_outbound_action":
 { Args: { "p_action_id": string,"p_payload_sha256": string,"p_provider": string }; Returns: Json
                            },
+"agent_cancel_move_out":
+{ Args: { "p_contact": string,"p_move_out_id": string,"p_property_id": string }; Returns: Json
+                           },
 "agent_claim_extraction":
 { Args: { "p_worker": string }; Returns: Json
                            },
 "agent_close_owner_item":
 { Args: { "p_item_id": string,"p_property_id": string,"p_status": string }; Returns: Json
+                           },
+"agent_complaint_status":
+{ Args: { "p_complaint_id": string,"p_contact": string,"p_property_id": string }; Returns: Json
                            },
 "agent_confirm_owner_phone":
 { Args: { "p_code": string,"p_phone": string,"p_property_id": string }; Returns: Json
@@ -2013,11 +2181,23 @@ isOneToOne: false
 "agent_mark_inbound_seen":
 { Args: { "p_endpoint_id": string,"p_provider_message_id": string }; Returns: boolean
                            },
+"agent_move_out_status":
+{ Args: { "p_contact": string,"p_move_out_id": string,"p_property_id": string }; Returns: Json
+                           },
+"agent_open_complaint":
+{ Args: { "p_complaint": Json,"p_property_id": string }; Returns: Json
+                           },
 "agent_open_dispatch":
 { Args: { "p_dispatch": Json,"p_property_id": string,"p_request_id": string }; Returns: Json
                            },
+"agent_open_move_out":
+{ Args: { "p_move": Json,"p_property_id": string }; Returns: Json
+                           },
 "agent_open_owner_item":
 { Args: { "p_item": Json,"p_property_id": string }; Returns: Json
+                           },
+"agent_open_renewal_request":
+{ Args: { "p_property_id": string,"p_request": Json }; Returns: Json
                            },
 "agent_owner_approvers":
 { Args: { "p_property_id": string }; Returns: Json
@@ -2058,6 +2238,9 @@ isOneToOne: false
 "agent_record_owner_alert":
 { Args: { "p_error"?: string,"p_item_id": string,"p_property_id": string,"p_recipient": string,"p_sent": boolean }; Returns: Json
                            },
+"agent_record_renewal_reply":
+{ Args: { "p_contact": string,"p_property_id": string,"p_reply": string,"p_request_id": string }; Returns: Json
+                           },
 "agent_register_endpoint":
 { Args: { "p_address": string,"p_channel": string,"p_label"?: string,"p_property_id": string,"p_provider": string }; Returns: {
               "address": string,
@@ -2080,6 +2263,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"agent_renewal_status":
+{ Args: { "p_contact": string,"p_property_id": string,"p_request_id": string }; Returns: Json
+                           },
 "agent_reserve_model_budget":
 { Args: { "p_budget_id": string,"p_estimate_micros": number,"p_model": string,"p_operation": string }; Returns: string
                            },
@@ -2194,6 +2380,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"answer_renewal_request":
+{ Args: { "p_correlation_id"?: string,"p_note"?: string,"p_request_id": string,"p_status": string }; Returns: Json
+                           },
 "applicant_add_person":
 { Args: { "p_full_name": string,"p_role": string,"p_token": string }; Returns: Json
                            },
@@ -2252,8 +2441,14 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"close_move_out":
+{ Args: { "p_correlation_id"?: string,"p_move_out_id": string,"p_note"?: string,"p_status": string }; Returns: Json
+                           },
 "close_vacancy":
 { Args: { "p_correlation_id"?: string,"p_status": string,"p_vacancy_id": string }; Returns: Json
+                           },
+"confirm_move_out_notice":
+{ Args: { "p_correlation_id"?: string,"p_ends_on": string,"p_given_on": string,"p_move_out_id": string,"p_tenancy_id": string }; Returns: Json
                            },
 "create_asset":
 { Args: { "p_category": string,"p_condition"?: string,"p_correlation_id"?: string,"p_description"?: string,"p_idempotency_key"?: string,"p_installed_on"?: string,"p_label": string,"p_manufacturer"?: string,"p_model"?: string,"p_property_id": string,"p_space_id"?: string,"p_warranty_expires_on"?: string }; Returns: {
@@ -2965,6 +3160,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"update_complaint":
+{ Args: { "p_complaint_id": string,"p_correlation_id"?: string,"p_note"?: string,"p_status": string }; Returns: Json
+                           },
 "update_expense":
 { Args: { "p_correlation_id"?: string,"p_expected_version": number,"p_expense_id": string,"p_invoice_document_id"?: string,"p_paid_on"?: string,"p_status"?: string }; Returns: {
               "amount_minor": number,
