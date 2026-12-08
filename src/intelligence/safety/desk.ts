@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { SAFETY_CLOSED, SAFETY_CLOSED_ES, safetyFollowUp, safetyReply, type SafetyNumbers } from "./replies.js";
+import { safetyClosed, safetyFollowUp, safetyReply, type SafetyNumbers } from "./replies.js";
 import { kindsOfSignals, looksSpanish, normalise, primaryKind, type SafetyKind } from "./screen.js";
 
 /**
@@ -208,10 +208,9 @@ export class SafetyDesk {
         dispatched: false,
         log: [],
       };
-      const reply = safetyReply(kind, this.opts.numbers, lang);
-      await this.alert(inc, "owner", "opened", kind);
+      const alerted = await this.alert(inc, "owner", "opened", kind);
       await this.store.save(inc);
-      return { text: reply, incident: inc, kind };
+      return { text: safetyReply(kind, this.opts.numbers, lang, alerted), incident: inc, kind };
     }
 
     live.lastTenantTextAt = now;
@@ -222,20 +221,20 @@ export class SafetyDesk {
       live.status = "closed";
       live.closedAt = now;
       const kind = primaryKind(live.kinds);
-      await this.alert(live, "owner", "closed", kind);
+      const alerted = await this.alert(live, "owner", "closed", kind);
       if (live.backupAlerted) await this.alert(live, "backup", "closed", kind);
       await this.store.save(live);
-      return { text: lang === "es" ? SAFETY_CLOSED_ES : SAFETY_CLOSED, incident: live, kind };
+      return { text: safetyClosed(lang, alerted), incident: live, kind };
     }
 
     if (newKinds.length > 0) {
       live.kinds = [...new Set([...live.kinds.filter((k) => k !== "other_danger"), ...newKinds])];
       live.signals = [...new Set([...live.signals, ...signals])];
       const kind = primaryKind(newKinds);
-      await this.alert(live, "owner", "update", kind);
+      const alerted = await this.alert(live, "owner", "update", kind);
       if (live.backupAlerted) await this.alert(live, "backup", "update", kind);
       await this.store.save(live);
-      return { text: safetyReply(kind, this.opts.numbers, lang), incident: live, kind };
+      return { text: safetyReply(kind, this.opts.numbers, lang, alerted), incident: live, kind };
     }
 
     const kind = primaryKind(live.kinds);
@@ -312,21 +311,24 @@ export class SafetyDesk {
     }
   }
 
-  private async alert(inc: Incident, recipient: AlertRecipient, event: SafetyAlert["event"], kind: SafetyKind) {
+  /** True only when the alert was actually sent. */
+  private async alert(inc: Incident, recipient: AlertRecipient, event: SafetyAlert["event"], kind: SafetyKind): Promise<boolean> {
     const c = this.opts.contacts ?? {};
     const to =
       recipient === "owner" ? c.owner : recipient === "backup" ? c.backup : c.resolveUrgentTradie ? await c.resolveUrgentTradie().catch(() => undefined) : c.urgentTradie;
     const base: Omit<SafetyAlert, "to"> = { incidentId: inc.id, recipient, event, kind, text: alertText(inc, recipient, event, kind, this.opts.propertyLabel) };
     if (!to) {
       inc.log.push({ at: this.now(), alert: { ...base, to: "" }, sent: false, reason: `no ${recipient} contact` });
-      return;
+      return false;
     }
     const alert = { ...base, to };
     try {
       const r = await this.sink.send(alert);
       inc.log.push({ at: this.now(), alert, sent: r.sent, ...(r.reason ? { reason: r.reason } : {}) });
+      return r.sent;
     } catch (err) {
       inc.log.push({ at: this.now(), alert, sent: false, reason: err instanceof Error ? err.message.slice(0, 120) : "send failed" });
+      return false;
     }
   }
 }

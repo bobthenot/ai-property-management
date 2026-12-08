@@ -23,6 +23,7 @@ import {
   urgentSafetyTradie,
 } from "../../src/intelligence/supabase-stores";
 import { TestLineResponder } from "../../src/intelligence/test-line-responder";
+import { listInbox, resolveReviewFlag } from "../../src/modules/cases";
 import { admin, anonClient, createTestUser, createWorkspace, grant, runId, signIn, stack, type UserClient } from "../support/local";
 import { activate, enterTerms } from "../support/tenancy";
 
@@ -322,6 +323,41 @@ describe("test line responder on Supabase", () => {
     expect(r2.incident?.id).toBe(r1.incident?.id);
     const conv = await new SupabaseConversationStore(db, endpointId).load(tenant);
     expect(conv.session.turns).toHaveLength(4);
+  });
+});
+
+describe("landlord follow-ups (audit H3)", () => {
+  it("saves the hand-off for the owner's Inbox, and only members who can edit mark it done", async () => {
+    const setup = await loadAgentProperty(db, propertyId);
+    const store = new SupabaseSmsStore(db, endpointId);
+    const down: LlmClient = { complete: async () => { throw new Error("model_timeout"); } } as never;
+    const responder = new TestLineResponder({
+      model: "m",
+      directorModel: "m",
+      property: setup.context,
+      llm: down,
+      conversations: new SupabaseConversationStore(db, endpointId),
+      followUps: { record: (contact, reason) => store.flagForReview(contact, reason) },
+    });
+    const r = await responder.respond("+15550000005", "when do the bins go out?");
+    expect(r.handOff).toEqual({ saved: true, notified: false });
+    expect(r.text).toMatch(/landlord will follow up/);
+
+    const inbox = await listInbox(editor, workspaceId);
+    const item = inbox.find((e) => e.kind === "review_flag" && e.title === "A tenant is waiting for your reply");
+    expect(item?.detail).toContain('They wrote: "when do the bins go out?"');
+    expect(item?.version).toBe(1);
+
+    const meta = { correlationId: crypto.randomUUID() };
+    // A viewer can read it but not close it; another workspace's owner cannot even see it.
+    await expect(resolveReviewFlag(member, item!.id, 1, meta)).rejects.toMatchObject({ status: 403 });
+    await expect(resolveReviewFlag(outsider, item!.id, 1, meta)).rejects.toMatchObject({ status: 404 });
+    await expect(resolveReviewFlag(editor, item!.id, 2, meta)).rejects.toMatchObject({ status: 409 });
+    const done = await resolveReviewFlag(editor, item!.id, 1, meta);
+    expect(done.status).toBe("resolved");
+    expect((await listInbox(editor, workspaceId)).some((e) => e.id === item!.id)).toBe(false);
+    const audit = await editor.from("audit_events").select("event_type").eq("entity_id", item!.id);
+    expect(audit.data?.map((a) => a.event_type).sort()).toEqual(["review.flagged", "review.resolved"]);
   });
 });
 

@@ -2356,6 +2356,9 @@ isOneToOne: false
 "reserve_lease_document":
 { Args: { "p_byte_size": number,"p_correlation_id"?: string,"p_media_type": string,"p_original_name": string,"p_property_id": string,"p_sha256": string,"p_tenancy_label": string }; Returns: Json
                            },
+"resolve_review_flag":
+{ Args: { "p_correlation_id"?: string,"p_expected_version": number,"p_flag_id": string }; Returns: Json
+                           },
 "reverse_payment":
 { Args: { "p_correlation_id"?: string,"p_expected_version": number,"p_payment_id": string,"p_reason": string }; Returns: {
               "amount_minor": number,

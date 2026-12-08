@@ -5,6 +5,7 @@ import { direct, type Direction, type SubAgent } from "./director.js";
 import { InMemoryLegalCaseStore, type LegalCaseStore } from "./legal/case-store.js";
 import { LegalAgent } from "./legal/legal-agent.js";
 import { NO_OWNER_NOTIFIER, type OwnerNotifier } from "./owner-notifier.js";
+import { landlordFollowUpReason, LANDLORD_FOLLOW_UP_PREFIX } from "../integrations/contracts/landlord-follow-up.js";
 import type { LeaseRulesV1 } from "../integrations/contracts/lease-rules.js";
 import type { LeaseSection } from "../integrations/contracts/lease-sections.js";
 import type { Evidence, LlmClient } from "./llm.js";
@@ -46,6 +47,12 @@ export interface TestLineResponderOptions {
   legalCases?: LegalCaseStore;
   /** How the owner is alerted. Defaults to none (tenants are then told only that a person will contact them). */
   ownerNotifier?: OwnerNotifier;
+  /**
+   * Where "the landlord will follow up" items are saved for the owner's Inbox
+   * (review flags in Supabase). Without it, tenants are never told their
+   * message was passed on unless the owner text actually went out.
+   */
+  followUps?: LandlordFollowUpStore;
   /** Where each conversation's working state is kept. Defaults to memory only (tests). */
   conversations?: ConversationStore;
   /** Where maintenance requests and their proposals are recorded. Defaults to none (tests). */
@@ -79,6 +86,21 @@ export interface ResponderResult {
   landlordNote?: string;
   /** The legal case this text was added to. */
   legalCaseId?: string;
+  /** For needsLandlord replies: whether the follow-up was saved for the owner and whether the owner was texted. */
+  handOff?: { saved: boolean; notified: boolean };
+}
+
+/** Saves a landlord follow-up where the owner will see it. Throws when it was not saved. */
+export interface LandlordFollowUpStore {
+  record(contact: string, reason: string): Promise<void>;
+}
+
+/** Records follow-ups in memory (unit tests only; the runtime uses review flags in Supabase). */
+export class RecordingFollowUpStore implements LandlordFollowUpStore {
+  readonly items: { contact: string; reason: string }[] = [];
+  async record(contact: string, reason: string) {
+    this.items.push({ contact, reason });
+  }
 }
 
 export interface Session {
@@ -316,7 +338,44 @@ export class TestLineResponder {
       };
     }
     if (reply.maintenance) session.maintenance = reply.maintenance;
-    return { ...this.finish(session, content, reply, agent, []), direction };
+    let handOff: ResponderResult["handOff"];
+    if (reply.needsLandlord) ({ reply, handOff } = await this.handOff(from, text, reply));
+    return { ...this.finish(session, content, reply, agent, []), direction, ...(handOff ? { handOff } : {}) };
+  }
+
+  /**
+   * The tenant was told (or is about to be told) that the landlord will get
+   * back to them (audit H3). Save it for the owner's Inbox and text the owner.
+   * If neither worked, the tenant is told plainly to contact the landlord.
+   */
+  private async handOff(from: string, text: string, reply: AgentReply): Promise<{ reply: AgentReply; handOff: { saved: boolean; notified: boolean } }> {
+    const log = this.opts.log ?? (() => undefined);
+    const reason = landlordFollowUpReason(reply.landlordNote ?? "", text);
+    let saved = false;
+    if (this.opts.followUps) {
+      try {
+        await this.opts.followUps.record(from, reason);
+        saved = true;
+      } catch (err) {
+        log("landlord follow-up not saved:", err instanceof Error ? err.name : "error");
+      }
+    }
+    const label = this.opts.property.property.label;
+    const r = await (this.opts.ownerNotifier ?? NO_OWNER_NOTIFIER)
+      .notify({ kind: "landlord_follow_up", caseId: "follow-up", text: `${label}: a tenant is waiting for your reply. ${reason.slice(LANDLORD_FOLLOW_UP_PREFIX.length)}` })
+      .catch(() => ({ sent: false as const, reason: "notify failed" }));
+    const handOff = { saved, notified: r.sent };
+    if (saved || r.sent) return { reply, handOff };
+    const es = looksSpanish(text);
+    return {
+      reply: {
+        ...reply,
+        text: es
+          ? `Gracias, he recibido tu mensaje, pero ahora mismo no puedo pasárselo al propietario. Por favor, contacta con él directamente. Si alguien está en peligro, llama al ${this.emergencyNumber}.`
+          : `Thanks, got your message, but I can't pass it on to the landlord right now. Please contact them directly. If anyone is in danger, call ${this.emergencyNumber}.`,
+      },
+      handOff,
+    };
   }
 
   /** The tenant can't do the booked visit: the owner sorts out a new time (the agent doesn't re-book on its own). */

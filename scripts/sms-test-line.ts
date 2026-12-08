@@ -130,6 +130,8 @@ const responder: TestLineResponder = new TestLineResponder({
   safety: { contacts: safetyContacts, policy: safetyPolicy, store: new SupabaseSafetyIncidentStore(db, propertyId), log },
   legalCases: new SupabaseLegalCaseStore(db, propertyId),
   conversations: new SupabaseConversationStore(db, endpointId),
+  // "The landlord will follow up" is saved as a review flag in the owner's Inbox (audit H3).
+  followUps: { record: (contact, reason) => store.flagForReview(contact, reason) },
   maintenanceRecords: new SupabaseMaintenanceRecords(db, propertyId),
   ownerNotifier,
   llm,
@@ -197,7 +199,7 @@ async function process_(rawBody: string): Promise<void> {
   const d = result.direction;
   // Ids and labels only: no message text, summaries or proposal content in logs.
   log("answered by", result.responder, d ? `(director: ${d.agent}, hazard ${d.hazard}, ${d.confidence})` : `(signals: ${result.safetySignals.length})`);
-  if (result.needsLandlord) log("flagged for the landlord");
+  if (result.needsLandlord) log("landlord follow-up", result.handOff ? `saved: ${result.handOff.saved}, owner texted: ${result.handOff.notified}` : "");
   if (result.legalCaseId) log("legal case", result.legalCaseId.slice(0, 6).toUpperCase(), `(in Supabase: legal_cases)`);
   if (result.proposal) log("maintenance proposal recorded");
   if (result.maintenance) log("maintenance request recorded");

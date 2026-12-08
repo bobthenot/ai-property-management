@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { LANDLORD_FOLLOW_UP_PREFIX } from "@/integrations/contracts/landlord-follow-up";
 import type { Database } from "@/lib/supabase/database.types";
 import { DomainError, fromDatabaseError } from "@/modules/governance";
 
@@ -357,6 +358,14 @@ export async function setDispatchMandate(client: Client, propertyId: string, urg
 
 // ---------------------------------------------------------------- inbox
 
+/** Marks a review flag (or a landlord follow-up) done. Editors and above. */
+export async function resolveReviewFlag(client: Client, flagId: string, expectedVersion: number, meta: Meta): Promise<{ id: string; status: string; version: number }> {
+  const r = await client.rpc("resolve_review_flag", { p_flag_id: flagId, p_expected_version: expectedVersion, p_correlation_id: meta.correlationId });
+  if (r.error) fail(r.error);
+  const row = r.data as { id: string; status: string; version: number };
+  return { id: row.id, status: row.status, version: row.version };
+}
+
 export interface InboxEntry {
   id: string;
   kind: "conversation" | "safety_incident" | "legal_case" | "review_flag";
@@ -367,6 +376,8 @@ export interface InboxEntry {
   at: string;
   status: string;
   attention: boolean;
+  /** Review flags only: the version to send when marking it done. */
+  version?: number;
 }
 
 /** What tenants and contacts sent, and what the channel agents flagged, newest first. Read-only. */
@@ -377,7 +388,7 @@ export async function listInbox(client: Client, workspaceId: string): Promise<In
     client.from("safety_incidents").select("id, property_id, kinds, status, opened_at, properties(label)").eq("workspace_id", workspaceId).neq("status", "closed"),
     client.from("legal_cases").select("id, property_id, categories, status, opened_at, properties(label)").eq("workspace_id", workspaceId).neq("status", "closed"),
     // review_flags has no foreign key to properties: labels are looked up below.
-    client.from("review_flags").select("id, property_id, reason, status, created_at").eq("workspace_id", workspaceId).eq("status", "open"),
+    client.from("review_flags").select("id, property_id, reason, status, created_at, version").eq("workspace_id", workspaceId).eq("status", "open"),
   ]);
   for (const r of [convs, safety, legal, flags]) if (r.error) fail(r.error);
   const { data: props, error: propsError } = await client.from("properties").select("id, label").eq("workspace_id", workspaceId);
@@ -402,8 +413,11 @@ export async function listInbox(client: Client, workspaceId: string): Promise<In
       detail: "A tenant raised a matter that may need advice. Nothing is decided automatically.", at: l.opened_at, status: l.status, attention: l.status === "open" });
   }
   for (const f of flags.data ?? []) {
-    out.push({ id: f.id, kind: "review_flag", propertyId: f.property_id, propertyLabel: label(f), title: "Message flagged for review", detail: f.reason.replaceAll("_", " "),
-      at: f.created_at, status: f.status, attention: true });
+    const followUp = f.reason.startsWith(LANDLORD_FOLLOW_UP_PREFIX);
+    out.push({ id: f.id, kind: "review_flag", propertyId: f.property_id, propertyLabel: label(f),
+      title: followUp ? "A tenant is waiting for your reply" : "Message flagged for review",
+      detail: followUp ? f.reason.slice(LANDLORD_FOLLOW_UP_PREFIX.length) : f.reason.replaceAll("_", " "),
+      at: f.created_at, status: f.status, attention: true, version: f.version });
   }
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }

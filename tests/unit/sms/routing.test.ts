@@ -8,7 +8,7 @@ import type { LlmClient, LlmRequest, LlmResult } from "../../../src/intelligence
 import type { LeaseRulesV1 } from "../../../src/integrations/contracts/lease-rules.js";
 import type { PropertyContextV1 } from "../../../src/intelligence/property-context.js";
 import { emergencyNumberFor, hazardSignals, safetyScript } from "../../../src/intelligence/safety-screen.js";
-import { TestLineResponder } from "../../../src/intelligence/test-line-responder.js";
+import { RecordingFollowUpStore, TestLineResponder } from "../../../src/intelligence/test-line-responder.js";
 
 const property = JSON.parse(
   readFileSync(new URL("../../fixtures/integrations/property-context.co-living.v1.json", import.meta.url), "utf8"),
@@ -90,8 +90,8 @@ const RULES: LeaseRulesV1 = {
   ],
 };
 
-const make = (llm: LlmClient, withLease = false) =>
-  new TestLineResponder({ model: "agent-model", directorModel: "director-model", property, llm, ...(withLease ? { leaseRules: RULES } : {}) });
+const make = (llm: LlmClient, withLease = false, followUps: RecordingFollowUpStore = new RecordingFollowUpStore()) =>
+  new TestLineResponder({ model: "agent-model", directorModel: "director-model", property, llm, followUps, ...(withLease ? { leaseRules: RULES } : {}) });
 
 describe("prompts", () => {
   it("read like production: no test-line wording, no made-up example answers", () => {
@@ -186,8 +186,12 @@ describe("TestLineResponder", () => {
   it("says it will check with the landlord when there are no rules for the topic, without calling a model", async () => {
     for (const withLease of [false, true]) {
       const llm = new FakeLlm(byWords);
-      const r = await make(llm, withLease).respond("+1", "are pets allowed?");
-      expect(r).toMatchObject({ responder: "lease", text: LEASE_NOT_FOUND });
+      const followUps = new RecordingFollowUpStore();
+      const r = await make(llm, withLease, followUps).respond("+1", "are pets allowed?");
+      expect(r).toMatchObject({ responder: "lease", text: LEASE_NOT_FOUND, needsLandlord: true, handOff: { saved: true, notified: false } });
+      // The promise to check with the landlord is saved where the owner sees it (audit H3).
+      expect(followUps.items).toHaveLength(1);
+      expect(followUps.items[0]!.reason).toMatch(/^Tenant is waiting for you: Lease question.*They wrote: "are pets allowed\?"/);
       expect(llm.calls.filter((c) => c.system.startsWith("You answer tenants"))).toHaveLength(0);
     }
   });

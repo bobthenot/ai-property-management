@@ -118,7 +118,7 @@ export function hazardSignals(text: string): string[] {
   return HAZARDS.filter(([, , test]) => test(t)).map(([s]) => s);
 }
 
-const SPANISH_WORDS = /\b(hay|el|la|los|las|del|que|mi|mis|por|para|esta|estoy|tengo|tenemos|muy|ayuda|casa|piso|con|una|pero|porque|aqui|ahora|vecino|cocina|bano|agua|fuego|humo|huele|olor|quiero|calefaccion|frio|alguien)\b/g;
+const SPANISH_WORDS = /\b(hay|el|la|los|las|del|que|mi|mis|por|para|esta|estoy|tengo|tenemos|muy|ayuda|casa|piso|con|una|pero|porque|aqui|ahora|vecino|cocina|bano|agua|fuego|humo|huele|olor|quiero|calefaccion|frio|alguien|hola|gracias|cuando|donde|como|puedo|puede|necesito|de|se|es|un|lo|le)\b/g;
 
 /** Whether a text reads as Spanish (two or more common Spanish words). Picks the language of fixed replies. */
 export function looksSpanish(text: string): boolean {
