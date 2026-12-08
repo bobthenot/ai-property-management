@@ -93,7 +93,7 @@ The agent acts as the owner through a new delegation wrapper (section 4), so eac
 | `set_dispatch_mandate` revoke | `revoke_mandate` | A | "ask me before every repair" |
 | `save_maintenance_contacts` | `add_vendor` | A | "add Joe's Plumbing 555 0100" (or a business card photo) |
 | `record_expense`, `update_expense` | `record_expense` | A | "paid Joe $180 for the tap" + receipt photo |
-| `record_payment` | `record_payment` | B | "Maria paid $2,850 cash today" |
+| `record_payment` | `record_payment` | A (Liam, 8 December 2026) | "Maria paid $2,850 cash today" |
 | `reverse_payment`, `import_payments` | `reverse_payment`, `import_payments` | B | "that payment bounced"; CSV only by email or app |
 | `record_bond` | `record_deposit` | B | "Tom paid a $3,000 deposit" |
 | `start_lease_intake`, `reserve_lease_document`, `finalize_lease_document`, `request_lease_extraction`, `discard_lease_intake` | `add_lease` | A | owner sends the lease PDF or photos (MMS) |
@@ -198,7 +198,7 @@ Slots agreed with the sibling thread: `20261210010000` is this plan's base, whic
 ## Open questions for Liam
 
 1. ~~Separate owner number, or the same number as tenants?~~ **Decided (Liam, 8 December):** the same number, with the agent picked from the sender's phone number (section 1).
-2. **Tier B list.** **Decided (Liam, 8 December):** quotes over $500 need the extra one-time code. Still open: should recording a payment need it too? (The plan says yes for now.)
+2. **Tier B list.** **Decided (Liam, 8 December):** quotes over $500 need the extra one-time code; recording a payment does not (tier A, reply code only).
 3. ~~Digest times~~ **Decided (Liam, 8 December):** a weekly digest, plus one whenever the owner asks. Decisions still arrive as they come, so a routine repair doesn't wait a week.
 4. ~~Rewrite or send as-is~~ **Decided (Liam, 8 December):** a whole message the owner wrote goes exactly as written; for an instruction or an owner action, the agent writes the tenant text (section 6).
 5. **Who can use it** **Decided (Liam, 8 December):** any owner or property manager on the account can use the agent at any time, each within their app role (section 1a). Adding or removing a co-owner or PM, or changing their role, works by text with a one-time code (tier B).
