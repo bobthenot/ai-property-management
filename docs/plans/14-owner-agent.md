@@ -8,9 +8,10 @@
 
 ## What it should feel like
 
-> **Agent:** Hi Liam, Maria at 2434 Fulton says the kitchen tap is dripping. Joe's Plumbing can come Thursday morning, about $120. Want me to book it? Reply YES 4821 or NO.
+> **Agent:** Hi Liam, Maria at 2434 Fulton says the kitchen tap is dripping. OK to send it to Joe's Plumbing? Reply YES 4821 or NO.
 > **Owner:** yes 4821
-> **Agent:** Done, Joe's booked for Thursday. I'll let Maria know.
+> **Agent:** Sent to Joe's. I'll let you know when he's booked a time.
+> *(later)* **Agent:** Joe's booked for Thu 9-11am. Maria's been told.
 >
 > **Owner:** has the Fulton rent come in this month?
 > **Agent:** Yes, $2,850 on Dec 1. Nothing outstanding.
