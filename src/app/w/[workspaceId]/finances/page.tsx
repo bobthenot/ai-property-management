@@ -3,12 +3,11 @@ import Link from "next/link";
 
 import { loadOrNotFound, requirePageSession, requireUuid } from "@/lib/page-session";
 import { localDate, propertyFinanceSummary, tenancyFinance } from "@/modules/money";
-import { getWorkspace, listProperties, listTenancies } from "@/modules/records";
+import { getWorkspace, listProperties, listTenancies, workspaceFormatting } from "@/modules/records";
 import { Card, EmptyState, PageHeader } from "@/ui/primitives";
 
 export const metadata: Metadata = { title: "Finances" };
 
-const fmt = (minor: number, currency: string) => new Intl.NumberFormat("en-AU", { style: "currency", currency }).format(minor / 100);
 
 /**
  * Rent expected (from activated agreements) beside rent received (recorded
@@ -19,6 +18,8 @@ export default async function FinancesPage({ params }: { params: Promise<{ works
   const { workspaceId } = await params;
   requireUuid(workspaceId);
   const { supabase, user } = await requirePageSession();
+  const format = await workspaceFormatting(supabase, workspaceId);
+  const fmt = format.money;
   await loadOrNotFound(() => getWorkspace(supabase, workspaceId, user.id));
   const tenancies = (await listTenancies(supabase, workspaceId)).filter((t) => t.status === "active" || t.status === "ended");
   const finances = await Promise.all(tenancies.map((t) => tenancyFinance(supabase, workspaceId, t.id)));

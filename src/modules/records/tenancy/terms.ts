@@ -1,3 +1,4 @@
+import { formatMoney as formatMoneyIn } from "@/modules/locale";
 import { z } from "zod";
 
 /**
@@ -85,6 +86,6 @@ export function annualRentMinor(rent: RentTerms): number {
   return rent.amount.amountMinor * perYear;
 }
 
-export function formatMoney(m: Money): string {
-  return new Intl.NumberFormat("en-AU", { style: "currency", currency: m.currency }).format(m.amountMinor / 100);
+export function formatMoney(m: Money, locale?: string): string {
+  return formatMoneyIn(m.amountMinor, m.currency, locale);
 }

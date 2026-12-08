@@ -959,14 +959,14 @@ isOneToOne: false
                   ]
                 },"properties": {
                   Row: {
-                    "address_line1": string | null,"address_line2": string | null,"country_code": string | null,"created_at": string,"created_by": string | null,"currency": string,"external_actions_enabled": boolean,"id": string,"jurisdiction_code": string,"label": string,"locality": string | null,"management_mode": string,"postal_code": string | null,"region": string | null,"status": string,"timezone": string,"updated_at": string,"updated_by": string | null,"usage_mode": string,"version": number,"workspace_id": string
+                    "address_line1": string | null,"address_line2": string | null,"country_code": string | null,"created_at": string,"created_by": string | null,"currency": string,"external_actions_enabled": boolean,"id": string,"jurisdiction_code": string,"label": string,"locale": string | null,"locality": string | null,"management_mode": string,"postal_code": string | null,"region": string | null,"status": string,"timezone": string,"updated_at": string,"updated_by": string | null,"usage_mode": string,"version": number,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address_line1"?: string | null,"address_line2"?: string | null,"country_code"?: string | null,"created_at"?: string,"created_by"?: string | null,"currency": string,"external_actions_enabled"?: boolean,"id"?: string,"jurisdiction_code": string,"label": string,"locality"?: string | null,"management_mode"?: string,"postal_code"?: string | null,"region"?: string | null,"status"?: string,"timezone": string,"updated_at"?: string,"updated_by"?: string | null,"usage_mode"?: string,"version"?: number,"workspace_id": string
+                    "address_line1"?: string | null,"address_line2"?: string | null,"country_code"?: string | null,"created_at"?: string,"created_by"?: string | null,"currency": string,"external_actions_enabled"?: boolean,"id"?: string,"jurisdiction_code": string,"label": string,"locale"?: string | null,"locality"?: string | null,"management_mode"?: string,"postal_code"?: string | null,"region"?: string | null,"status"?: string,"timezone": string,"updated_at"?: string,"updated_by"?: string | null,"usage_mode"?: string,"version"?: number,"workspace_id": string
                   }
                   Update: {
-                    "address_line1"?: string | null,"address_line2"?: string | null,"country_code"?: string | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"external_actions_enabled"?: boolean,"id"?: string,"jurisdiction_code"?: string,"label"?: string,"locality"?: string | null,"management_mode"?: string,"postal_code"?: string | null,"region"?: string | null,"status"?: string,"timezone"?: string,"updated_at"?: string,"updated_by"?: string | null,"usage_mode"?: string,"version"?: number,"workspace_id"?: string
+                    "address_line1"?: string | null,"address_line2"?: string | null,"country_code"?: string | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"external_actions_enabled"?: boolean,"id"?: string,"jurisdiction_code"?: string,"label"?: string,"locale"?: string | null,"locality"?: string | null,"management_mode"?: string,"postal_code"?: string | null,"region"?: string | null,"status"?: string,"timezone"?: string,"updated_at"?: string,"updated_by"?: string | null,"usage_mode"?: string,"version"?: number,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -1372,6 +1372,7 @@ isOneToOne: false
 "id": string,
 "jurisdiction_code": string,
 "label": string,
+"locale": string | null,
 "locality": string | null,
 "management_mode": string,
 "postal_code": string | null,
@@ -1887,6 +1888,7 @@ isOneToOne: false
 "id": string,
 "jurisdiction_code": string,
 "label": string,
+"locale": string | null,
 "locality": string | null,
 "management_mode": string,
 "postal_code": string | null,
@@ -2421,6 +2423,37 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"set_property_locale":
+{ Args: { "p_correlation_id"?: string,"p_expected_version": number,"p_locale": string,"p_property_id": string }; Returns: {
+              "address_line1": string | null,
+"address_line2": string | null,
+"country_code": string | null,
+"created_at": string,
+"created_by": string | null,
+"currency": string,
+"external_actions_enabled": boolean,
+"id": string,
+"jurisdiction_code": string,
+"label": string,
+"locale": string | null,
+"locality": string | null,
+"management_mode": string,
+"postal_code": string | null,
+"region": string | null,
+"status": string,
+"timezone": string,
+"updated_at": string,
+"updated_by": string | null,
+"usage_mode": string,
+"version": number,
+"workspace_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "properties"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "start_lease_intake":
 { Args: { "p_amends_tenancy_id"?: string,"p_correlation_id"?: string,"p_currency"?: string,"p_idempotency_key"?: string,"p_jurisdiction_code"?: string,"p_label"?: string,"p_property_id"?: string,"p_timezone"?: string,"p_workspace_id": string }; Returns: {
               "amends_tenancy_id": string | null,
@@ -2558,6 +2591,7 @@ isOneToOne: false
 "id": string,
 "jurisdiction_code": string,
 "label": string,
+"locale": string | null,
 "locality": string | null,
 "management_mode": string,
 "postal_code": string | null,

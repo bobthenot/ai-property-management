@@ -216,6 +216,31 @@ export async function createProperty(
       p_correlation_id: meta.correlationId,
     }),
   );
+  const created = toProperty(row);
+  // The locale is a display setting with its own command. A replayed create
+  // (same idempotency key) that already has it set needs no second write.
+  if (input.locale && created.locale !== input.locale) {
+    return setPropertyLocale(client, created.id, created.version, input.locale, meta);
+  }
+  return created;
+}
+
+/** Sets (or, with null, clears) the locale a property's money and dates are shown in. */
+export async function setPropertyLocale(
+  client: Client,
+  propertyId: string,
+  expectedVersion: number,
+  locale: string | null,
+  meta: CommandMeta,
+): Promise<Property> {
+  const row = unwrap(
+    await client.rpc("set_property_locale", {
+      p_property_id: propertyId,
+      p_expected_version: expectedVersion,
+      p_locale: locale as string,
+      p_correlation_id: meta.correlationId,
+    }),
+  );
   return toProperty(row);
 }
 
@@ -228,6 +253,21 @@ export async function updateProperty(
 ): Promise<Property> {
   const current = await getProperty(client, workspaceId, propertyId);
   assertVersion(patch.expectedVersion, current.version, "property", propertyId);
+  const { locale, expectedVersion: _expected, ...fields } = patch;
+  const onlyLocale = locale !== undefined && Object.values(fields).every((v) => v === undefined);
+  if (onlyLocale) return setPropertyLocale(client, propertyId, patch.expectedVersion, locale, meta);
+  const updated = await updatePropertyFields(client, propertyId, patch, current, meta);
+  if (locale === undefined || locale === updated.locale) return updated;
+  return setPropertyLocale(client, propertyId, updated.version, locale, meta);
+}
+
+async function updatePropertyFields(
+  client: Client,
+  propertyId: string,
+  patch: UpdatePropertyInput,
+  current: Property,
+  meta: CommandMeta,
+): Promise<Property> {
   const row = unwrap(
     await client.rpc("update_property", {
       p_property_id: propertyId,

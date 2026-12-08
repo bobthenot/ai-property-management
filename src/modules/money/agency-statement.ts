@@ -1,3 +1,4 @@
+import { formatMoney } from "@/modules/locale";
 import type { RentCharge } from "./schedule";
 
 /**
@@ -32,7 +33,7 @@ export interface StatementFinding {
   amountMinor: number | null;
 }
 
-const fmt = (minor: number, currency: string) => new Intl.NumberFormat("en-AU", { style: "currency", currency }).format(minor / 100);
+const fmt = (minor: number, currency: string) => formatMoney(minor, currency);
 
 export function reviewAgencyStatement(input: {
   statement: AgencyStatement;

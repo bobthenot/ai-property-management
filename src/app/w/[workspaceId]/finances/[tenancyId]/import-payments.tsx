@@ -3,12 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { FALLBACK_LOCALE, formatDate, formatMoney } from "@/modules/locale";
 import { importLedgerCsv, type LedgerImportResult } from "@/modules/money";
 import { apiRequest, errorMessage } from "@/ui/api-client";
 import { LedgerImportPreview } from "@/ui/finance/finance-panels";
 import { Notice } from "@/ui/primitives";
 
-const fmt = (minor: number, currency: string) => new Intl.NumberFormat("en-AU", { style: "currency", currency }).format(minor / 100);
 
 /**
  * Bank or ledger export (CSV) -> preview -> decisions -> record. The browser
@@ -17,7 +17,8 @@ const fmt = (minor: number, currency: string) => new Intl.NumberFormat("en-AU", 
  * Nothing is recorded until confirmed, and the database records the whole
  * file or nothing.
  */
-export function ImportPayments({ workspaceId, tenancyId, currency, knownKeys, knownTxns }: { workspaceId: string; tenancyId: string; currency: string; knownKeys: string[]; knownTxns: string[] }) {
+export function ImportPayments({ workspaceId, tenancyId, currency, knownKeys, knownTxns, locale = FALLBACK_LOCALE }: { workspaceId: string; tenancyId: string; currency: string; knownKeys: string[]; knownTxns: string[]; locale?: string }) {
+  const fmt = (minor: number, cur: string) => formatMoney(minor, cur, locale);
   const router = useRouter();
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [preview, setPreview] = useState<LedgerImportResult | null>(null);
@@ -75,7 +76,7 @@ export function ImportPayments({ workspaceId, tenancyId, currency, knownKeys, kn
       </div>
       {preview && (
         <>
-          <LedgerImportPreview result={preview} currency={currency} />
+          <LedgerImportPreview result={preview} currency={currency} locale={locale} />
           {preview.rows.some((r) => r.similarity !== "none") && (
             <fieldset className="stack">
               <legend>These rows look like payments already recorded or earlier rows. Two real payments can look alike: decide each one.</legend>
@@ -84,7 +85,7 @@ export function ImportPayments({ workspaceId, tenancyId, currency, knownKeys, kn
                 .map((r) => (
                   <div key={r.row} className="row">
                     <span>
-                      Row {r.row}: {r.receivedOn} · {fmt(r.amountMinor, currency)} · {r.reference || "no reference"}
+                      Row {r.row}: {formatDate(r.receivedOn, locale)} · {fmt(r.amountMinor, currency)} · {r.reference || "no reference"}
                     </span>
                     <label className="row">
                       <input type="radio" name={`row-${r.row}`} checked={decisions[r.row] === "keep"} onChange={() => setDecisions({ ...decisions, [r.row]: "keep" })} /> Keep (a separate payment)

@@ -4,14 +4,13 @@ import Link from "next/link";
 import { localReviewEnabled } from "@/lib/local-review";
 import { loadOrNotFound, requirePageSession, requireUuid } from "@/lib/page-session";
 import { ownerOverview } from "@/modules/cases";
-import { getWorkspace } from "@/modules/records";
+import { getWorkspace, workspaceFormatting } from "@/modules/records";
 import { actionHref } from "@/ui/operations/action-href";
 import { RequiredActionsList } from "@/ui/operations/operations-panels";
 import { Card, EmptyState, PageHeader, Stat } from "@/ui/primitives";
 
 export const metadata: Metadata = { title: "Overview" };
 
-const fmt = (minor: number, currency: string) => new Intl.NumberFormat("en-AU", { style: "currency", currency }).format(minor / 100);
 
 /**
  * The owner's starting point, computed from stored records only: expected
@@ -21,6 +20,8 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
   const { workspaceId } = await params;
   requireUuid(workspaceId);
   const { supabase, user } = await requirePageSession();
+  const format = await workspaceFormatting(supabase, workspaceId);
+  const fmt = format.money;
   const { workspace } = await loadOrNotFound(() => getWorkspace(supabase, workspaceId, user.id));
   const o = await ownerOverview(supabase, workspaceId);
   const empty = o.activeTenancies === 0 && o.draftIntakes === 0;
@@ -74,7 +75,7 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
                       <li key={e.tenancyId}>
                         <Link href={`/w/${workspaceId}/tenancies/${e.tenancyId}`}>{e.label}</Link>
                         <span className="muted">
-                          {e.propertyLabel} · ends {e.endsOn} ({e.daysRemaining} days)
+                          {e.propertyLabel} · ends {format.date(e.endsOn)} ({e.daysRemaining} days)
                         </span>
                       </li>
                     ))}
@@ -90,7 +91,7 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
                       <li key={r.tenancyId}>
                         <Link href={`/w/${workspaceId}/finances/${r.tenancyId}`}>{r.label}</Link>
                         <span className="muted">
-                          {fmt(r.amountMinor, r.currency)} due {r.dueOn}
+                          {fmt(r.amountMinor, r.currency)} due {format.date(r.dueOn)}
                         </span>
                       </li>
                     ))}

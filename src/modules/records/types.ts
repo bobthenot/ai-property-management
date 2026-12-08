@@ -51,6 +51,8 @@ export interface Property {
   jurisdictionCode: string;
   timezone: string;
   currency: string;
+  /** Display locale for money and dates; null means the country default (see modules/locale). */
+  locale: string | null;
   managementMode: string;
   usageMode: string;
   externalActionsEnabled: boolean;
@@ -169,6 +171,7 @@ export function toProperty(r: PropertyRow): Property {
     jurisdictionCode: r.jurisdiction_code,
     timezone: r.timezone,
     currency: r.currency,
+    locale: r.locale ?? null,
     managementMode: r.management_mode,
     usageMode: r.usage_mode,
     externalActionsEnabled: r.external_actions_enabled,

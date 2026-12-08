@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { canEdit, loadOrNotFound, requirePageSession, requireUuid } from "@/lib/page-session";
 import { EXPENSE_CATEGORIES, listExpenses, tenancyFinance } from "@/modules/money";
-import { getWorkspace } from "@/modules/records";
+import { getWorkspace, workspaceFormatting } from "@/modules/records";
 import { CommandButton } from "@/ui/command-button";
 import { RentBalancePanel } from "@/ui/finance/finance-panels";
 import { Badge, Card, EmptyState, Notice, PageHeader } from "@/ui/primitives";
@@ -14,13 +14,14 @@ import { ReversePayment } from "./reverse-payment";
 
 export const metadata: Metadata = { title: "Rent and payments" };
 
-const fmt = (minor: number, currency: string) => new Intl.NumberFormat("en-AU", { style: "currency", currency }).format(minor / 100);
 
 export default async function TenancyFinancePage({ params }: { params: Promise<{ workspaceId: string; tenancyId: string }> }) {
   const { workspaceId, tenancyId } = await params;
   requireUuid(workspaceId);
   requireUuid(tenancyId);
   const { supabase, user } = await requirePageSession();
+  const format = await workspaceFormatting(supabase, workspaceId);
+  const fmt = format.money;
   const [{ role }, f] = await loadOrNotFound(() => Promise.all([getWorkspace(supabase, workspaceId, user.id), tenancyFinance(supabase, workspaceId, tenancyId)]));
   const expenses = await listExpenses(supabase, workspaceId, f.tenancy.row.propertyId);
   const editable = canEdit(role) && f.tenancy.row.status !== "draft";
@@ -50,10 +51,10 @@ export default async function TenancyFinancePage({ params }: { params: Promise<{
         </Card>
       ) : (
         <>
-          <RentBalancePanel balance={f.balance} recentPeriods={10} />
+          <RentBalancePanel balance={f.balance} recentPeriods={10} locale={format.forProperty(f.tenancy.row.propertyId).locale} />
           {f.upcoming.length > 0 && (
             <p className="muted">
-              Next: {f.upcoming.map((c) => `${fmt(c.amount.amountMinor, currency)} due ${c.dueOn}`).join(" · ")}
+              Next: {f.upcoming.map((c) => `${fmt(c.amount.amountMinor, currency)} due ${format.date(c.dueOn)}`).join(" · ")}
             </p>
           )}
           <p className="faint">
@@ -81,7 +82,7 @@ export default async function TenancyFinancePage({ params }: { params: Promise<{
                 <tbody>
                   {[...f.payments].reverse().map((p) => (
                     <tr key={p.id}>
-                      <td>{p.receivedOn}</td>
+                      <td>{format.date(p.receivedOn)}</td>
                       <td>{p.status === "reversed" ? <s>{fmt(p.amountMinor, p.currency)}</s> : fmt(p.amountMinor, p.currency)}</td>
                       <td>{p.reference ?? "—"}</td>
                       <td>
@@ -112,7 +113,7 @@ export default async function TenancyFinancePage({ params }: { params: Promise<{
               />
             </Card>
             <Card title="Import a bank export">
-              <ImportPayments workspaceId={workspaceId} tenancyId={tenancyId} currency={currency} knownKeys={recorded.map((p) => p.similarityKey)} knownTxns={recorded.flatMap((p) => (p.sourceTransactionId ? [p.sourceTransactionId] : []))} />
+              <ImportPayments locale={format.forProperty(f.tenancy.row.propertyId).locale} workspaceId={workspaceId} tenancyId={tenancyId} currency={currency} knownKeys={recorded.map((p) => p.similarityKey)} knownTxns={recorded.flatMap((p) => (p.sourceTransactionId ? [p.sourceTransactionId] : []))} />
             </Card>
           </div>
         )}
@@ -137,7 +138,7 @@ export default async function TenancyFinancePage({ params }: { params: Promise<{
               <tbody>
                 {expenses.map((e) => (
                   <tr key={e.id}>
-                    <td>{e.incurredOn}</td>
+                    <td>{format.date(e.incurredOn)}</td>
                     <td>{e.payee}</td>
                     <td>
                       {e.description}
