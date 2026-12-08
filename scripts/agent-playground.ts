@@ -16,6 +16,13 @@
  * routine ones wait until you approve them in the app inbox, checked every
  * few seconds here. "/plumber YES ABCD" answers as the last contact texted.
  *
+ * --dispatch also turns on tenant paperwork: when a tenant says yes to "want
+ * me to ask the landlord?", the request is saved and shows in the app inbox.
+ * If the property has a form for it, the text with the form link waits for
+ * your approval there; once approved it is printed here, and the link opens
+ * on this machine (http://localhost:8787/f/..., or PUBLIC_BASE_URL). Your
+ * decision's text to the tenant is printed the same way.
+ *
  * Reads the property and its lease rules from Supabase (SUPABASE_URL,
  * SUPABASE_SECRET_KEY and SMS_FROM_NUMBER or AGENT_PROPERTY_ID in .env.sms),
  * and CLAUDE_MODEL and DIRECTOR_MODEL. Without --dispatch it writes nothing
@@ -30,6 +37,9 @@ import { SupabaseMaintenanceContacts } from "../src/intelligence/maintenance/con
 import { Dispatcher } from "../src/intelligence/maintenance/dispatch.js";
 import { SupabaseDispatchStore } from "../src/intelligence/maintenance/dispatch-store.js";
 import { SupabaseOutboundApprovals } from "../src/intelligence/outbound-approvals.js";
+import { createServer } from "node:http";
+import { executeApprovedActions } from "../src/intelligence/action-executor.js";
+import { handleFormRoute, PaperworkDesk, SupabasePaperworkStore } from "../src/intelligence/paperwork/index.js";
 import { startAgentRuntime } from "./lib/agent-runtime.js";
 import { TestLineResponder, type ResponderResult } from "../src/intelligence/test-line-responder.js";
 import { governedLlm } from "../src/intelligence/governed-llm.js";
@@ -70,6 +80,16 @@ const dispatcher: Dispatcher | undefined = dispatchOn
       log: (...parts) => console.info("  dispatch      :", ...parts),
     })
   : undefined;
+const formsPort = Number(process.env.FORMS_PORT ?? 8787);
+const paperwork = dispatchOn
+  ? new PaperworkDesk({
+      store: new SupabasePaperworkStore(runtime.db, runtime.propertyId),
+      owner: ownerNotifier,
+      baseUrl: process.env.PUBLIC_BASE_URL ?? `http://localhost:${formsPort}`,
+      log: (...parts) => console.info("  paperwork     :", ...parts),
+    })
+  : undefined;
+const tenantActions = new SupabaseOutboundApprovals(runtime.db, runtime.propertyId);
 const responder: TestLineResponder = new TestLineResponder({
   model: process.env.CLAUDE_MODEL ?? "claude-opus-5-5",
   directorModel: process.env.DIRECTOR_MODEL ?? "claude-haiku-5-5",
@@ -80,6 +100,7 @@ const responder: TestLineResponder = new TestLineResponder({
   // Paid calls only through the governed client (durable budget, timeout, usage).
   llm,
   ...(dispatcher ? { dispatcher, maintenanceRecords: new SupabaseMaintenanceRecords(runtime.db, runtime.propertyId) } : {}),
+  ...(paperwork ? { paperwork } : {}),
 });
 const FROM = "+10000000000"; // one fake tenant; the conversation carries over between messages
 
@@ -112,6 +133,7 @@ function show(r: ResponderResult) {
   if (r.legalCaseId) lines.push(`  legal case    : ${r.legalCaseId.slice(0, 6).toUpperCase()} (kept in memory only here)`);
   if (r.ruleIds) lines.push(`  lease rules   : ${r.ruleIds.join(", ")}`);
   if (r.evidence) for (const e of r.evidence) lines.push(`  evidence      : ${e.document} ${e.locator}: "${e.excerpt.slice(0, 200)}"`);
+  if (r.consentRequestId) lines.push(`  request       : ${r.consentRequestId.slice(0, 6).toUpperCase()} waiting for the owner (app inbox, "Tenant requests")`);
   if (r.needsLandlord) lines.push(`  for landlord  : ${r.landlordNote}`);
   if (r.intake) lines.push(`  still needed  : ${JSON.stringify(r.intake)}`);
   if (r.maintenance) {
@@ -131,6 +153,34 @@ async function main() {
     setInterval(() => {
       void dispatcher.executeApproved().catch((err) => console.error("  dispatch failed:", err));
       void dispatcher.tick().catch((err) => console.error("  dispatch timer failed:", err));
+    }, 5_000).unref();
+  }
+  if (paperwork) {
+    createServer((req, res) => {
+      handleFormRoute(req, res, paperwork, (...p) => console.info("  paperwork     :", ...p))
+        .then((handled) => {
+          if (!handled) res.writeHead(404).end();
+        })
+        .catch((err) => {
+          console.error("  form page failed:", err);
+          if (!res.headersSent) res.writeHead(500).end();
+        });
+    })
+      .listen(formsPort, "127.0.0.1")
+      .unref();
+    console.info(`Paperwork on: tenant forms open at http://localhost:${formsPort}/f/...`);
+    // Prepares form links once the owner publishes a form, and prints the texts the owner approved.
+    setInterval(() => {
+      void paperwork.tick().catch((err) => console.error("  paperwork timer failed:", err));
+      void executeApprovedActions({
+        approvals: tenantActions,
+        provider: "playground",
+        kinds: ["tenant_form", "tenant_message"],
+        send: async (_channel, to, text, ref) => {
+          console.info(`\n  text to tenant (${to}, not sent): ${text}`);
+          return { sent: true, providerRef: `playground:${ref.executionKey}` };
+        },
+      }).catch((err) => console.error("  sending approved texts failed:", err));
     }, 5_000).unref();
   }
   if (process.argv[2] === "--general") {

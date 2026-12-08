@@ -12,6 +12,7 @@ import type { Evidence, LlmClient } from "./llm.js";
 import { buildProposal, raise, type MaintenanceIntake } from "./maintenance/intake.js";
 import { downloadPhotos, visionImages, type DownloadedPhoto, type MediaFetcher, type PhotoStore } from "./maintenance/photos.js";
 import type { VisitBooked } from "./maintenance/dispatch.js";
+import { consentOfferFor, isYes, OFFER_TTL_MS, offerQuestion, requestedReply, type ConsentOffer, type PaperworkDesk } from "./paperwork/index.js";
 import type { PropertyContextV1 } from "./property-context.js";
 import { SafetyDesk, crisisLineFor, ownerNotifierSink, emergencyNumberFor, hazardSignals, looksSpanish, type Incident, type SafetyAlertSink, type SafetyContacts, type SafetyIncidentStore, type SafetyPolicy } from "./safety/index.js";
 
@@ -61,6 +62,12 @@ export interface TestLineResponderOptions {
   mediaFetcher?: MediaFetcher;
   /** Where those photos are kept, once the request is recorded. */
   photoStore?: PhotoStore;
+  /**
+   * Records requests that need the landlord's OK (pets, sublets, long-stay
+   * guests, alterations) and prepares their forms for the owner to approve.
+   * Without it, the tenant's "yes" goes back through the director.
+   */
+  paperwork?: Pick<PaperworkDesk, "request">;
   /** Sends a newly logged request to a maintenance person (maintenance/dispatch.ts). */
   dispatcher?: { onLogged(intake: MaintenanceIntake, tenantAddress: string): Promise<void> };
   /** Problems that must not stop a reply (photo download, dispatch). */
@@ -88,6 +95,8 @@ export interface ResponderResult {
   legalCaseId?: string;
   /** For needsLandlord replies: whether the follow-up was saved for the owner and whether the owner was texted. */
   handOff?: { saved: boolean; notified: boolean };
+  /** The landlord's-OK request this text opened or joined (paperwork). */
+  consentRequestId?: string;
 }
 
 /** Saves a landlord follow-up where the owner will see it. Throws when it was not saved. */
@@ -112,6 +121,8 @@ export interface Session {
   maintenance?: MaintenanceIntake;
   /** An open legal or accommodation case: later texts go to it until the owner closes it. */
   legalCaseId?: string;
+  /** The lease agent offered to ask the landlord; a "yes" sends the request. */
+  consentOffer?: ConsentOffer;
 }
 
 /**
@@ -227,7 +238,7 @@ export class TestLineResponder {
     const { session, ref } = await this.conversations.load(from);
     const before = JSON.stringify(session.maintenance ?? null);
     const loggedBefore = session.maintenance?.status === "logged" ? session.maintenance.requestId : null;
-    const result = await this.respondWith(session, from, text, media, photos);
+    const result = await this.respondWith(session, from, text, media, photos, ref.conversationId);
     await this.conversations.save(from, session, ref);
     const records = this.opts.maintenanceRecords;
     const m = session.maintenance;
@@ -266,7 +277,7 @@ export class TestLineResponder {
     }
   }
 
-  private async respondWith(session: Session, from: string, text: string, media: MediaRef[], downloaded: DownloadedPhoto[] = []): Promise<ResponderResult> {
+  private async respondWith(session: Session, from: string, text: string, media: MediaRef[], downloaded: DownloadedPhoto[] = [], conversationId?: string): Promise<ResponderResult> {
     this.expireMaintenance(session);
     // A photo is part of the message the agents see.
     const photos = media.filter((m) => m.contentType.startsWith("image/")).length;
@@ -278,6 +289,23 @@ export class TestLineResponder {
     if (signals.length > 0 || (await this.safety.openIncident(from))) {
       const flagged = signals.length ? this.flagHazardOnRepair(session, signals) : {};
       return this.safetyReply(session, from, text, content, signals, flagged);
+    }
+
+    // The tenant answers the lease agent's offer to ask the landlord: a "yes"
+    // records the request in code (no model), anything else lets it lapse.
+    const offer = session.consentOffer;
+    delete session.consentOffer;
+    const now = this.opts.now?.() ?? new Date();
+    if (offer && this.opts.paperwork && !session.legalCaseId && now.getTime() - Date.parse(offer.at) < OFFER_TTL_MS && isYes(text)) {
+      try {
+        const outcome = await this.opts.paperwork.request(from, offer.requestType, offer.question, offer.language, conversationId);
+        return { ...this.finish(session, content, { text: requestedReply(offer.requestType, offer.language, outcome) }, "lease", []), consentRequestId: outcome.requestId };
+      } catch (err) {
+        (this.opts.log ?? (() => undefined))("consent request failed:", err);
+        return {
+          ...this.finish(session, content, { text: offer.language === "es" ? "Perdona, no he podido enviarlo ahora. El propietario se pondrá en contacto contigo." : "Sorry, I couldn't send that just now. The landlord will follow up with you." , needsLandlord: true, landlordNote: `Tenant asked for the landlord's OK (${offer.requestType}); the request could not be recorded` }, "lease", []),
+        };
+      }
     }
 
     // 2. Director picks the sub-agent.
@@ -340,6 +368,14 @@ export class TestLineResponder {
     if (reply.maintenance) session.maintenance = reply.maintenance;
     let handOff: ResponderResult["handOff"];
     if (reply.needsLandlord) ({ reply, handOff } = await this.handOff(from, text, reply));
+    // A lease answer resting on a "needs the landlord's consent" rule offers to ask.
+    if (agent === "lease" && this.opts.paperwork) {
+      const next = consentOfferFor(this.opts.leaseRules, direction.leaseTopic, reply.ruleIds, text, now);
+      if (next) {
+        session.consentOffer = next;
+        if (!/\?\s*$/.test(reply.text)) reply = { ...reply, text: `${reply.text.trim()} ${offerQuestion(next.language)}` };
+      }
+    }
     return { ...this.finish(session, content, reply, agent, []), direction, ...(handOff ? { handOff } : {}) };
   }
 
