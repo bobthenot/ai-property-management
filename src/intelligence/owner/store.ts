@@ -49,6 +49,8 @@ export const ownerItem = z.object({
   actionKind: nullableString,
   actionText: nullableString,
   actionTo: nullableString,
+  /** A reply the agent drafted from the owner's instruction is waiting for their YES. */
+  draftPending: z.boolean().optional(),
 });
 export type OwnerItem = z.infer<typeof ownerItem>;
 
@@ -97,6 +99,42 @@ export type DecideStatus =
   | { status: "not_enrolled" }
   | { status: "not_member" };
 
+export type CodeItemStatus =
+  | { status: "ok"; item: OwnerItem; role: string | null }
+  | { status: "bad_code"; attemptsLeft: number }
+  | { status: "locked"; until: string }
+  | { status: "already_closed"; item: OwnerItem }
+  | { status: "not_enrolled" };
+
+export interface DigestRecipient {
+  ownerPhoneId: string;
+  phone: string;
+  lastDigestAt: string | null;
+  verifiedAt: string | null;
+}
+
+/** What happened at the property since a time (agent_owner_digest). */
+export interface DigestCounts {
+  since: string;
+  until: string;
+  currency: string;
+  timezone: string;
+  repairsLogged: number;
+  visitsBooked: number;
+  visitsComingUp: { contact: string; start: string; end: string; summary: string }[];
+  handedToOwner: number;
+  answeredByOwner: number;
+  waitingOnOwner: number;
+  paymentsIn: number;
+  paymentsTotal: number;
+  expensesTotal: number;
+  complaintsNew: number;
+  moveOutsNew: number;
+  renewalsNew: number;
+  safetyIncidents: number;
+  leasesEndingSoon: { tenancy: string; endOn: string }[];
+}
+
 export interface OwnerStore {
   sender(phone: string): Promise<OwnerSender | null>;
   confirmPhone(phone: string, code: string): Promise<{ status: "active" | "bad_code" | "no_enrolment" | "not_member"; attemptsLeft?: number }>;
@@ -111,6 +149,15 @@ export interface OwnerStore {
   decide(ownerPhoneId: string, code: string, decision: "approve" | "reject" | "reply" | "done", text?: string): Promise<DecideStatus>;
   item(itemId: string): Promise<OwnerItem>;
   close(itemId: string, status: "closed" | "withdrawn"): Promise<void>;
+  /** The item a code belongs to; a wrong code counts as a failure. */
+  codeItem(ownerPhoneId: string, code: string): Promise<CodeItemStatus>;
+  /** Closes hand-offs whose drafted reply the owner approved. */
+  closeDrafted(): Promise<number>;
+  /** The property's facts, read-only, for answering the owner's questions. */
+  snapshot(): Promise<Record<string, unknown>>;
+  digest(since: Date): Promise<DigestCounts>;
+  digestRecipients(): Promise<DigestRecipient[]>;
+  markDigest(ownerPhoneId: string): Promise<void>;
 }
 
 export class SupabaseOwnerStore implements OwnerStore {
@@ -189,5 +236,31 @@ export class SupabaseOwnerStore implements OwnerStore {
 
   async close(itemId: string, status: "closed" | "withdrawn"): Promise<void> {
     await call(this.db, "agent_close_owner_item", { p_property_id: this.propertyId, p_item_id: itemId, p_status: status });
+  }
+
+  async codeItem(ownerPhoneId: string, code: string): Promise<CodeItemStatus> {
+    const r = (await call(this.db, "agent_owner_code_item", { p_property_id: this.propertyId, p_owner_phone_id: ownerPhoneId, p_code: code })) as unknown as Record<string, unknown>;
+    if (r.item) r.item = ownerItem.parse(r.item);
+    return r as unknown as CodeItemStatus;
+  }
+
+  async closeDrafted(): Promise<number> {
+    return Number(await call(this.db, "agent_owner_close_drafted", { p_property_id: this.propertyId }));
+  }
+
+  async snapshot(): Promise<Record<string, unknown>> {
+    return (await call(this.db, "agent_owner_snapshot", { p_property_id: this.propertyId })) as unknown as Record<string, unknown>;
+  }
+
+  async digest(since: Date): Promise<DigestCounts> {
+    return (await call(this.db, "agent_owner_digest", { p_property_id: this.propertyId, p_since: since.toISOString() })) as unknown as DigestCounts;
+  }
+
+  async digestRecipients(): Promise<DigestRecipient[]> {
+    return (await call(this.db, "agent_owner_digest_recipients", { p_property_id: this.propertyId })) as unknown as DigestRecipient[];
+  }
+
+  async markDigest(ownerPhoneId: string): Promise<void> {
+    await call(this.db, "agent_mark_owner_digest", { p_property_id: this.propertyId, p_owner_phone_id: ownerPhoneId });
   }
 }

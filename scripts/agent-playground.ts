@@ -83,8 +83,13 @@ const ownerDesk: OwnerDesk | undefined = ownerOn
       ...(runtime.property.safetyContacts.backup ? { backupPhone: runtime.property.safetyContacts.backup } : {}),
       onDecided: async () => {
         await dispatcher?.executeApproved();
+        await dispatcher?.followUpDeclined();
         await sendTenantTexts();
       },
+      llm: governedLlm(new AnthropicLlm(), runtime.db, "owner-desk"),
+      model: process.env.OWNER_DESK_MODEL ?? process.env.DIRECTOR_MODEL ?? "claude-haiku-5-5",
+      approvals,
+      timezone: property.property.timezone,
       log: (...parts) => console.info("  owner desk    :", ...parts),
     })
   : undefined;

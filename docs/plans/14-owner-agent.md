@@ -202,7 +202,16 @@ Built in `20261210010000_owner_texting.sql` and `src/intelligence/owner/`:
 - **Acting as the member:** `agent_owner_decide` sets the member's claims for that one call and runs the same `cmd_decide_outbound_action` the app runs, so role checks are the app's (approving and texting tenants need owner or admin, DONE needs editor). `require_user()` is unchanged. Every decision is in `audit_events` as `owner_text.decision`.
 - **Hand-off API for plan 08:** `OwnerDesk.handoff(item)` returns `{ saved, sent }`; the tenant may be told the owner knows only when `sent` is true. The responder wiring is the sibling thread's.
 
-Not built yet: the digest, questions (step 3), the agent writing tenant texts from an instruction (step 4), tier B (step 5). Free text that isn't a command gets "I can't answer that by text yet".
+### Gaps built (9 December 2026, `20261212010000_owner_texting_gaps.sql`)
+
+Liam: "why isnt this built build it".
+
+- **NO to a repair:** one other contractor is offered (a new coded text). A second NO, or nobody else on file, stops it: the tenant gets "your landlord is handling this one directly and will be in touch", and the owner gets a copy. Also fixed: the runtime's dispatch list left out declined attempts, so "try the next contact" never ran against Supabase.
+- **Questions:** any text that isn't a command is answered by a small model from `agent_owner_snapshot`, a read-only snapshot of this property only (tenancies and people's names, 90 days of payments, expenses, repairs and visits, what's waiting, complaints, move-outs, renewals, notices, safety alerts, vacancies). No phone numbers or email addresses; sensitive legal cases are only counted. The model has no tools, so a question can't change anything, and tenant words in the facts are marked as data.
+- **Instructions:** `TELL 4821 <what to say>`, or a REPLY that reads as an instruction ("REPLY 4821 tell her Thursday is fine"), gets a drafted tenant text back with its own YES code. Nothing goes until that YES; NO drops it and the first code still works. Code, not the model, decides which case it is.
+- **Digest:** `DIGEST` (or "what's new") any time, and weekly on Monday from 9am in the property's time zone, to every linked phone. Code-built from `agent_owner_digest` counts; no model.
+
+Not built yet: tier B (step 5), talk mode, the outbound legal screen on owner texts, and a picker for owners with several properties (one line still serves one property).
 
 ## Tests
 

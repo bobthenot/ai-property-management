@@ -129,8 +129,14 @@ const ownerDesk: OwnerDesk = new OwnerDesk({
   ...(safetyContacts.backup ? { backupPhone: safetyContacts.backup } : {}),
   onDecided: async () => {
     await dispatcher.executeApproved();
+    await dispatcher.followUpDeclined();
     await sendTenantTexts();
   },
+  // Questions and drafted tenant texts: a small model, the same budget and gates as the line.
+  llm: governedLlm(new AnthropicLlm(), db, "owner-desk", process.env, { texting: true }),
+  model: env("OWNER_DESK_MODEL", env("DIRECTOR_MODEL", "claude-haiku-5-5")),
+  approvals,
+  timezone: property.property.timezone,
   log,
 });
 const photoStore = new SupabasePhotoStore(db, property.workspaceId, propertyId);
