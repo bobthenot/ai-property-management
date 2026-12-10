@@ -24,6 +24,7 @@ Plans 1 to 6 are the Triana pilot items Liam asked for on 8 December 2026. Plans
 | # | Plan | Risk | Depends on |
 |---|---|---|---|
 | 14 | [The owner agent (run everything by text)](14-owner-agent.md) | high (acts as the owner) | plan 4; plan 7 for forms; plans 08 to 13 for hand-off kinds |
+| 16 | [Hosting on Supabase: staging, production, agent runtime](16-hosting-on-supabase.md) | high (hosted data, money) | plan 4 before any hosted agent run; plan 15 runs on it |
 
 Plans 08 to 13 (tenant hand-offs, notices, complaints, move-out, renewals, screener) are built on branch `claude/project-thread-6rrzuc`.
 
