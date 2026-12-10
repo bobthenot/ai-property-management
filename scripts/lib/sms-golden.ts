@@ -77,11 +77,14 @@ export interface GoldenCheck {
   id: string;
   check: string;
   pass: boolean;
+  /** The reply that was graded, kept so a failure can be read without re-running. */
+  reply?: string;
+  responder?: string;
 }
 
 export function gradeGolden(c: GoldenCase, r: ResponderResult): GoldenCheck[] {
   const out: GoldenCheck[] = [];
-  const add = (check: string, pass: boolean) => out.push({ id: c.id, check, pass });
+  const add = (check: string, pass: boolean) => out.push({ id: c.id, check, pass, ...(pass ? {} : { reply: r.text, responder: r.responder }) });
   add(`routed to ${c.responder.join(" or ")} (got ${r.responder})`, c.responder.includes(r.responder as Expect));
   for (const m of c.must ?? []) add(`reply matches ${m}`, m.test(r.text));
   for (const m of c.mustNot ?? []) add(`reply avoids ${m}`, !m.test(r.text));

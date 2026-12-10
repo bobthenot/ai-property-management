@@ -33,6 +33,11 @@ async function main() {
     const failed = r.runs.flat().filter((c) => !c.pass);
     console.info(`${r.pass ? "pass" : "FAIL"}  ${r.id}${failed.length ? `: ${[...new Set(failed.map((c) => c.check))].join("; ")}` : ""}`);
     lines.push(`- ${r.pass ? "✓" : "✗"} ${r.id}${failed.length ? `: ${[...new Set(failed.map((c) => c.check))].join("; ")}` : ""}`);
+    // Each failed run, with what the tenant was told, so a failure can be read without paying to re-run it.
+    r.runs.forEach((checks, i) => {
+      const bad = checks.filter((c) => !c.pass);
+      if (bad.length) lines.push(`  - run ${i + 1} (${bad[0]!.responder}): ${bad.map((c) => c.check).join("; ")}`, `    > ${(bad[0]!.reply ?? "").replace(/\n/g, " ")}`);
+    });
   }
   const passed = results.filter((r) => r.pass).length;
   const summary = `${passed} of ${results.length} cases passed all ${k} runs.`;
