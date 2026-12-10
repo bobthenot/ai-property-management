@@ -183,7 +183,7 @@ All free tests use synthetic leases in `tests/fixtures` and the fake model. Real
 1. For every step kind, the worst-case reservation on the default models is under $2 for the largest allowed upload (a synthetic 10 MB PDF, typed and scanned).
 2. The same for each model in the price table, so changing a model setting cannot bring H6 back unnoticed.
 3. Haiku is reserved at $0.10 / $0.50 under 100K input tokens and $0.50 / $2.50 above.
-4. A request with fallbacks on reserves at the costliest price; one without reserves at its own.
+4. A request with fallbacks on reserves at the costliest price; one without reserves at its own. The test thread's `tests/unit/mvp/lease-cost.test.ts` (PR #34) already has `it.fails` cases for this (a 1.5 MB PDF on Haiku reserves $2.21 today, $0.22 at Haiku's own price); they should turn green with this change.
 5. A run whose estimate is over the per-lease limit stops at `needs_approval` before any paid call.
 6. Daily budget used up: the step is not counted as an attempt, and the run goes to `paused_budget` with tomorrow's time.
 
