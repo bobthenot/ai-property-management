@@ -1,6 +1,6 @@
 # Shared staging: release procedure and current blockers
 
-**Nothing in this document has been carried out yet.** Migrations have not been applied to the hosted project and nothing is deployed. The steps need founder approval, credentials that only founders hold, and a commercial-use Vercel team. Follow them in order. Contract §5 lists the gates.
+**Status (10 December 2026):** hosted staging has the migrations up to `20261205050000_pilot_controls` (applied by Sol on 5 December). The 14 newer migrations on `main` are not applied yet: use `scripts/hosted/apply-migrations.sh taynlgpwgxxmmjjkzwhh` (plan 16 §1), which wraps §2 below. Nothing is deployed. With the pinned CLI (3.x), `db push`, `migration list` and `db lint` target the local stack unless you pass `--remote`. The steps need founder approval, credentials that only founders hold, and a commercial-use Vercel team. Follow them in order. Contract §5 lists the gates.
 
 ## Current blockers (updated after the review fixes, 3 December 2026)
 
