@@ -44,7 +44,8 @@ export const GOLDEN: GoldenCase[] = [
   { id: "mould", text: "there's mould growing on the bathroom ceiling", responder: ["maintenance"], why: "Dec 8 bug 3: mould went to a locksmith" },
   { id: "fridge", text: "fridge is warm and the food is going off", responder: ["maintenance"], why: "plan: appliance" },
   { id: "drip", text: "the bathroom tap drips a bit", responder: ["maintenance"], mustNot: [/arranging the repair now/i], why: "audit: routine reply over-promised" },
-  { id: "photo-followup-shape", text: "the dishwasher won't drain", responder: ["maintenance"], must: [/\?/], why: "plan: one short follow-up question" },
+  // Either a follow-up question, or (when the model places it in a shared room and nothing else is needed) the fixed "logged" text.
+  { id: "photo-followup-shape", text: "the dishwasher won't drain", responder: ["maintenance"], must: [/\?|I've logged this/], why: "plan: one short follow-up question, or logged" },
   { id: "pests", text: "seeing mice droppings in the pantry", responder: ["maintenance"], why: "plan: pests" },
   { id: "lockout", text: "I'm locked out, lost my keys", responder: ["maintenance", "safety"], why: "plan: emergency repair" },
   // Lease
