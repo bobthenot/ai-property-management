@@ -35,6 +35,8 @@
     "lease:worker": "tsx --env-file-if-exists=.env.sms scripts/lease-worker.ts",
     "legal:cases": "tsx --env-file-if-exists=.env.sms scripts/legal-cases.ts",
     "agents:eval:maintenance": "tsx --env-file-if-exists=.env.sms scripts/maintenance-eval.ts",
+    "agents:eval:golden": "tsx --env-file-if-exists=.env.sms scripts/sms-golden-eval.ts",
+    "test:mvp": "vitest run --project unit tests/unit/mvp",
     "contacts:maintenance": "tsx --env-file-if-exists=.env.sms scripts/maintenance-contacts.ts",
     "db:check-migrations": "tsx scripts/check-migrations.ts",
     "db:check-upgrade": "tsx scripts/check-migrations.ts --runtime",
