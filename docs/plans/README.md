@@ -24,6 +24,7 @@ Plans 1 to 6 are the Triana pilot items Liam asked for on 8 December 2026. Plans
 | # | Plan | Risk | Depends on |
 |---|---|---|---|
 | 14 | [The owner agent (run everything by text)](14-owner-agent.md) | high (acts as the owner) | plan 4; plan 7 for forms; plans 08 to 13 for hand-off kinds |
+| 15 | [Automatic lease reading](15-automatic-lease-reading.md) | medium to high (hosted agent, unattended spend) | plan 5; plan 16 (hosting); plan 4 step 1 before hosted staging |
 
 Plans 08 to 13 (tenant hand-offs, notices, complaints, move-out, renewals, screener) are built on branch `claude/project-thread-6rrzuc`.
 
