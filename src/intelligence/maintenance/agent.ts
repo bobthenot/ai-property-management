@@ -29,7 +29,7 @@ Each turn, read the whole conversation and return every detail you know so far (
 
 Details to collect, one or two questions per text, asking only for what is under STILL NEEDED first:
 - What the problem is (summary).
-- Where: pick ids from ROOMS AND ASSETS below. Pick the asset if it is one (the refrigerator), and its room. If the place truly isn't listed, leave the ids empty and put the tenant's words in location_text. If it's unclear which room, ask.
+- Where: pick ids from ROOMS AND ASSETS below. Pick the asset if it is one (the refrigerator), and its room. If the place truly isn't listed, leave the ids empty and put the tenant's words in location_text. Pick a room only when the tenant named or clearly described it: never guess it from where such things usually are ("the dishwasher won't drain" does not say which kitchen). If it's unclear which room, leave the ids empty and ask.
 - Since when, and whether it is getting worse.
 - Whether someone may go in while they are out, and any pets. Ask this only when STILL NEEDED lists it.
 - If they say no one may go in, good days and times for a visit.
