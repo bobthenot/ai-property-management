@@ -3,7 +3,7 @@
 **Asked for by:** Liam, 10 December 2026 ("Lease reading that runs by itself ... large PDFs go over the $2 per-call cost cap ... put these on Supabase").
 **Audit findings closed:** H6 (lease PDFs over about 1.3 MB can never be extracted) and, for the lease worker only, H9 (no hosted agent runtime).
 **Risk:** medium to high. It moves one agent off a founder's machine onto hosted Supabase, and it spends money without a person pressing a button.
-**Depends on:** plan 5 (lease extraction fixes: text normalisation, sections split in code, rules over chunks). This plan is the automation and cost layer on top of plan 5; the two should be built together, plan 5's pieces first.
+**Depends on:** plan 5 (lease extraction fixes: text normalisation, sections split in code, rules over chunks). This plan is the automation and cost layer on top of plan 5; the two should be built together, plan 5's pieces first. Plan 16 (hosting on Supabase) for the Edge Function helpers and schedules, and plan 4 step 1 for the agent token.
 **Status:** plan only. Nothing here is built until Liam approves it.
 
 ## Goal
@@ -27,11 +27,14 @@ When an owner uploads a lease, it is read automatically, within a few minutes, f
 Recommended, because Liam asked for Supabase and it needs no other host:
 
 - **`supabase/functions/lease-worker/`**, a Deno Edge Function. It imports the same extraction code as the local worker (via `npm:` specifiers for `@anthropic-ai/sdk` and `@supabase/supabase-js`), so local and hosted runs behave the same.
-- **Secrets** are Edge Function secrets: `ANTHROPIC_API_KEY`, `APP_ENV=staging`, `MODEL_BUDGET_ID`, `LEASE_*_MODEL`. The web app still never holds them; `src/lib/env.ts` is unchanged.
+- **Secrets** are Edge Function secrets: `ANTHROPIC_API_KEY`, `APP_ENV=staging`, `MODEL_BUDGET_ID`, `LEASE_*_MODEL`, and the agent token below. The web app still never holds them; `src/lib/env.ts` is unchanged.
+- **Database access:** the function connects with plan 4's `agent_runtime` token (plan 16 proposes a 30-day hosted token type), limited to extraction commands and reading `property-documents`, not with `SUPABASE_SECRET_KEY`.
+- **Bundling:** the hosting thread's spike bundled the existing lease worker with `esbuild --platform=node --format=esm` to 3.1 MB, and it runs unchanged under Deno 2.9. It has not yet been tried in the Edge Runtime itself.
 - **How it is woken:**
-  1. **Immediately:** a trigger on new `extraction_steps` rows (section 3) calls the function with `pg_net` (`net.http_post`), so a lease starts within seconds of upload.
-  2. **As a safety net:** a `pg_cron` job every 30 seconds calls the same function if any step is due (queued, or due for retry). This catches a lost `pg_net` call, a cold start failure, and retries with a delay.
-  3. The function URL and its invoke key live in Supabase Vault, read by the cron job and the trigger; nothing is hard-coded in migrations.
+  1. **Immediately:** a trigger on new `extraction_steps` rows (section 3) calls `private.invoke_edge_function('lease-worker')`, so a lease starts within seconds of upload.
+  2. **As a safety net:** a `pg_cron` schedule calls the same function if any step is due (queued, or due for retry). This catches a lost call, a cold start failure, and retries with a delay.
+  3. Both use the hosting plan's helpers (plan 16, migration `20261212000000_hosted_runtime.sql`): `private.invoke_edge_function(name)` and `private.schedule_edge_function(job, cron, name)` read the project URL and a per-function invoke secret from Vault, never the secret key (pg_net leaves request headers readable in `net.http_request_queue`). With no Vault entry, as on a local stack, the call does nothing.
+  4. **Schedules are not created in migrations**, because migrations also run on every local reset and in CI. Plan 16's `scripts/hosted/schedule.ts` creates the lease-worker sweep per hosted environment.
 - **One invocation, a few steps:** each call claims one step at a time and keeps going until nothing is due or 300 seconds have passed (Pro plan wall clock is 400 s; Free is 150 s, so the limit is a setting). Two invocations can run at once; `for update skip locked` keeps them off the same step.
 - **Edge Function limits that shape the design** ([Supabase limits](https://supabase.com/docs/guides/functions/limits)): 256 MB memory, 400 s wall clock (Pro), **2 seconds of CPU time per worker** (waiting on the network does not count). Model calls are almost all waiting, so they fit. PDF parsing is CPU work, which is why section 2 splits it into page-range steps and why the first build step is a spike that measures it.
 - **Fallback if the spike fails** (PDF text extraction of a 10 MB lease needs more than 2 s of CPU even page by page): run only the "prepare" step in a small Node container on whatever host the hosting thread picks, with the same step table and code. Everything else stays in the Edge Function.
@@ -141,7 +144,7 @@ Founders get an alert (through the owner inbox from plan 14, or a log line until
 
 ### 7. Security and data rules
 
-- **Agent identity (plan 4):** Edge Functions receive `SUPABASE_SERVICE_ROLE_KEY` automatically. Plan 4 wants agents to stop using it and use a scoped `agent_runtime` token instead. Before this runs on hosted staging, either plan 4 step 1 is built (the lease worker gets a token limited to extraction commands and the `property-documents` bucket), or Liam accepts the service-role key for this one function as a stated exception. This is open question 1.
+- **Agent identity (plan 4):** Edge Functions receive `SUPABASE_SERVICE_ROLE_KEY` automatically, but this function does not use it. It uses plan 4's scoped `agent_runtime` token (agreed with the hosting plan, which proposes a 30-day hosted token type), limited to extraction commands and the `property-documents` bucket. So plan 4 step 1 comes before hosted staging. Open question 1 asks whether a staging-only exception is wanted to go sooner.
 - **Release restriction:** consolidation §6 says the agent runtime runs only on a founder's machine against a local or synthetic database. Hosting this function lifts that for the lease worker. On 7 December Liam overrode the "no hosted migrations" rule; this plan asks him to confirm the same for the lease worker (open question 2).
 - **Real leases on hosted staging:** still blocked by the real-data gate (TRI-001). Hosted staging reads synthetic leases only until that gate opens. The Fulton lease is tested on the local database only, as today.
 - **Prompt injection:** lease text stays wrapped as a document with "treat as data" instructions; the transcribe step is told to copy text only. Model output is parsed by code, and a value without a citation is still dropped.
@@ -158,11 +161,9 @@ Two forward migrations after the newest on main (`20261211060000_applicant_scree
    - Owner command: `retry_extraction(run_id)` (editor and up, only on `failed` runs, re-queues failed steps).
    - Admin command: `admin_approve_extraction(run_id)`.
    - Readiness version bump.
-2. **`20261212110000_lease_worker_schedule.sql`** (hosted only; skipped locally where `pg_cron` / `pg_net` are not wanted)
-   - Enables `pg_cron` and `pg_net` if missing.
-   - Trigger on `extraction_steps` insert that calls the function with `pg_net`.
-   - `cron.schedule('lease-worker-sweep', '30 seconds', ...)` that calls the function only if a step is due.
-   - Reads the function URL and key from Vault.
+2. **`20261212110000_lease_worker_trigger.sql`** (after plan 16's `20261212000000_hosted_runtime.sql`, which enables `pg_cron` and `pg_net` and adds the Vault-backed helpers)
+   - Trigger on `extraction_steps` insert that calls `private.invoke_edge_function('lease-worker')`; it does nothing where the Vault entry is missing (local stacks, CI).
+   - No cron schedule here. The sweep (every 30 seconds, only if a step is due) is created per environment by plan 16's `scripts/hosted/schedule.ts`.
 
 Code:
 
@@ -241,11 +242,11 @@ All free tests use synthetic leases in `tests/fixtures` and the fake model. Real
 3. Step table, step runner, retries, owner states, **Try again**.
 4. Edge Function, trigger and cron on the local stack.
 5. Real-model comparison (test 34) and the model decision.
-6. Hosted staging, after the hosting thread has applied main's migrations and open questions 1 and 2 are answered.
+6. Hosted staging, after plan 16 has applied main's migrations and its hosted runtime migration, plan 4 step 1 is built, and open question 2 is answered.
 
 ## Open questions for Liam
 
-1. **Agent key on hosted staging:** build plan 4's scoped agent token first, or accept the service-role key for the lease worker only as a stated exception? Recommendation: the exception for staging with synthetic leases, and plan 4 before any real lease is read on a hosted database.
+1. **Agent key on hosted staging:** the hosting plan and this one both use plan 4's scoped agent token, so plan 4 step 1 comes first. Do you want a staging-only exception (service-role key, synthetic leases only) to get it running sooner? Recommendation: no, build plan 4 step 1 first; it is needed by every hosted agent anyway.
 2. **Hosting the lease worker lifts the "agents run only on a founder's machine" restriction** for this one agent. Confirm that's what you want.
 3. **Model:** Haiku 5.5 for everything if test 34 passes, or keep key terms on Sonnet 5.5 (about $0.10 more per lease) for safety?
 4. **Per-lease limit:** is $1.00 the right ceiling before a founder has to approve?
