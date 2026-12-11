@@ -1263,14 +1263,14 @@ isOneToOne: false
                   ]
                 },"owner_phones": {
                   Row: {
-                    "created_at": string,"enrol_code_hash": string | null,"enrol_expires_at": string | null,"failed_codes": number,"id": string,"locked_until": string | null,"phone": string,"status": string,"updated_at": string,"user_id": string,"verified_at": string | null,"version": number,"workspace_id": string
+                    "created_at": string,"enrol_code_hash": string | null,"enrol_expires_at": string | null,"failed_codes": number,"id": string,"last_digest_at": string | null,"locked_until": string | null,"phone": string,"status": string,"updated_at": string,"user_id": string,"verified_at": string | null,"version": number,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"enrol_code_hash"?: string | null,"enrol_expires_at"?: string | null,"failed_codes"?: number,"id"?: string,"locked_until"?: string | null,"phone": string,"status"?: string,"updated_at"?: string,"user_id": string,"verified_at"?: string | null,"version"?: number,"workspace_id": string
+                    "created_at"?: string,"enrol_code_hash"?: string | null,"enrol_expires_at"?: string | null,"failed_codes"?: number,"id"?: string,"last_digest_at"?: string | null,"locked_until"?: string | null,"phone": string,"status"?: string,"updated_at"?: string,"user_id": string,"verified_at"?: string | null,"version"?: number,"workspace_id": string
                   }
                   Update: {
-                    "created_at"?: string,"enrol_code_hash"?: string | null,"enrol_expires_at"?: string | null,"failed_codes"?: number,"id"?: string,"locked_until"?: string | null,"phone"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string,"verified_at"?: string | null,"version"?: number,"workspace_id"?: string
+                    "created_at"?: string,"enrol_code_hash"?: string | null,"enrol_expires_at"?: string | null,"failed_codes"?: number,"id"?: string,"last_digest_at"?: string | null,"locked_until"?: string | null,"phone"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string,"verified_at"?: string | null,"version"?: number,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -2299,6 +2299,9 @@ isOneToOne: false
 "agent_mark_inbound_seen":
 { Args: { "p_endpoint_id": string,"p_provider_message_id": string }; Returns: boolean
                            },
+"agent_mark_owner_digest":
+{ Args: { "p_owner_phone_id": string,"p_property_id": string }; Returns: undefined
+                           },
 "agent_move_out_status":
 { Args: { "p_contact": string,"p_move_out_id": string,"p_property_id": string }; Returns: Json
                            },
@@ -2320,8 +2323,20 @@ isOneToOne: false
 "agent_owner_approvers":
 { Args: { "p_property_id": string }; Returns: Json
                            },
+"agent_owner_close_drafted":
+{ Args: { "p_property_id": string }; Returns: number
+                           },
+"agent_owner_code_item":
+{ Args: { "p_code": string,"p_owner_phone_id": string,"p_property_id": string }; Returns: Json
+                           },
 "agent_owner_decide":
 { Args: { "p_code": string,"p_correlation_id"?: string,"p_decision": string,"p_owner_phone_id": string,"p_property_id": string,"p_text"?: string }; Returns: Json
+                           },
+"agent_owner_digest":
+{ Args: { "p_property_id": string,"p_since": string }; Returns: Json
+                           },
+"agent_owner_digest_recipients":
+{ Args: { "p_property_id": string }; Returns: Json
                            },
 "agent_owner_item_answer":
 { Args: { "p_item_id": string,"p_property_id": string }; Returns: Json
@@ -2331,6 +2346,9 @@ isOneToOne: false
                            },
 "agent_owner_sender":
 { Args: { "p_phone": string,"p_property_id": string }; Returns: Json
+                           },
+"agent_owner_snapshot":
+{ Args: { "p_property_id": string }; Returns: Json
                            },
 "agent_property_context":
 { Args: { "p_property_id": string }; Returns: Json

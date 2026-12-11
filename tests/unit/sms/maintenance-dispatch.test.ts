@@ -389,6 +389,32 @@ describe("dispatch: the job goes to the maintenance person once the owner approv
     expect(t.owner.alerts.length).toBe(alerts);
   });
 
+  it("a second NO from the owner stops the job and tells the tenant the landlord is handling it", async () => {
+    const t = setup();
+    await t.d.onLogged(t.intake, TENANT);
+    for (let i = 0; i < 2; i++) {
+      const open = (await t.store.forRequest(t.intake.requestId)).find((r) => r.status === "awaiting_owner")!;
+      await t.store.update(open, { status: "owner_declined", event: "owner_declined", deadlineAt: null });
+      await t.d.followUpDeclined();
+    }
+    expect(t.store.rows.map((r) => r.status)).toEqual(["owner_declined", "owner_declined"]);
+    expect(t.sms).toEqual([{ to: TENANT, purpose: "transactional", body: "Update on your repair (Kitchen tap dripping): your landlord is handling this one directly and will be in touch." }]);
+    expect(t.owner.alerts.at(-1)).toMatchObject({ kind: "maintenance_owner_handling" });
+    expect(t.owner.alerts.at(-1)!.text).toContain("I've told the tenant you're handling it directly");
+    await t.d.tick();
+    expect(t.sms).toHaveLength(1);   // once
+  });
+
+  it("a NO with nobody else on file tells the tenant at once", async () => {
+    const t = setup({ contacts: [contact("Ana Plumbing", "00000000-0000-4000-8000-000000000c01", "sms", PLUMBER)] });
+    await t.d.onLogged(t.intake, TENANT);
+    const [first] = await t.store.forRequest(t.intake.requestId);
+    await t.store.update(first!, { status: "owner_declined", event: "owner_declined", deadlineAt: null });
+    await t.d.followUpDeclined();
+    expect(t.sms.at(-1)).toMatchObject({ to: TENANT });
+    expect(t.owner.alerts.at(-1)!.text).toContain("There's nobody else on your list for it.");
+  });
+
   it("an emergency whose approval lapses alerts the owner urgently and tells the tenant", async () => {
     const t = setup({ intake: { urgency: "emergency", summary: "Water pouring through the ceiling" } });
     await t.d.onLogged(t.intake, TENANT);

@@ -160,22 +160,24 @@ export class Dispatcher {
     await this.offerNext(this.jobFromIntake(intake, tenantAddress), tried);
   }
 
+  /** The next contact to try for a job, or null (with what's on file, for the owner's message). */
+  private async nextContact(job: Job, tried: MaintenanceDispatchV1[]): Promise<{ next: { c: ContactMatchV1; reach: { method: "sms" | "email"; address: string } } | null; matches: ContactMatchV1[] }> {
+    const triedIds = new Set(tried.map((d) => d.contactId).filter(Boolean));
+    const matches = await this.opts.contacts.forRequest({ propertyId: this.opts.property.property.id, category: job.category, urgency: job.urgency, at: this.now() });
+    for (const c of matches) {
+      if (triedIds.has(c.contactId)) continue;
+      const reach = this.reachBy(c);
+      if (reach) return { next: { c, reach }, matches };
+    }
+    return { next: null, matches };
+  }
+
   private async offerNext(job: Job, tried: MaintenanceDispatchV1[]): Promise<void> {
     if (tried.length >= MAX_ATTEMPTS) {
       await this.toOwner(job, "maintenance_unassigned", `No maintenance person took job ${job.ref} (${job.summary}) after ${tried.length} tries. Please arrange it yourself and let the tenant know.`);
       return;
     }
-    const triedIds = new Set(tried.map((d) => d.contactId).filter(Boolean));
-    const matches = await this.opts.contacts.forRequest({ propertyId: this.opts.property.property.id, category: job.category, urgency: job.urgency, at: this.now() });
-    let next: { c: ContactMatchV1; reach: { method: "sms" | "email"; address: string } } | null = null;
-    for (const c of matches) {
-      if (triedIds.has(c.contactId)) continue;
-      const reach = this.reachBy(c);
-      if (reach) {
-        next = { c, reach };
-        break;
-      }
-    }
+    const { next, matches } = await this.nextContact(job, tried);
     if (!next) {
       const why = matches.length ? "nobody else on your contacts list can take it by text or email" : `you have no maintenance contact for ${job.category.replace("_", " ")} work`;
       await this.toOwner(job, "maintenance_unassigned", `Job ${job.ref} (${urgencyWord(job.urgency)}${job.summary}) needs a maintenance person, but ${why}. Please arrange it and let the tenant know.`);
@@ -593,6 +595,39 @@ export class Dispatcher {
   }
 
   /**
+   * Runs the follow-up for jobs the owner just declined (or let lapse), now
+   * rather than on the next timer, so the owner hears what happens next straight away.
+   */
+  async followUpDeclined(): Promise<void> {
+    for (const d of await this.opts.store.lapsed()) {
+      try {
+        await this.followUpLapsed(d);
+      } catch (err) {
+        this.log("dispatch follow-up failed for", d.dispatchId, err);
+      }
+    }
+  }
+
+  /** The owner said no and nobody else is being offered: the tenant hears the owner is handling it. */
+  private async ownerHandling(job: Job, declinedName: string, declines: number): Promise<void> {
+    const es = job.language === "es";
+    const emergency = job.urgency === "emergency";
+    const text = es
+      ? `Novedad sobre tu reparación (${job.summary}): el propietario se encarga directamente y se pondrá en contacto contigo.${emergency ? " Si alguien está en peligro, llama a emergencias." : ""}`
+      : `Update on your repair (${job.summary}): your landlord is handling this one directly and will be in touch.${emergency ? " If anyone is in danger, call the emergency services." : ""}`;
+    const sent = await this.opts.sms(job.tenantAddress, text, "transactional").catch((e: unknown) => ({ sent: false, reason: String(e) }));
+    if (!sent.sent) this.log("tenant update not sent:", sent.reason);
+    const why = declines >= 2 ? "" : " There's nobody else on your list for it.";
+    await this.toOwner(
+      job,
+      "maintenance_owner_handling",
+      sent.sent
+        ? `OK, job ${job.ref} (${job.summary}) won't go to ${declinedName}.${why} I've told the tenant you're handling it directly and will be in touch.`
+        : `OK, job ${job.ref} (${job.summary}) won't go to ${declinedName}.${why} I couldn't text the tenant, so please let them know you're handling it.`,
+    );
+  }
+
+  /**
    * Audit H2: the database sweeper found sends the runtime stopped in the
    * middle of, and attempts that were never put to the owner. The owner hears
    * about each once; an attempt never put to the owner moves on to the next
@@ -641,8 +676,17 @@ export class Dispatcher {
     const declined = d.status === "owner_declined";
     await this.opts.store.update(d, { event: "owner_notified", deadlineAt: this.now().toISOString(), detail: { reason: declined ? "owner_declined_follow_up" : "approval_expired" } });
     if (declined) {
-      this.log("dispatch", job.ref, `owner declined ${d.contactName}; trying the next contact`);
-      await this.offerNext(job, await this.opts.store.forRequest(d.requestId));
+      // One more contact is offered after a NO. A second NO, or nobody else
+      // on file, means the owner is handling it: the tenant is told so.
+      const tried = await this.opts.store.forRequest(d.requestId);
+      const declines = tried.filter((x) => x.status === "owner_declined").length;
+      const { next } = tried.length < MAX_ATTEMPTS && declines < 2 ? await this.nextContact(job, tried) : { next: null };
+      if (!next) {
+        await this.ownerHandling(job, d.contactName, declines);
+        return;
+      }
+      this.log("dispatch", job.ref, `owner declined ${d.contactName}; offering ${next.c.name} instead`);
+      await this.offerNext(job, tried);
       return;
     }
     const emergency = job.urgency === "emergency";

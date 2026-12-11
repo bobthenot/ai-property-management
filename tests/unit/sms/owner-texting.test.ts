@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { OwnerDesk, alertDue, parseOwnerText, type DecideStatus, type HandoffInput, type OwnerItem, type OwnerStore } from "../../../src/intelligence/owner/index.js";
+import type { LlmClient, LlmRequest, LlmResult } from "../../../src/intelligence/llm.js";
+import { InMemoryOutboundApprovals } from "../../../src/intelligence/outbound-approvals.js";
+import { OwnerDesk, alertDue, parseOwnerText, type DecideStatus, type DigestCounts, type HandoffInput, type OwnerItem, type OwnerStore } from "../../../src/intelligence/owner/index.js";
+import { digestDue, digestText } from "../../../src/intelligence/owner/assist.js";
+import { isInstruction } from "../../../src/intelligence/owner/parse.js";
 
 describe("parseOwnerText", () => {
   it("reads YES and NO with a code", () => {
@@ -37,6 +41,18 @@ describe("parseOwnerText", () => {
       text: "Sure, three weeks is fine. Yes 1234 is not a code here.",
     });
     expect(parseOwnerText("reply 4821")).toEqual({ kind: "reply", code: "4821", text: "" });
+  });
+
+  it("treats an instruction as something for the agent to write, and a message as the owner's words", () => {
+    expect(parseOwnerText("TELL 4821 Thursday works")).toEqual({ kind: "tell", code: "4821", text: "Thursday works" });
+    expect(parseOwnerText("REPLY 4821 tell her three weeks is fine")).toEqual({ kind: "tell", code: "4821", text: "tell her three weeks is fine" });
+    expect(parseOwnerText("REPLY 4821 Hi Maria, three weeks is fine.")).toEqual({ kind: "reply", code: "4821", text: "Hi Maria, three weeks is fine." });
+    expect(isInstruction("yes, but tell him no parties")).toBe(true);
+    expect(isInstruction("let them know the plumber comes Thursday")).toBe(true);
+    expect(isInstruction("Telling you now: the bins go out Monday")).toBe(false);
+    expect(parseOwnerText("what's new")).toEqual({ kind: "digest" });
+    expect(parseOwnerText("DIGEST")).toEqual({ kind: "digest" });
+    expect(parseOwnerText("did rent come in for room 2?")).toEqual({ kind: "unknown" });
   });
 
   it("reads the other commands", () => {
@@ -132,6 +148,46 @@ class FakeStore implements OwnerStore {
     return this.items.find((i) => i.id === id)!;
   }
   async close() {}
+  approvals?: InMemoryOutboundApprovals;
+  async codeItem(_p: string, code: string) {
+    const item = this.items.find((i) => i.id === this.codes.get(code));
+    if (!item) return { status: "bad_code" as const, attemptsLeft: 4 };
+    return { status: "ok" as const, item, role: "owner" };
+  }
+  async closeDrafted() {
+    return 0;
+  }
+  async snapshot() {
+    return { property: { label: "Elm St" }, paymentsLast90Days: [{ tenancy: "Room 2", receivedOn: "2026-12-01", amount: 1200, currency: "USD" }] };
+  }
+  digestCalls: Date[] = [];
+  async digest(since: Date): Promise<DigestCounts> {
+    this.digestCalls.push(since);
+    return { ...EMPTY_DIGEST, since: since.toISOString() };
+  }
+  lastDigest: string | null = null;
+  async digestRecipients() {
+    return [{ ownerPhoneId: "p1", phone: "+15550000900", lastDigestAt: this.lastDigest, verifiedAt: null }];
+  }
+  async markDigest() {
+    this.lastDigest = new Date().toISOString();
+  }
+}
+
+const EMPTY_DIGEST: DigestCounts = {
+  since: "2026-12-07T17:00:00Z", until: "2026-12-14T17:00:00Z", currency: "USD", timezone: "America/Los_Angeles",
+  repairsLogged: 0, visitsBooked: 0, visitsComingUp: [], handedToOwner: 0, answeredByOwner: 0, waitingOnOwner: 0,
+  paymentsIn: 0, paymentsTotal: 0, expensesTotal: 0, complaintsNew: 0, moveOutsNew: 0, renewalsNew: 0, safetyIncidents: 0, leasesEndingSoon: [],
+};
+
+/** Records the request and returns a scripted reply. */
+class ScriptLlm implements LlmClient {
+  calls: LlmRequest[] = [];
+  constructor(private readonly text: string) {}
+  async complete(req: LlmRequest): Promise<LlmResult> {
+    this.calls.push(req);
+    return { refused: false, text: this.text } as LlmResult;
+  }
 }
 
 describe("OwnerDesk", () => {
@@ -163,7 +219,7 @@ describe("OwnerDesk", () => {
     const { desk, texts } = setup();
     const h = await desk.handoff({ kind: "lease_question", summary: "Maria asks if a friend can stay three weeks", conversationId: "c1", contactAddress: "+15550000300" });
     expect(h).toMatchObject({ saved: true, sent: true });
-    expect(texts[0]!.body).toBe("Elm St: Maria asks if a friend can stay three weeks. To answer them, text REPLY 1000 and your message and I'll send it as you wrote it. Or DONE 1000 if you've sorted it.");
+    expect(texts[0]!.body).toBe("Elm St: Maria asks if a friend can stay three weeks. To answer, text REPLY 1000 and your message (sent as you wrote it), or TELL 1000 and what to say and I'll write it. Or DONE 1000 if you've sorted it.");
   });
 
   it("reports not sent when no owner phone could be texted", async () => {
@@ -203,5 +259,92 @@ describe("OwnerDesk", () => {
     expect(texts).toHaveLength(0);
     await desk.handoff({ kind: "general", summary: "Water pouring through the ceiling", urgency: "emergency" });
     expect(texts[0]!.body).toMatch(/^URGENT, Elm St: Water pouring/);
+  });
+});
+
+describe("owner questions, drafted texts and digests", () => {
+  const make = (llm?: LlmClient, approvals?: InMemoryOutboundApprovals) => {
+    const store = new FakeStore();
+    const texts: { to: string; body: string }[] = [];
+    const desk = new OwnerDesk({
+      store,
+      propertyLabel: "Elm St",
+      send: async (to, body) => {
+        texts.push({ to, body });
+        return { sent: true };
+      },
+      ...(llm ? { llm } : {}),
+      ...(approvals ? { approvals } : {}),
+      timezone: "America/Los_Angeles",
+    });
+    return { store, texts, desk };
+  };
+
+  it("answers a question from the property's records only, with no tools", async () => {
+    const llm = new ScriptLlm("Yes, Room 2 paid $1,200 on 1 Dec.");
+    const { desk } = make(llm);
+    const r = await desk.handle("+15550000900", "did rent come in for room 2?");
+    expect(r.reply).toBe("Yes, Room 2 paid $1,200 on 1 Dec.");
+    expect(llm.calls[0]!.messages[0]!.content).toContain('"amount":1200');
+    expect(llm.calls[0]!.system).toContain("Answer only from the facts");
+  });
+
+  it("without a model, a question gets the commands instead of a guess", async () => {
+    const { desk } = make();
+    expect((await desk.handle("+15550000900", "how's the roof?")).reply).toMatch(/^I can't look that up right now/);
+  });
+
+  it("an instruction becomes a drafted text the owner approves with a new code; nothing is sent before that", async () => {
+    const llm = new ScriptLlm(JSON.stringify({ text: "Your landlord says three weeks is fine. Just send their name before they arrive." }));
+    const approvals = new InMemoryOutboundApprovals("prop");
+    const { desk, store, texts } = make(llm, approvals);
+    store.syncApprovals = async () => {
+      for (const a of approvals.actions) {
+        if (store.items.some((i) => i.subjectId === a.id)) continue;
+        store.items.push({ ...(await store.open({ kind: "approval", summary: a.summary })).item, subjectId: a.id });
+        store.items.splice(store.items.length - 2, 1);
+      }
+      return 0;
+    };
+    await desk.handoff({ kind: "lease_question", summary: "Maria asks if a friend can stay three weeks", conversationId: "c1", contactAddress: "+15550000300" });
+    const r = await desk.handle("+15550000900", "TELL 1000 three weeks is fine, just send their name");
+    expect(r.reply).toBe(`Here's what I'll send them: "Your landlord says three weeks is fine. Just send their name before they arrive." Reply YES 1001 to send it or NO 1001 to drop it. Or REPLY 1000 with your own words.`);
+    expect(approvals.actions[0]).toMatchObject({ kind: "tenant_message", status: "awaiting_approval", payload: { to: "+15550000300", ownerItemId: "i1" } });
+    expect(texts).toHaveLength(1);   // only the first alert; the draft went back as the reply
+    expect(llm.calls[0]!.messages[0]!.content).toContain("<tenant_message>");
+  });
+
+  it("DIGEST covers the time since the last one and is code-built", async () => {
+    const { desk, store } = make();
+    const r = await desk.handle("+15550000900", "what's new?");
+    expect(r.reply).toMatch(/^Elm St, since .*:\nQuiet: nothing new\.\nNothing's waiting on you\.$/);
+    expect(store.lastDigest).not.toBeNull();
+  });
+
+  it("the weekly digest goes Monday from 9am local, once", () => {
+    const monday9 = new Date("2026-12-14T17:30:00Z");   // 9:30 in Los Angeles
+    expect(digestDue({ lastDigestAt: null }, monday9, "America/Los_Angeles")).toBe(true);
+    expect(digestDue({ lastDigestAt: "2026-12-14T17:00:00Z" }, monday9, "America/Los_Angeles")).toBe(false);
+    expect(digestDue({ lastDigestAt: "2026-12-07T17:00:00Z" }, monday9, "America/Los_Angeles")).toBe(true);
+    expect(digestDue({ lastDigestAt: null }, new Date("2026-12-14T15:00:00Z"), "America/Los_Angeles")).toBe(false);   // 7am
+    expect(digestDue({ lastDigestAt: null }, new Date("2026-12-15T17:30:00Z"), "America/Los_Angeles")).toBe(false);   // Tuesday
+  });
+
+  it("writes the digest a person can skim", () => {
+    const text = digestText("Elm St", {
+      ...EMPTY_DIGEST, repairsLogged: 2, visitsBooked: 1, handedToOwner: 3, answeredByOwner: 2, waitingOnOwner: 1,
+      paymentsIn: 2, paymentsTotal: 2400, expensesTotal: 180,
+      visitsComingUp: [{ contact: "Joe's Plumbing", start: "2026-12-17T17:00:00Z", end: "2026-12-17T19:00:00Z", summary: "Kitchen tap dripping" }],
+      leasesEndingSoon: [{ tenancy: "Room 2", endOn: "2027-01-31" }],
+    }, { weekly: true });
+    expect(text).toBe([
+      "Elm St, your week (Mon 7 Dec to Mon 14 Dec):",
+      "Repairs: 2 new requests, 1 visit booked.",
+      "Coming up: Joe's Plumbing Thu 17 Dec 9am-11am (kitchen tap dripping).",
+      "Tenants: 3 things passed to you, 2 answered.",
+      "Money: 2 payments in, $2,400; expenses $180.",
+      "Leases ending: Room 2 on Sun 31 Jan.",
+      "1 thing waiting on you. Text LIST to see it.",
+    ].join("\n"));
   });
 });

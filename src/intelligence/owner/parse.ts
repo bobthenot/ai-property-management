@@ -4,7 +4,12 @@
  * texted for that item, so a stray "yes" never approves anything.
  *
  *   YES 4821 / NO 4821        approve or decline (several pairs in one text are fine)
- *   REPLY 4821 <message>      text the tenant the owner's own words
+ *   REPLY 4821 <message>      text the tenant the owner's own words, exactly
+ *   TELL 4821 <instruction>   the agent writes the tenant text from the
+ *                             instruction; the owner approves it by code
+ *                             (a REPLY that reads as an instruction, like
+ *                             "REPLY 4821 tell her Thursday is fine", too)
+ *   DIGEST                    what's happened since the last digest
  *   DONE 4821                 the owner handled it themselves
  *   LIST                      what's waiting on them
  *   MENU                      the commands (HELP is the carrier keyword, answered by the adapter)
@@ -17,6 +22,9 @@
 export type OwnerCommand =
   | { kind: "decide"; decisions: { decision: "approve" | "reject" | "done"; code: string }[] }
   | { kind: "reply"; code: string; text: string }
+  /** The owner gave an instruction; the agent writes the tenant text. */
+  | { kind: "tell"; code: string; text: string }
+  | { kind: "digest" }
   | { kind: "list" }
   | { kind: "help" }
   | { kind: "pause" }
@@ -39,8 +47,13 @@ export function parseOwnerText(raw: string): OwnerCommand {
   const link = /^(?:link\s*)?(\d{6})$/i.exec(text.replace(/\s+/g, " "));
   if (link) return { kind: "link", code: link[1]! };
 
-  const reply = /^(?:reply|tell|r)\s*[:#-]?\s*(\d{4})\b[\s:,-]*([\s\S]*)$/i.exec(text);
-  if (reply) return { kind: "reply", code: reply[1]!, text: reply[2]!.trim() };
+  const tell = /^(?:tell|instruct|let (?:them|her|him) know)\s*[:#-]?\s*(\d{4})\b[\s:,-]*([\s\S]*)$/i.exec(text);
+  if (tell) return { kind: "tell", code: tell[1]!, text: tell[2]!.trim() };
+  const reply = /^(?:reply|r)\s*[:#-]?\s*(\d{4})\b[\s:,-]*([\s\S]*)$/i.exec(text);
+  if (reply) {
+    const body = reply[2]!.trim();
+    return isInstruction(body) ? { kind: "tell", code: reply[1]!, text: body } : { kind: "reply", code: reply[1]!, text: body };
+  }
 
   const decisions: { decision: "approve" | "reject" | "done"; code: string }[] = [];
   for (const m of lower.matchAll(DECISION)) {
@@ -54,9 +67,21 @@ export function parseOwnerText(raw: string): OwnerCommand {
   if (["list", "open", "whats open", "what's open", "waiting", "todo", "to do", "pending"].includes(bare)) return { kind: "list" };
   if (["help", "commands", "menu", "?"].includes(bare) || lower === "?") return { kind: "help" };
   if (["pause", "pause alerts", "mute"].includes(bare)) return { kind: "pause" };
+  if (["digest", "whats new", "what's new", "update", "updates", "summary", "weekly", "catch me up", "news"].includes(bare)) return { kind: "digest" };
   if (["resume", "unpause", "resume alerts", "unmute"].includes(bare)) return { kind: "resume" };
   const first = bare.split(/\s+/)[0] ?? "";
   if (bare.split(/\s+/).length <= 3 && YES.includes(first)) return { kind: "needs_code", decision: "approve" };
   if (bare.split(/\s+/).length <= 3 && NO.includes(first)) return { kind: "needs_code", decision: "reject" };
   return { kind: "unknown" };
+}
+
+/**
+ * A REPLY that is an instruction to pass something on, rather than the
+ * message itself: "tell her Thursday is fine", "let them know the plumber
+ * is coming", "say yes but no parties". Anything else is the owner's own
+ * words and goes exactly as written.
+ */
+export function isInstruction(body: string): boolean {
+  const b = body.trim().toLowerCase();
+  return /^(?:(?:yes|no|sure|ok|okay|fine)[,.!]?\s+(?:but\s+|and\s+)?)?(?:please\s+|can you\s+|could you\s+)?(?:tell|let|ask|remind|inform|explain to|say|reply that|respond that|answer that)\b/.test(b);
 }

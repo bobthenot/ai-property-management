@@ -1,3 +1,6 @@
+import type { LlmClient } from "../llm.js";
+import type { OutboundApprovals } from "../outbound-approvals.js";
+import { answerOwnerQuestion, digestDue, digestText, draftTenantText } from "./assist.js";
 import { parseOwnerText } from "./parse.js";
 import { YES_NO_KINDS, type DecideStatus, type HandoffInput, type OwnerItem, type OwnerSender, type OwnerStore, type OwnerUrgency } from "./store.js";
 
@@ -8,6 +11,12 @@ import { YES_NO_KINDS, type DecideStatus, type HandoffInput, type OwnerItem, typ
  * and admin with a linked phone, each with their own 4-digit code. They
  * answer by text; the database checks the code and acts as that member, with
  * the same role checks as the app. There is no inbox screen.
+ *
+ * Questions ("did rent come in?") are answered by a model from a read-only
+ * snapshot of this property's records. An instruction ("TELL 4821 Thursday
+ * is fine") becomes a tenant text the agent writes, which the owner approves
+ * by code before it goes. A digest goes out weekly (Monday from 9am, the
+ * property's time) and whenever the owner texts DIGEST.
  *
  * Reminders: an unanswered item is texted again (routine daily, "today"
  * items every 2 hours, emergencies every 30 minutes), at most three times,
@@ -56,6 +65,14 @@ export interface OwnerDeskOptions {
    * repair job, or the owner's words to the tenant) without waiting for the timer.
    */
   onDecided?: (result: Extract<DecideStatus, { status: "ok" }>) => Promise<void>;
+  /** Answers questions and drafts tenant texts. Without it, free text gets the MENU hint. */
+  llm?: LlmClient;
+  /** A small model is enough (default claude-haiku-5-5). */
+  model?: string;
+  /** Proposes the drafted tenant texts (outbound_actions), which the owner approves by code. */
+  approvals?: OutboundApprovals;
+  /** The property's time zone, for the weekly digest (default UTC). */
+  timezone?: string;
   now?: () => Date;
   log?: (...parts: unknown[]) => void;
 }
@@ -111,6 +128,12 @@ export class OwnerDesk {
         return { handled: true, reply: "This phone is already linked." };
       case "needs_code":
         return { handled: true, reply: `Which one? Reply ${cmd.decision === "approve" ? "YES" : "NO"} with the 4-digit code from my text, like ${cmd.decision === "approve" ? "YES" : "NO"} 4821. Text LIST to see what's waiting.` };
+      case "digest":
+        return { handled: true, reply: await this.digestNow(sender.ownerPhoneId) };
+      case "tell": {
+        if (!cmd.text) return { handled: true, reply: `What should I tell them? Text TELL ${cmd.code} and what you'd like them to know.` };
+        return { handled: true, reply: await this.draft(sender, cmd.code, cmd.text) };
+      }
       case "reply": {
         if (!cmd.text) return { handled: true, reply: `What should I tell them? Text REPLY ${cmd.code} and then your message.` };
         return { handled: true, reply: await this.decideOne(sender, cmd.code, "reply", cmd.text) };
@@ -124,10 +147,7 @@ export class OwnerDesk {
         return { handled: true, reply: replies.join(" ") };
       }
       case "unknown":
-        return {
-          handled: true,
-          reply: "I can't answer that by text yet. To answer something I sent you, use the code from that text (YES 4821, NO 4821 or REPLY 4821 and your message). Text LIST to see what's waiting, or MENU for everything I can do.",
-        };
+        return { handled: true, reply: await this.answer(text) };
     }
   }
 
@@ -137,6 +157,7 @@ export class OwnerDesk {
     switch (r.status) {
       case "ok":
         if (this.opts.onDecided) await this.opts.onDecided(r).catch((err) => this.log("owner", "after-decision step failed:", String(err).slice(0, 120)));
+        await this.opts.store.closeDrafted().catch(() => 0);
         return okReply(r.item, decision);
       case "bad_code":
         return r.attemptsLeft <= 2
@@ -157,6 +178,91 @@ export class OwnerDesk {
       case "not_enrolled":
         return "This phone isn't linked yet. Link it from the app first.";
     }
+  }
+
+  /** A free-text question, answered from this property's records only. */
+  private async answer(question: string): Promise<string> {
+    const fallback = "I can't look that up right now. Text LIST for what's waiting on you, DIGEST for what's new, or MENU for what I can do.";
+    if (!this.opts.llm) return fallback;
+    try {
+      const facts = await this.opts.store.snapshot();
+      return (await answerOwnerQuestion({ llm: this.opts.llm, model: this.model, question, facts })) ?? fallback;
+    } catch (err) {
+      this.log("owner", "question not answered:", String(err).slice(0, 120));
+      return fallback;
+    }
+  }
+
+  /**
+   * The owner's instruction for a tenant: the agent writes the text, and it
+   * is proposed as a tenant_message that the owner approves with a new code.
+   * Nothing goes to the tenant before that YES.
+   */
+  private async draft(sender: OwnerSender, code: string, instruction: string): Promise<string> {
+    const found = await this.opts.store.codeItem(sender.ownerPhoneId, code);
+    if (found.status !== "ok") return this.codeProblem(found, code);
+    const item = found.item;
+    if (!item.conversationId || !item.contactAddress) return `${code}: there's no tenant to message on that one. Text DONE ${code} once it's sorted.`;
+    if (found.role !== "owner" && found.role !== "admin") return "Your role on this account can't message tenants (it needs an owner or admin).";
+    if (!this.opts.llm || !this.opts.approvals) return `I can't write it for you right now. Text REPLY ${code} and the exact message, and I'll send that.`;
+    const text = await draftTenantText({ llm: this.opts.llm, model: this.model, instruction, item }).catch((err: unknown) => {
+      this.log("owner", "draft failed:", String(err).slice(0, 120));
+      return null;
+    });
+    if (!text) return `I couldn't write that one. Text REPLY ${code} and the exact message, and I'll send that.`;
+    const action = await this.opts.approvals.propose({
+      kind: "tenant_message",
+      subjectKind: "conversation",
+      subjectId: item.conversationId,
+      payload: { channel: "sms", to: item.contactAddress, text, ownerItemId: item.id },
+      summary: DRAFT_SUMMARY,
+      expiresAt: new Date(this.now().getTime() + 24 * 3600_000).toISOString(),
+    });
+    await this.opts.store.syncApprovals();
+    const approval = (await this.opts.store.openItems()).find((i) => i.kind === "approval" && i.subjectId === action.id);
+    if (!approval) return `I couldn't set that up. Text REPLY ${code} and the exact message instead.`;
+    const issued = await this.opts.store.issueCode(approval.id, sender.ownerPhoneId);
+    // This reply is the alert, so the timer doesn't text it again.
+    await this.opts.store.recordAlert(approval.id, "owner", true);
+    return `Here's what I'll send them: "${text}" Reply YES ${issued.code} to send it or NO ${issued.code} to drop it. Or REPLY ${code} with your own words.`;
+  }
+
+  private codeProblem(r: { status: string; attemptsLeft?: number }, code: string): string {
+    if (r.status === "bad_code")
+      return (r.attemptsLeft ?? 5) <= 2
+        ? `Code ${code} doesn't match anything open. ${r.attemptsLeft} more wrong ${r.attemptsLeft === 1 ? "try" : "tries"} and I'll stop taking codes for an hour.`
+        : `Code ${code} doesn't match anything open. Text LIST to see what's waiting.`;
+    if (r.status === "locked") return "Too many wrong codes from this phone, so I'm ignoring codes for an hour.";
+    if (r.status === "already_closed") return `${code}: that one's already been handled.`;
+    return "This phone isn't linked yet. Link it from the app first.";
+  }
+
+  /** DIGEST: what's happened since this phone's last digest (or the last week). */
+  private async digestNow(ownerPhoneId: string): Promise<string> {
+    const me = (await this.opts.store.digestRecipients()).find((r) => r.ownerPhoneId === ownerPhoneId);
+    const since = me?.lastDigestAt ? new Date(me.lastDigestAt) : new Date(this.now().getTime() - 7 * 86400_000);
+    const text = digestText(this.opts.propertyLabel, await this.opts.store.digest(since), { weekly: false });
+    await this.opts.store.markDigest(ownerPhoneId);
+    return text;
+  }
+
+  /** Weekly digests that are due. Returns how many went out. */
+  private async weeklyDigests(): Promise<number> {
+    let sent = 0;
+    for (const r of await this.opts.store.digestRecipients()) {
+      if (!digestDue(r, this.now(), this.opts.timezone ?? "UTC")) continue;
+      const since = r.lastDigestAt ? new Date(r.lastDigestAt) : new Date(this.now().getTime() - 7 * 86400_000);
+      const out = await this.opts.send(r.phone, digestText(this.opts.propertyLabel, await this.opts.store.digest(since), { weekly: true })).catch((e: unknown) => ({ sent: false, reason: String(e) }));
+      if (out.sent) {
+        await this.opts.store.markDigest(r.ownerPhoneId);
+        sent += 1;
+      } else this.log("owner", "digest not sent:", out.reason);
+    }
+    return sent;
+  }
+
+  private get model(): string {
+    return this.opts.model ?? "claude-haiku-5-5";
   }
 
   private async list(sender: OwnerSender): Promise<string> {
@@ -198,13 +304,20 @@ export class OwnerDesk {
    */
   async tick(): Promise<number> {
     await this.opts.store.syncApprovals();
+    await this.opts.store.closeDrafted();
     let sent = 0;
     for (const item of await this.opts.store.openItems()) {
+      // A drafted reply is waiting for the owner's YES: no reminder about the question meanwhile.
+      if (item.draftPending) continue;
       const failedAt = this.lastFailure.get(item.id);
       if (failedAt && this.now().getTime() - failedAt < RETRY_FAILED_MS) continue;
       const due = alertDue(item, this.now(), !!this.opts.backupPhone);
       if (due && (await this.alert(item, due))) sent += 1;
     }
+    sent += await this.weeklyDigests().catch((err: unknown) => {
+      this.log("owner", "digest failed:", String(err).slice(0, 120));
+      return 0;
+    });
     return sent;
   }
 
@@ -241,7 +354,7 @@ export class OwnerDesk {
     }
     if (YES_NO_KINDS.includes(item.kind)) return `${head}${trimEnd(item.summary)}. Reply YES ${code} or NO ${code}.`;
     const tenant = item.conversationId && item.contactAddress
-      ? ` To answer them, text REPLY ${code} and your message and I'll send it as you wrote it. Or DONE ${code} if you've sorted it.`
+      ? ` To answer, text REPLY ${code} and your message (sent as you wrote it), or TELL ${code} and what to say and I'll write it. Or DONE ${code} if you've sorted it.`
       : ` Text DONE ${code} once it's sorted.`;
     return `${head}${trimEnd(item.summary)}.${tenant}`;
   }
@@ -258,13 +371,19 @@ export class OwnerDesk {
 const HELP = [
   "Here's what you can text me:",
   "YES 4821 or NO 4821 to approve or turn down what I asked about (use the code from my text).",
-  "REPLY 4821 and a message to send the tenant your words.",
+  "REPLY 4821 and a message to send the tenant your words exactly.",
+  "TELL 4821 and what to pass on, and I'll write the text for you to OK.",
+  "DIGEST for what's new. Or just ask me a question about the property.",
   "DONE 4821 when you've handled it yourself.",
   "LIST to see what's waiting on you.",
   "PAUSE to stop alerts (emergencies still come), RESUME to turn them back on.",
 ].join("\n");
 
+/** The summary of a tenant text the agent wrote from the owner's instruction. */
+const DRAFT_SUMMARY = "Reply to the tenant, written from the owner's instruction";
+
 function okReply(item: OwnerItem, decision: string): string {
+  if (item.kind === "approval" && item.summary === DRAFT_SUMMARY) return decision === "approve" ? "Sent." : "OK, I won't send it. You can still answer with the code from my first text.";
   if (decision === "reply") return "Got it. Sending them your message now.";
   if (decision === "done") return "Thanks, I've closed that one.";
   if (item.kind === "approval") return decision === "approve" ? "Approved. Sending it now, and I'll let you know when they answer." : "OK, I won't send it.";
